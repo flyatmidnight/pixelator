@@ -216,7 +216,7 @@ export default function Processor({
 
       masks.forEach((m, idx) => {
         const isLast = idx === masks.length - 1;
-        const chainOut = isLast ? "outv" : `ov${idx}`;
+        const chainOut = isLast ? "outv_pre" : `ov${idx}`;
 
         const w = Math.max(1, Math.round(m.width));
         const h = Math.max(1, Math.round(m.height));
@@ -247,8 +247,15 @@ export default function Processor({
         chainInput = chainOut;
       });
 
+      // Ensure final output dimensions are even numbers (required by libx264 yuv420p)
+      if (masks.length > 0) {
+        filterParts.push(`[outv_pre]scale=trunc(iw/2)*2:trunc(ih/2)*2[outv]`);
+      }
+
       const filterStr =
-        masks.length > 0 ? filterParts.join(";") : "[0:v]copy[outv]";
+        masks.length > 0
+          ? filterParts.join(";")
+          : "[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2[outv]";
 
       console.log("FFmpeg filter_complex:", filterStr);
 

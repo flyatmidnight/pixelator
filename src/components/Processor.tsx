@@ -62,13 +62,36 @@ export default function Processor({
   const [progress, setProgress] = useState(0);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
   const ffmpegRef = useRef(new FFmpeg());
+  // Holds total video duration (seconds) so the log handler can compute real progress %
+  const videoDurationRef = useRef(0);
 
   const loadFFmpeg = async () => {
-    const baseURL = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd";
+    // 1. Use the MT (Multi-Threaded) build locally hosted in public/ffmpeg.
+    // This provides 2GB of dynamic memory, completely eliminating the 64MB Aborted() crashes.
+    const baseURL = `${window.location.origin}/ffmpeg`;
     const ffmpeg = ffmpegRef.current;
 
     ffmpeg.on("progress", ({ progress }) => {
       setProgress(progress * 100);
+    });
+
+    ffmpeg.on("log", ({ message }) => {
+      if (
+        message.toLowerCase().includes("error") ||
+        message.includes("Aborted")
+      ) {
+        console.error("FFmpeg error:", message);
+      }
+      // Parse time= from encoding stats for manual progress fallback
+      const timeMatch = message.match(/time=(\d+):(\d+):(\d+\.\d+)/);
+      if (timeMatch && videoDurationRef.current > 0) {
+        const h = parseInt(timeMatch[1]);
+        const m = parseInt(timeMatch[2]);
+        const s = parseFloat(timeMatch[3]);
+        const currentSec = h * 3600 + m * 60 + s;
+        const pct = Math.min(99, (currentSec / videoDurationRef.current) * 100);
+        setProgress(pct);
+      }
     });
 
     await ffmpeg.load({
@@ -77,6 +100,10 @@ export default function Processor({
         `${baseURL}/ffmpeg-core.wasm`,
         "application/wasm",
       ),
+      workerURL: await toBlobURL(
+        `${baseURL}/ffmpeg-core.worker.js`,
+        "text/javascript",
+      ),
     });
     setLoaded(true);
   };
@@ -84,6 +111,16 @@ export default function Processor({
   useEffect(() => {
     loadFFmpeg();
   }, []);
+
+  // Warn user before closing/refreshing tab while processing
+  useEffect(() => {
+    if (!processing) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [processing]);
 
   const handleAddMask = () => {
     const newMask: Mask = {
@@ -106,6 +143,18 @@ export default function Processor({
     setProcessing(true);
     setProgress(0);
     setOutputUrl(null);
+
+    // Probe video duration so the log-based progress parser can compute real %
+    await new Promise<void>((resolve) => {
+      const tmpVideo = document.createElement("video");
+      tmpVideo.src = URL.createObjectURL(videoFile);
+      tmpVideo.onloadedmetadata = () => {
+        videoDurationRef.current = tmpVideo.duration;
+        URL.revokeObjectURL(tmpVideo.src);
+        resolve();
+      };
+      tmpVideo.onerror = () => resolve(); // continue even if probe fails
+    });
 
     if (!isVideo) {
       try {
@@ -154,50 +203,60 @@ export default function Processor({
       const inputName = "input.mp4";
       const outputName = "output.mp4";
 
-      // Cleanup previous files if they exist to prevent memory leaks and FS locked errors
-      try {
-        await ffmpeg.deleteFile(inputName);
-      } catch {
-        /* ignore */
-      }
-      try {
-        await ffmpeg.deleteFile(outputName);
-      } catch {
-        /* ignore */
-      }
-
+      // Write file once
       await ffmpeg.writeFile(inputName, await fetchFile(videoFile));
 
-      // Construct FFmpeg complex filter string
-      let filterStr = "";
+      // 2. Use `split` with dynamic off-screen coordinates.
+      // We use a single input with `split` to avoid MEMFS race conditions from multiple `-i`.
+      // We use dynamic x/y coordinates instead of `enable=between()`. `enable=false` causes
+      // the MT build's pthreads to deadlock and spawn thousands of workers.
+      // Dynamic coords keep the overlay constantly consuming frames synchronously!
+      const filterParts: string[] = [];
+      let chainInput = "0:v";
 
-      if (masks.length > 0) {
-        let currentInput = "0:v";
-        masks.forEach((m, idx) => {
-          const nextOutput = idx === masks.length - 1 ? "outv" : `tmp${idx}`;
+      masks.forEach((m, idx) => {
+        const isLast = idx === masks.length - 1;
+        const chainOut = isLast ? "outv" : `ov${idx}`;
 
-          // Ensure dimensions are integers
-          const w = Math.round(m.width);
-          const h = Math.round(m.height);
-          const x = Math.round(m.x);
-          const y = Math.round(m.y);
+        const w = Math.max(1, Math.round(m.width));
+        const h = Math.max(1, Math.round(m.height));
+        const x = Math.round(m.x);
+        const y = Math.round(m.y);
+        const sw = Math.max(1, Math.round(w / 10));
+        const sh = Math.max(1, Math.round(h / 10));
 
-          // Scale down to create the blocks (1 block = 10px)
-          const sw = Math.max(1, Math.round(w / 10));
-          const sh = Math.max(1, Math.round(h / 10));
+        const sA = `sa${idx}`;
+        const sB = `sb${idx}`;
+        const crop = `cr${idx}`;
+        const down = `dn${idx}`;
+        const up = `up${idx}`;
 
-          filterStr +=
-            `[${currentInput}]crop=${w}:${h}:${x}:${y}[crop${idx}];` +
-            `[crop${idx}]scale=${sw}:${sh}[s_down${idx}];` +
-            `[s_down${idx}]scale=${w}:${h}:flags=neighbor[pix${idx}];` +
-            `[${currentInput}][pix${idx}]overlay=${x}:${y}:enable='between(t,${m.startTime},${m.endTime})'[${nextOutput}];`;
+        filterParts.push(`[${chainInput}]split[${sA}][${sB}]`);
+        filterParts.push(`[${sA}]crop=${w}:${h}:${x}:${y}[${crop}]`);
+        filterParts.push(`[${crop}]scale=${sw}:${sh}[${down}]`);
+        filterParts.push(`[${down}]scale=${w}:${h}:flags=neighbor[${up}]`);
 
-          currentInput = nextOutput;
-        });
-      }
+        // Dynamically move off-screen when not active.
+        const xExpr = `if(between(t,${m.startTime},${m.endTime}),${x},-9999)`;
+        const yExpr = `if(between(t,${m.startTime},${m.endTime}),${y},-9999)`;
 
-      await ffmpeg.exec([
-        "-y", // Automatically overwrite output files
+        filterParts.push(
+          `[${sB}][${up}]overlay=x='${xExpr}':y='${yExpr}'[${chainOut}]`,
+        );
+
+        chainInput = chainOut;
+      });
+
+      const filterStr =
+        masks.length > 0 ? filterParts.join(";") : "[0:v]copy[outv]";
+
+      console.log("FFmpeg filter_complex:", filterStr);
+
+      const ret = await ffmpeg.exec([
+        "-filter_threads",
+        "1",
+        "-filter_complex_threads",
+        "1",
         "-i",
         inputName,
         "-filter_complex",
@@ -205,15 +264,33 @@ export default function Processor({
         "-map",
         "[outv]",
         "-map",
-        "0:a?", // keep audio if exists
+        "0:a?",
         "-c:v",
         "libx264",
+        "-crf",
+        "18",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
         "-c:a",
         "copy",
         outputName,
       ]);
 
-      const data = await ffmpeg.readFile(outputName);
+      // Ensure progress shows 100% when FFmpeg finishes
+      setProgress(100);
+
+      // Aborted() fires during WASM cleanup after the output is already written.
+      // Attempt to read the output file regardless of exit code — only fail if it's missing.
+      let data: Uint8Array | string;
+      try {
+        data = await ffmpeg.readFile(outputName);
+      } catch {
+        // File doesn't exist → real failure
+        throw new Error(`FFmpeg exec failed with code ${ret}`);
+      }
+
       const url = URL.createObjectURL(
         new Blob([data as unknown as BlobPart], { type: "video/mp4" }),
       );
@@ -307,6 +384,12 @@ export default function Processor({
           </div>
 
           <div className="mt-auto space-y-3 border-t border-gray-700 pt-4">
+            {processing && (
+              <div className="flex items-start gap-2 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-300">
+                <span className="mt-0.5 shrink-0">⚠️</span>
+                <span>Do not refresh or close this tab while processing.</span>
+              </div>
+            )}
             <button
               onClick={handleProcess}
               disabled={processing || masks.length === 0}

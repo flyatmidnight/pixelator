@@ -422,7 +422,7 @@ export default function VideoEditor({
                 width: Math.round(bw * sx),
                 height: Math.round(bh * sy),
                 startTime: isVideo
-                  ? Math.max(0, (media as HTMLVideoElement).currentTime - 1)
+                  ? (media as HTMLVideoElement).currentTime
                   : 0,
                 endTime: isVideo
                   ? Math.min(

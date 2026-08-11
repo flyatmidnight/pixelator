@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Mask } from "@/app/page";
+import { Mask, Cut, Marker } from "@/app/page";
 import Timeline from "./Timeline";
 
 /** How many video pixels form one mosaic block */
@@ -11,11 +11,23 @@ export default function VideoEditor({
   videoUrl,
   masks,
   setMasks,
+  cuts,
+  setCuts,
+  cutsEnabled,
+  setCutsEnabled,
+  markers,
+  setMarkers,
   isVideo = true,
 }: {
   videoUrl: string;
   masks: Mask[];
   setMasks: React.Dispatch<React.SetStateAction<Mask[]>>;
+  cuts: Cut[];
+  setCuts: React.Dispatch<React.SetStateAction<Cut[]>>;
+  cutsEnabled: boolean;
+  setCutsEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  markers: Marker[];
+  setMarkers: React.Dispatch<React.SetStateAction<Marker[]>>;
   isVideo?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -215,9 +227,28 @@ export default function VideoEditor({
     video.addEventListener("pause", handlePause);
 
     let rafId: number;
+    let lastSkippedCutId: string | null = null;
+
     const updateDOM = () => {
       if (playerRef.current && isVideo) {
-        const ct = (playerRef.current as HTMLVideoElement).currentTime;
+        const videoElement = playerRef.current as HTMLVideoElement;
+        const ct = videoElement.currentTime;
+
+        // Active skip logic for cuts
+        if (cutsEnabled && !videoElement.paused) {
+          const activeCut = cuts.find(
+            (c) => ct >= c.startTime && ct < c.endTime,
+          );
+          if (activeCut) {
+            if (lastSkippedCutId !== activeCut.id) {
+              // Add 0.01 to ensure we clear the cut boundary in case of exact floating point matches
+              videoElement.currentTime = activeCut.endTime + 0.01;
+              lastSkippedCutId = activeCut.id;
+            }
+          } else {
+            lastSkippedCutId = null;
+          }
+        }
 
         // Sync time display instantly
         if (timeDisplayRef.current) {
@@ -248,7 +279,7 @@ export default function VideoEditor({
       video.removeEventListener("pause", handlePause);
       cancelAnimationFrame(rafId);
     };
-  }, [duration, masks, isVideo]);
+  }, [duration, masks, cuts, cutsEnabled, isVideo]);
 
   // ─── Helpers ───────────────────────────────────────────────────────────────
   const clampToVideo = useCallback(
@@ -588,12 +619,23 @@ export default function VideoEditor({
       if (e.code === "Space") {
         e.preventDefault(); // Prevent page scrolling
         togglePlay();
+      } else if (e.code === "KeyM") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          setMarkers([]);
+        } else if (playerRef.current && isVideo) {
+          const time = (playerRef.current as HTMLVideoElement).currentTime;
+          setMarkers((prev) => [
+            ...prev,
+            { id: Math.random().toString(36).substring(7), time },
+          ]);
+        }
       }
     };
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [togglePlay]);
+  }, [togglePlay, isVideo, setMarkers]);
 
   return (
     <div className="relative flex select-none flex-col overflow-hidden rounded-xl border border-gray-800 bg-[#0a0a0a] shadow-2xl">
@@ -745,6 +787,12 @@ export default function VideoEditor({
           <Timeline
             masks={masks}
             setMasks={setMasks}
+            cuts={cuts}
+            setCuts={setCuts}
+            cutsEnabled={cutsEnabled}
+            setCutsEnabled={setCutsEnabled}
+            markers={markers}
+            setMarkers={setMarkers}
             playerRef={
               playerRef as React.MutableRefObject<HTMLVideoElement | null>
             }

@@ -1,11 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Mask } from "@/app/page";
+import { Mask, Cut, Marker } from "@/app/page";
 
 interface TimelineProps {
   masks: Mask[];
   setMasks: React.Dispatch<React.SetStateAction<Mask[]>>;
+  cuts: Cut[];
+  setCuts: React.Dispatch<React.SetStateAction<Cut[]>>;
+  cutsEnabled: boolean;
+  setCutsEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  markers: Marker[];
+  setMarkers: React.Dispatch<React.SetStateAction<Marker[]>>;
   playerRef: React.MutableRefObject<HTMLVideoElement | null>;
   duration: number;
 }
@@ -13,6 +19,12 @@ interface TimelineProps {
 export default function Timeline({
   masks,
   setMasks,
+  cuts,
+  setCuts,
+  cutsEnabled,
+  setCutsEnabled,
+  markers,
+  setMarkers,
   playerRef,
   duration,
 }: TimelineProps) {
@@ -26,6 +38,11 @@ export default function Timeline({
   useEffect(() => {
     masksRef.current = masks;
   }, [masks]);
+
+  const cutsRef = useRef(cuts);
+  useEffect(() => {
+    cutsRef.current = cuts;
+  }, [cuts]);
 
   // Playhead syncing loop
   useEffect(() => {
@@ -61,8 +78,22 @@ export default function Timeline({
           alignedCount++;
         }
       }
-      playheadRef.current.style.backgroundColor =
-        alignedCount >= 2 ? "#4ade80" : "#3b82f6";
+
+      let isCutDeleting = false;
+      for (const c of cutsRef.current) {
+        // If a cut's duration is at or below the delete threshold (0.05s)
+        if (Math.abs(c.endTime - c.startTime) <= 0.05) {
+          isCutDeleting = true;
+          break;
+        }
+      }
+
+      if (isCutDeleting) {
+        playheadRef.current.style.backgroundColor = "#4ade80"; // Green for delete
+      } else {
+        playheadRef.current.style.backgroundColor =
+          alignedCount >= 2 ? "#4ade80" : "#3b82f6";
+      }
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => {
@@ -93,6 +124,14 @@ export default function Timeline({
   const lastScrubTimeRef = useRef<number | undefined>(undefined);
   const lastVideoSeekRef = useRef<number>(0);
 
+  // Dragging logic for cuts
+  const draggingCutIdRef = useRef<string | null>(null);
+  const draggingCutTypeRef = useRef<"start" | "end" | "both" | null>(null);
+  const cutDragStartOffsetRef = useRef<number>(0);
+
+  // Dragging logic for markers
+  const draggingMarkerIdRef = useRef<string | null>(null);
+
   const startDrag = (
     e: React.MouseEvent,
     id: string,
@@ -105,13 +144,70 @@ export default function Timeline({
     dragStartOffsetRef.current = e.clientX;
   };
 
+  const startCutDrag = (
+    e: React.MouseEvent,
+    id: string,
+    type: "start" | "end" | "both",
+  ) => {
+    e.stopPropagation();
+    draggingCutIdRef.current = id;
+    draggingCutTypeRef.current = type;
+    cutDragStartOffsetRef.current = e.clientX;
+  };
+
+  const startMarkerDrag = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    draggingMarkerIdRef.current = id;
+  };
+
+  const handleCutsTrackMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!containerRef.current || !playerRef.current || duration <= 0) return;
+
+    // Prevent overlapping with existing cuts dragging
+    if (e.target !== e.currentTarget) return;
+
+    // Snap start to current playhead time
+    const startTime = playerRef.current.currentTime;
+
+    const newCutId = Math.random().toString(36).substring(7);
+    setCuts((prev) => [
+      ...prev,
+      { id: newCutId, startTime, endTime: startTime },
+    ]);
+
+    // Start dragging the end immediately
+    draggingCutIdRef.current = newCutId;
+    draggingCutTypeRef.current = "end";
+    cutDragStartOffsetRef.current = e.clientX;
+  };
+
   useEffect(() => {
     const onMouseMove = (e: MouseEvent) => {
       if (!containerRef.current || duration <= 0) return;
 
       const rect = containerRef.current.getBoundingClientRect();
       const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-      const timeAtCursor = (x / rect.width) * duration;
+      let timeAtCursor = (x / rect.width) * duration;
+
+      // Magnetic Snapping (for mask/cut edges)
+      if (
+        draggingTypeRef.current === "start" ||
+        draggingTypeRef.current === "end" ||
+        draggingCutTypeRef.current === "start" ||
+        draggingCutTypeRef.current === "end"
+      ) {
+        const snapThreshold = (5 / rect.width) * duration; // 5 pixels
+        let minDistance = Infinity;
+        let snapTime = timeAtCursor;
+        for (const m of markers) {
+          const dist = Math.abs(m.time - timeAtCursor);
+          if (dist < snapThreshold && dist < minDistance) {
+            minDistance = dist;
+            snapTime = m.time;
+          }
+        }
+        timeAtCursor = snapTime;
+      }
 
       // Throttle heavy native video seeks
       const seekVideo = (time: number) => {
@@ -122,6 +218,19 @@ export default function Timeline({
         }
       };
 
+      // Marker Dragging
+      if (draggingMarkerIdRef.current) {
+        setMarkers((prev) =>
+          prev.map((m) =>
+            m.id === draggingMarkerIdRef.current
+              ? { ...m, time: timeAtCursor }
+              : m,
+          ),
+        );
+        lastScrubTimeRef.current = timeAtCursor;
+        seekVideo(timeAtCursor);
+      }
+
       // Timeline Scrubbing
       if (isScrubbingRef.current && playerRef.current) {
         lastScrubTimeRef.current = timeAtCursor;
@@ -130,6 +239,10 @@ export default function Timeline({
 
       // Mask Dragging
       if (draggingIdRef.current && draggingTypeRef.current) {
+        const dt =
+          ((e.clientX - dragStartOffsetRef.current) / rect.width) * duration;
+        dragStartOffsetRef.current = e.clientX;
+
         setMasks((prev) =>
           prev.map((m) => {
             if (m.id !== draggingIdRef.current) return m;
@@ -153,11 +266,6 @@ export default function Timeline({
               return { ...m, endTime: newEnd };
             }
             if (draggingTypeRef.current === "both") {
-              const dt =
-                ((e.clientX - dragStartOffsetRef.current) / rect.width) *
-                duration;
-              dragStartOffsetRef.current = e.clientX;
-
               let newStart = m.startTime + dt;
               let newEnd = m.endTime + dt;
 
@@ -182,12 +290,73 @@ export default function Timeline({
           }),
         );
       }
+
+      // Cut Dragging
+      if (draggingCutIdRef.current && draggingCutTypeRef.current) {
+        const dt =
+          ((e.clientX - cutDragStartOffsetRef.current) / rect.width) * duration;
+        cutDragStartOffsetRef.current = e.clientX;
+
+        setCuts((prev) =>
+          prev.map((c) => {
+            if (c.id !== draggingCutIdRef.current) return c;
+
+            if (draggingCutTypeRef.current === "start") {
+              const newStart = Math.min(timeAtCursor, c.endTime);
+              lastScrubTimeRef.current = newStart;
+              seekVideo(newStart);
+              return { ...c, startTime: newStart };
+            }
+            if (draggingCutTypeRef.current === "end") {
+              const newEnd = Math.max(
+                c.startTime,
+                Math.min(timeAtCursor, duration),
+              );
+              lastScrubTimeRef.current = newEnd;
+              seekVideo(newEnd);
+              return { ...c, endTime: newEnd };
+            }
+            if (draggingCutTypeRef.current === "both") {
+              let newStart = c.startTime + dt;
+              let newEnd = c.endTime + dt;
+
+              if (newStart < 0) {
+                newEnd -= newStart;
+                newStart = 0;
+              }
+              if (newEnd > duration) {
+                newStart -= newEnd - duration;
+                newEnd = duration;
+              }
+
+              lastScrubTimeRef.current = newStart;
+              seekVideo(newStart);
+              return {
+                ...c,
+                startTime: Math.max(0, newStart),
+                endTime: Math.min(duration, newEnd),
+              };
+            }
+            return c;
+          }),
+        );
+      }
     };
 
     const onMouseUp = () => {
+      // Handle cut delete if duration is close to 0
+      if (draggingCutIdRef.current) {
+        setCuts((prev) =>
+          prev.filter((c) => Math.abs(c.endTime - c.startTime) > 0.05),
+        );
+      }
+
       // If we were scrubbing, ensure the final video frame perfectly matches the drop location
       if (
-        (isScrubbingRef.current || draggingIdRef.current) &&
+        (isScrubbingRef.current ||
+          draggingIdRef.current ||
+          draggingCutIdRef.current ||
+          draggingMarkerIdRef.current) &&
         lastScrubTimeRef.current !== undefined &&
         playerRef.current
       ) {
@@ -198,6 +367,11 @@ export default function Timeline({
       draggingIdRef.current = null;
       setDraggingMaskId(null);
       draggingTypeRef.current = null;
+
+      draggingCutIdRef.current = null;
+      draggingCutTypeRef.current = null;
+      draggingMarkerIdRef.current = null;
+
       lastScrubTimeRef.current = undefined;
     };
 
@@ -207,7 +381,7 @@ export default function Timeline({
       document.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseup", onMouseUp);
     };
-  }, [duration, setMasks, playerRef]);
+  }, [duration, setMasks, setCuts, setMarkers, markers, playerRef]);
 
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60)
@@ -266,49 +440,68 @@ export default function Timeline({
   return (
     <div className="mt-4 flex select-none flex-col rounded-xl border border-gray-800 bg-[#1a1b1e] p-4 shadow-lg">
       {/* Header & Zoom Controls */}
-      <div className="mb-4 flex items-center justify-between px-4">
-        <span className="text-sm font-medium text-gray-300">Tracks</span>
-        <div className="flex items-center space-x-6">
-          {/* Speed Control */}
-          <div className="flex items-center space-x-3">
-            <span className="text-xs text-gray-500">
-              Speed ({playbackRate}x)
-            </span>
-            <input
-              type="range"
-              min="0.25"
-              max="2"
-              step="0.25"
-              value={playbackRate}
-              onChange={(e) => {
-                const speed = parseFloat(e.target.value);
-                setPlaybackRate(speed);
-                if (playerRef.current) {
-                  playerRef.current.playbackRate = speed;
-                }
-              }}
-              className="w-24 cursor-pointer appearance-none bg-transparent focus:outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:bg-blue-500 [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-md [&::-moz-range-track]:bg-[#383535] [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-md [&::-webkit-slider-runnable-track]:bg-[#383535] [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-500"
-            />
-          </div>
+      <div className="mb-2 flex flex-col px-4">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium text-gray-300">Tracks</span>
+          <div className="flex items-center space-x-6">
+            {/* Cuts Toggle */}
+            <div className="flex items-center space-x-2">
+              <span className="text-xs text-gray-500">Cuts</span>
+              <button
+                onClick={() => setCutsEnabled(!cutsEnabled)}
+                className={`relative inline-flex h-4 w-8 items-center rounded-full transition-colors ${cutsEnabled ? "bg-blue-500" : "bg-[#383535]"}`}
+              >
+                <span
+                  className={`inline-block h-3 w-3 transform rounded-full transition-transform ${cutsEnabled ? "translate-x-4 bg-white" : "translate-x-1 bg-gray-400"}`}
+                />
+              </button>
+            </div>
 
-          {/* Zoom Control */}
-          <div className="flex items-center space-x-3">
-            <span className="text-xs text-gray-500">
-              Zoom ({Math.round(zoom * 100)}%)
-            </span>
-            <input
-              type="range"
-              min="1"
-              max="15"
-              step="0.5"
-              value={zoom}
-              onChange={(e) => setZoom(parseFloat(e.target.value))}
-              className="w-32 cursor-pointer appearance-none bg-transparent focus:outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:bg-blue-500 [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-md [&::-moz-range-track]:bg-[#383535] [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-md [&::-webkit-slider-runnable-track]:bg-[#383535] [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-500"
-            />
+            {/* Speed Control */}
+            <div className="flex items-center space-x-3">
+              <span className="text-xs text-gray-500">
+                Speed ({playbackRate}x)
+              </span>
+              <input
+                type="range"
+                min="0.25"
+                max="2"
+                step="0.25"
+                value={playbackRate}
+                onChange={(e) => {
+                  const speed = parseFloat(e.target.value);
+                  setPlaybackRate(speed);
+                  if (playerRef.current) {
+                    playerRef.current.playbackRate = speed;
+                  }
+                }}
+                className="w-24 cursor-pointer appearance-none bg-transparent focus:outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:bg-blue-500 [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-md [&::-moz-range-track]:bg-[#383535] [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-md [&::-webkit-slider-runnable-track]:bg-[#383535] [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-500"
+              />
+            </div>
+
+            {/* Zoom Control */}
+            <div className="flex items-center space-x-3">
+              <span className="text-xs text-gray-500">
+                Zoom ({Math.round(zoom * 100)}%)
+              </span>
+              <input
+                type="range"
+                min="1"
+                max="15"
+                step="0.5"
+                value={zoom}
+                onChange={(e) => setZoom(parseFloat(e.target.value))}
+                className="w-32 cursor-pointer appearance-none bg-transparent focus:outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:bg-blue-500 [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-md [&::-moz-range-track]:bg-[#383535] [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-md [&::-webkit-slider-runnable-track]:bg-[#383535] [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-500"
+              />
+            </div>
           </div>
         </div>
+        <span className="mt-4 text-[10px] text-gray-500">
+          Press <strong>M</strong> to drop marker •{" "}
+          <strong>Double-click</strong> to remove • <strong>Shift+M</strong> to
+          clear
+        </span>
       </div>
-
       <div className="relative flex">
         {/* Scrollable Area (Timeline & Tracks) */}
         <div className="flex-grow overflow-x-auto overflow-y-hidden">
@@ -353,18 +546,84 @@ export default function Timeline({
                 style={{ transform: "translateX(0px)" }}
               />
 
-              {/* Mask Guide Lines - REMOVED (moved to hover state on mask) */}
+              {/* Markers */}
+              {markers.map((m) => (
+                <div
+                  key={m.id}
+                  className="absolute bottom-[-500px] top-0 z-40 w-px border-l border-dashed border-orange-500"
+                  style={{ left: `${(m.time / duration) * 100}%` }}
+                >
+                  <svg
+                    className="absolute -left-[5px] -top-3 h-3 w-[11px] cursor-ew-resize text-orange-500"
+                    viewBox="0 0 10 10"
+                    fill="currentColor"
+                    onMouseDown={(e) => startMarkerDrag(e, m.id)}
+                    onDoubleClick={() =>
+                      setMarkers((prev) => prev.filter((x) => x.id !== m.id))
+                    }
+                  >
+                    <polygon points="0,0 10,0 5,10" />
+                  </svg>
+                </div>
+              ))}
             </div>
 
             {/* Tracks */}
             <div className="space-y-2">
+              {/* Cuts Track Accordion */}
+              <div
+                className={`overflow-hidden transition-all duration-300 ease-in-out ${cutsEnabled ? "max-h-[60px] opacity-100" : "max-h-0 opacity-0"}`}
+              >
+                <div
+                  className="group relative flex h-10 cursor-pointer items-center rounded-md border border-gray-800 bg-[#25262b]"
+                  onMouseDown={handleCutsTrackMouseDown}
+                >
+                  {/* Watermark */}
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <span className="text-xs font-bold uppercase tracking-wider text-gray-600/50">
+                      ✂️ Cuts
+                    </span>
+                  </div>
+
+                  <div className="pointer-events-none absolute inset-0 rounded">
+                    {cuts.map((cut) => {
+                      const leftPct = (cut.startTime / duration) * 100;
+                      const widthPct =
+                        ((cut.endTime - cut.startTime) / duration) * 100;
+
+                      return (
+                        <div
+                          key={cut.id}
+                          className="group/cut pointer-events-auto absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x border-red-500/50 bg-red-500/20 transition-all hover:bg-red-500/30 active:cursor-grabbing"
+                          style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                          onMouseDown={(e) => startCutDrag(e, cut.id, "both")}
+                        >
+                          {/* Left Handle */}
+                          <div
+                            className="absolute -left-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
+                            onMouseDown={(e) =>
+                              startCutDrag(e, cut.id, "start")
+                            }
+                          />
+                          {/* Right Handle */}
+                          <div
+                            className="absolute -right-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
+                            onMouseDown={(e) => startCutDrag(e, cut.id, "end")}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
               {masks.length === 0 && (
                 <div className="flex h-10 items-center justify-center rounded-md border border-dashed border-gray-700 text-xs text-gray-600">
                   No masks added. Draw on video to add masks.
                 </div>
               )}
 
-              {masks.map((mask) => {
+              {masks.map((mask, index) => {
                 const leftPct = (mask.startTime / duration) * 100;
                 const widthPct =
                   ((mask.endTime - mask.startTime) / duration) * 100;
@@ -400,10 +659,17 @@ export default function Timeline({
                     key={mask.id}
                     className="group relative flex h-10 items-center rounded-md border border-gray-800 bg-[#25262b]"
                   >
-                    <div className="absolute inset-0 rounded bg-[#1a1b1e]">
+                    {/* Watermark */}
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <span className="text-xs font-bold uppercase tracking-wider text-gray-600/50">
+                        Mask {index + 1}
+                      </span>
+                    </div>
+
+                    <div className="pointer-events-none absolute inset-0 rounded bg-[#1a1b1e]">
                       {/* Draggable Mask Segment */}
                       <div
-                        className="group/mask absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x border-white bg-white/20 transition-all hover:bg-white/30 active:cursor-grabbing"
+                        className="group/mask pointer-events-auto absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x border-white bg-white/20 transition-all hover:bg-white/30 active:cursor-grabbing"
                         style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                         onMouseDown={(e) => startDrag(e, mask.id, "both")}
                       >

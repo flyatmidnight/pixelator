@@ -15,27 +15,52 @@ export type Mask = {
   endTime: number;
 };
 
+export type Cut = {
+  id: string;
+  startTime: number;
+  endTime: number;
+};
+
+export type Marker = {
+  id: string;
+  time: number;
+};
+
 export default function Home() {
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [videoId, setVideoId] = useState<string | null>(null);
   const [masks, setMasks] = useState<Mask[]>([]);
+  const [cuts, setCuts] = useState<Cut[]>([]);
+  const [cutsEnabled, setCutsEnabled] = useState(false);
+  const [markers, setMarkers] = useState<Marker[]>([]);
 
-  // Save masks to localStorage whenever they change, tied to the specific video hash
+  // Save masks, cuts, and markers to localStorage whenever they change, tied to the specific video hash
   useEffect(() => {
     if (videoId) {
       const key = `pixelator-masks-${videoId}`;
-      if (masks.length > 0) {
-        const payload = {
+      if (masks.length > 0 || cuts.length > 0 || markers.length > 0) {
+        const payload: {
+          expiresAt: number;
+          masks: Mask[];
+          cuts?: Cut[];
+          markers?: Marker[];
+        } = {
           expiresAt: Date.now() + 24 * 60 * 60 * 1000, // 24 hours from now
           masks: masks,
         };
+        if (cuts.length > 0) {
+          payload.cuts = cuts;
+        }
+        if (markers.length > 0) {
+          payload.markers = markers;
+        }
         localStorage.setItem(key, JSON.stringify(payload));
       } else {
         localStorage.removeItem(key);
       }
     }
-  }, [masks, videoId]);
+  }, [masks, cuts, markers, videoId]);
 
   // General cleanup on mount to purge expired keys
   useEffect(() => {
@@ -92,18 +117,38 @@ export default function Home() {
         // Check if data is legacy array or new object with expiresAt
         if (Array.isArray(parsed)) {
           setMasks(parsed);
+          setCuts([]);
+          setCutsEnabled(false);
+          setMarkers([]);
         } else if (parsed.expiresAt && Date.now() <= parsed.expiresAt) {
-          setMasks(parsed.masks);
+          setMasks(parsed.masks || []);
+          if (parsed.cuts && parsed.cuts.length > 0) {
+            setCuts(parsed.cuts);
+            setCutsEnabled(true);
+          } else {
+            setCuts([]);
+            setCutsEnabled(false);
+          }
+          setMarkers(parsed.markers || []);
         } else {
           localStorage.removeItem(`pixelator-masks-${hashHex}`);
           setMasks([]);
+          setCuts([]);
+          setCutsEnabled(false);
+          setMarkers([]);
         }
       } else {
         setMasks([]);
+        setCuts([]);
+        setCutsEnabled(false);
+        setMarkers([]);
       }
     } catch (e) {
-      console.error("Failed to parse masks from localStorage", e);
+      console.error("Failed to parse masks/cuts from localStorage", e);
       setMasks([]);
+      setCuts([]);
+      setCutsEnabled(false);
+      setMarkers([]);
     }
   };
 
@@ -126,6 +171,12 @@ export default function Home() {
                 videoUrl={videoUrl}
                 masks={masks}
                 setMasks={setMasks}
+                cuts={cuts}
+                setCuts={setCuts}
+                cutsEnabled={cutsEnabled}
+                setCutsEnabled={setCutsEnabled}
+                markers={markers}
+                setMarkers={setMarkers}
                 isVideo={videoFile?.type.startsWith("video/")}
               />
             </div>

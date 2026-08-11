@@ -266,7 +266,7 @@ export default function Timeline({
   return (
     <div className="mt-4 flex select-none flex-col rounded-xl border border-gray-800 bg-[#1a1b1e] p-4 shadow-lg">
       {/* Header & Zoom Controls */}
-      <div className="mb-4 flex items-center justify-between pl-28 pr-4">
+      <div className="mb-4 flex items-center justify-between px-4">
         <span className="text-sm font-medium text-gray-300">Tracks</span>
         <div className="flex items-center space-x-6">
           {/* Speed Control */}
@@ -287,7 +287,7 @@ export default function Timeline({
                   playerRef.current.playbackRate = speed;
                 }
               }}
-              className="w-24 accent-blue-500"
+              className="w-24 cursor-pointer appearance-none bg-transparent focus:outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:bg-blue-500 [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-md [&::-moz-range-track]:bg-[#383535] [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-md [&::-webkit-slider-runnable-track]:bg-[#383535] [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-500"
             />
           </div>
 
@@ -303,32 +303,14 @@ export default function Timeline({
               step="0.5"
               value={zoom}
               onChange={(e) => setZoom(parseFloat(e.target.value))}
-              className="w-32 accent-blue-500"
+              className="w-32 cursor-pointer appearance-none bg-transparent focus:outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:bg-blue-500 [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-md [&::-moz-range-track]:bg-[#383535] [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-md [&::-webkit-slider-runnable-track]:bg-[#383535] [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-500"
             />
           </div>
         </div>
       </div>
 
       <div className="relative flex">
-        {/* Fixed Left Sidebar (Labels) */}
-        <div className="z-10 w-28 flex-shrink-0 border-r border-gray-800 bg-[#1a1b1e] pb-4">
-          <div className="mb-2 h-8" /> {/* Empty space for ruler */}
-          <div className="space-y-2">
-            {masks.length === 0 && <div className="h-10" />}
-            {masks.map((mask, i) => (
-              <div
-                key={`label-${mask.id}`}
-                className="flex h-10 items-center pr-2"
-              >
-                <span className="truncate text-xs text-gray-400">
-                  Area {i + 1}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Scrollable Right Area (Timeline & Tracks) */}
+        {/* Scrollable Area (Timeline & Tracks) */}
         <div className="flex-grow overflow-x-auto overflow-y-hidden">
           <div
             style={{ width: `${zoom * 100}%`, minWidth: "100%" }}

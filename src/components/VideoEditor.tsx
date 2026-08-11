@@ -155,7 +155,8 @@ export default function VideoEditor({
 
       masksRef.current.forEach((mask) => {
         // Show mask pixelation only if active at the current time
-        if (now < mask.startTime || now > mask.endTime) return;
+        // We use a strict 1ms tolerance to fix floating point math equality without causing visual bleed
+        if (now < mask.startTime - 0.001 || now > mask.endTime + 0.001) return;
 
         const dx = mask.x * scaleX;
         const dy = mask.y * scaleY;
@@ -229,7 +230,7 @@ export default function VideoEditor({
           masksRef.current.forEach((m, index) => {
             const el = maskElements[index] as HTMLElement;
             if (el) {
-              if (ct >= m.startTime && ct <= m.endTime) {
+              if (ct >= m.startTime - 0.001 && ct <= m.endTime + 0.001) {
                 el.style.display = "block";
               } else {
                 el.style.display = "none";

@@ -17,9 +17,15 @@ export default function Timeline({
   duration,
 }: TimelineProps) {
   const [zoom, setZoom] = useState(1);
+  const [playbackRate, setPlaybackRate] = useState(1);
   const containerRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
+
+  const masksRef = useRef(masks);
+  useEffect(() => {
+    masksRef.current = masks;
+  }, [masks]);
 
   // Playhead syncing loop
   useEffect(() => {
@@ -43,6 +49,20 @@ export default function Timeline({
       const width = containerRef.current.clientWidth;
       const px = (targetTime / duration) * width;
       playheadRef.current.style.transform = `translateX(${px}px)`;
+
+      // Dynamic color snapping indicator
+      let alignedCount = 0;
+      const epsilon = 0.001; // 1ms strict mathematical tolerance
+      for (const m of masksRef.current) {
+        if (
+          Math.abs(targetTime - m.startTime) < epsilon ||
+          Math.abs(targetTime - m.endTime) < epsilon
+        ) {
+          alignedCount++;
+        }
+      }
+      playheadRef.current.style.backgroundColor =
+        alignedCount >= 2 ? "#4ade80" : "#3b82f6";
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => {
@@ -67,6 +87,7 @@ export default function Timeline({
   // Dragging logic for mask segments
   const isScrubbingRef = useRef(false);
   const draggingIdRef = useRef<string | null>(null);
+  const [draggingMaskId, setDraggingMaskId] = useState<string | null>(null);
   const draggingTypeRef = useRef<"start" | "end" | "both" | null>(null);
   const dragStartOffsetRef = useRef<number>(0);
   const lastScrubTimeRef = useRef<number | undefined>(undefined);
@@ -79,6 +100,7 @@ export default function Timeline({
   ) => {
     e.stopPropagation();
     draggingIdRef.current = id;
+    setDraggingMaskId(id);
     draggingTypeRef.current = type;
     dragStartOffsetRef.current = e.clientX;
   };
@@ -174,6 +196,7 @@ export default function Timeline({
 
       isScrubbingRef.current = false;
       draggingIdRef.current = null;
+      setDraggingMaskId(null);
       draggingTypeRef.current = null;
       lastScrubTimeRef.current = undefined;
     };
@@ -245,19 +268,44 @@ export default function Timeline({
       {/* Header & Zoom Controls */}
       <div className="mb-4 flex items-center justify-between pl-28 pr-4">
         <span className="text-sm font-medium text-gray-300">Tracks</span>
-        <div className="flex items-center space-x-3">
-          <span className="text-xs text-gray-500">
-            Zoom ({Math.round(zoom * 100)}%)
-          </span>
-          <input
-            type="range"
-            min="1"
-            max="15"
-            step="0.5"
-            value={zoom}
-            onChange={(e) => setZoom(parseFloat(e.target.value))}
-            className="w-32 accent-blue-500"
-          />
+        <div className="flex items-center space-x-6">
+          {/* Speed Control */}
+          <div className="flex items-center space-x-3">
+            <span className="text-xs text-gray-500">
+              Speed ({playbackRate}x)
+            </span>
+            <input
+              type="range"
+              min="0.25"
+              max="2"
+              step="0.25"
+              value={playbackRate}
+              onChange={(e) => {
+                const speed = parseFloat(e.target.value);
+                setPlaybackRate(speed);
+                if (playerRef.current) {
+                  playerRef.current.playbackRate = speed;
+                }
+              }}
+              className="w-24 accent-blue-500"
+            />
+          </div>
+
+          {/* Zoom Control */}
+          <div className="flex items-center space-x-3">
+            <span className="text-xs text-gray-500">
+              Zoom ({Math.round(zoom * 100)}%)
+            </span>
+            <input
+              type="range"
+              min="1"
+              max="15"
+              step="0.5"
+              value={zoom}
+              onChange={(e) => setZoom(parseFloat(e.target.value))}
+              className="w-32 accent-blue-500"
+            />
+          </div>
         </div>
       </div>
 
@@ -319,11 +367,11 @@ export default function Timeline({
               {/* Playhead */}
               <div
                 ref={playheadRef}
-                className="pointer-events-none absolute bottom-[-500px] top-0 z-50 w-px bg-white"
+                className="pointer-events-none absolute bottom-[-500px] top-0 z-50 w-px bg-blue-500 transition-colors"
                 style={{ transform: "translateX(0px)" }}
-              >
-                <div className="h-3 w-3 -translate-x-[5px] -translate-y-1 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]" />
-              </div>
+              />
+
+              {/* Mask Guide Lines - REMOVED (moved to hover state on mask) */}
             </div>
 
             {/* Tracks */}
@@ -339,18 +387,52 @@ export default function Timeline({
                 const widthPct =
                   ((mask.endTime - mask.startTime) / duration) * 100;
 
+                const isHoveredOrDragging = draggingMaskId === mask.id;
+                const guideVisibility = isHoveredOrDragging
+                  ? "opacity-100"
+                  : "opacity-0 group-hover/mask:opacity-100";
+
+                const leftOverlaps = masks.some(
+                  (m) =>
+                    m.id !== mask.id &&
+                    (Math.abs(m.startTime - mask.startTime) < 0.05 ||
+                      Math.abs(m.endTime - mask.startTime) < 0.05),
+                );
+
+                const rightOverlaps = masks.some(
+                  (m) =>
+                    m.id !== mask.id &&
+                    (Math.abs(m.startTime - mask.endTime) < 0.05 ||
+                      Math.abs(m.endTime - mask.endTime) < 0.05),
+                );
+
+                const leftColor = leftOverlaps
+                  ? "border-green-400"
+                  : "border-white/60";
+                const rightColor = rightOverlaps
+                  ? "border-green-400"
+                  : "border-white/60";
+
                 return (
                   <div
                     key={mask.id}
                     className="group relative flex h-10 items-center rounded-md border border-gray-800 bg-[#25262b]"
                   >
-                    <div className="absolute inset-0 overflow-hidden rounded bg-[#1a1b1e]">
+                    <div className="absolute inset-0 rounded bg-[#1a1b1e]">
                       {/* Draggable Mask Segment */}
                       <div
-                        className="absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x-2 border-white bg-white/20 transition-all hover:bg-white/30 active:cursor-grabbing"
+                        className="group/mask absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x border-white bg-white/20 transition-all hover:bg-white/30 active:cursor-grabbing"
                         style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                         onMouseDown={(e) => startDrag(e, mask.id, "both")}
                       >
+                        {/* Interactive Guide Lines (Shoots upwards to ruler) */}
+                        <div
+                          className={`pointer-events-none absolute -left-[1px] bottom-full z-10 h-[500px] w-px border-l border-dashed transition-opacity ${guideVisibility} ${leftColor}`}
+                        />
+                        <div
+                          className={`pointer-events-none absolute -right-[1px] bottom-full z-10 h-[500px] w-px border-l border-dashed transition-opacity ${guideVisibility} ${rightColor}`}
+                        />
+
                         {/* Left Handle */}
                         <div
                           className="absolute -left-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"

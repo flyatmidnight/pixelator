@@ -3,13 +3,15 @@
 import { useState, useRef, useEffect } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
-import { Mask } from "@/app/page";
+import { Mask, Cut } from "@/app/page";
 import { Trash2, Download, Play, Settings, Plus } from "lucide-react";
 
 interface ProcessorProps {
   videoFile: File;
   masks: Mask[];
   setMasks: React.Dispatch<React.SetStateAction<Mask[]>>;
+  cuts?: Cut[];
+  cutsEnabled?: boolean;
   isVideo?: boolean;
 }
 
@@ -55,6 +57,8 @@ export default function Processor({
   videoFile,
   masks,
   setMasks,
+  cuts = [],
+  cutsEnabled = false,
   isVideo = true,
 }: ProcessorProps) {
   const [loaded, setLoaded] = useState(false);
@@ -206,13 +210,83 @@ export default function Processor({
       // Write file once
       await ffmpeg.writeFile(inputName, await fetchFile(videoFile));
 
-      // 2. Use `split` with dynamic off-screen coordinates.
-      // We use a single input with `split` to avoid MEMFS race conditions from multiple `-i`.
-      // We use dynamic x/y coordinates instead of `enable=between()`. `enable=false` causes
-      // the MT build's pthreads to deadlock and spawn thousands of workers.
-      // Dynamic coords keep the overlay constantly consuming frames synchronously!
+      // 2. Build the filter_complex.
+      // If cuts are enabled, we first compute the "keep" segments (the inverse of cuts),
+      // then use FFmpeg's trim+setpts+concat to stitch only the kept segments together,
+      // and THEN apply the pixelation overlay on top of that.
+
+      // --- Compute keep segments ---
+      let keepSegments: { start: number; end: number }[] = [];
+      if (cutsEnabled && cuts.length > 0) {
+        // Sort cuts by startTime
+        const sortedCuts = [...cuts].sort((a, b) => a.startTime - b.startTime);
+        let cursor = 0;
+        for (const cut of sortedCuts) {
+          if (cut.startTime > cursor + 0.001) {
+            keepSegments.push({ start: cursor, end: cut.startTime });
+          }
+          cursor = Math.max(cursor, cut.endTime);
+        }
+        const videoDur = videoDurationRef.current;
+        if (videoDur > 0 && cursor < videoDur - 0.001) {
+          keepSegments.push({ start: cursor, end: videoDur });
+        }
+      } else {
+        // No cuts: keep the whole video
+        keepSegments = [{ start: 0, end: videoDurationRef.current || 1e9 }];
+      }
+
       const filterParts: string[] = [];
       let chainInput = "0:v";
+
+      if (keepSegments.length > 1) {
+        // --- Trim + concat approach ---
+        // For each keep segment, produce a trimmed+reset-pts video stream,
+        // then concat them all, then apply pixelation masks on top.
+        const segmentLabels: string[] = [];
+        keepSegments.forEach((seg, i) => {
+          const label = `seg${i}`;
+          filterParts.push(
+            `[0:v]trim=start=${seg.start}:end=${seg.end},setpts=PTS-STARTPTS[${label}]`,
+          );
+          segmentLabels.push(`[${label}]`);
+        });
+        // Concat all segments
+        filterParts.push(
+          `${segmentLabels.join("")}concat=n=${keepSegments.length}:v=1:a=0[concatv]`,
+        );
+        chainInput = "concatv";
+      } else if (keepSegments.length === 1 && cutsEnabled && cuts.length > 0) {
+        // Cuts are enabled: always trim to the single keep segment.
+        // We do NOT rely on videoDurationRef.current here — if the duration probe
+        // failed (returned 0), the old condition `end < videoDur - 0.001` would
+        // incorrectly skip the trim and output the full uncut video.
+        const seg = keepSegments[0];
+        filterParts.push(
+          `[0:v]trim=start=${seg.start}:end=${seg.end},setpts=PTS-STARTPTS[trimv]`,
+        );
+        chainInput = "trimv";
+      }
+      // else: no cuts at all, chainInput stays as "0:v"
+
+      // --- Pixelation overlay on top of (possibly trimmed) video ---
+      // When cuts exist, the mask times need to be re-mapped to trimmed-video time.
+      // We compute an offset: the mask startTime relative to the original video
+      // is mapped to the same time minus how much was cut before it.
+      const computeOffset = (originalTime: number): number => {
+        if (!cutsEnabled || cuts.length === 0) return 0;
+        const sortedCuts = [...cuts].sort((a, b) => a.startTime - b.startTime);
+        let cutSoFar = 0;
+        for (const cut of sortedCuts) {
+          if (cut.endTime <= originalTime) {
+            cutSoFar += cut.endTime - cut.startTime;
+          } else if (cut.startTime < originalTime) {
+            // Partially overlapping — mask is inside a cut, treat as edge
+            cutSoFar += originalTime - cut.startTime;
+          }
+        }
+        return cutSoFar;
+      };
 
       masks.forEach((m, idx) => {
         const isLast = idx === masks.length - 1;
@@ -237,8 +311,11 @@ export default function Processor({
         filterParts.push(`[${down}]scale=${w}:${h}:flags=neighbor[${up}]`);
 
         // Dynamically move off-screen when not active.
-        const xExpr = `if(between(t,${m.startTime},${m.endTime}),${x},-9999)`;
-        const yExpr = `if(between(t,${m.startTime},${m.endTime}),${y},-9999)`;
+        // Re-map mask times relative to trimmed video timeline.
+        const remappedStart = m.startTime - computeOffset(m.startTime);
+        const remappedEnd = m.endTime - computeOffset(m.endTime);
+        const xExpr = `if(between(t,${remappedStart},${remappedEnd}),${x},-9999)`;
+        const yExpr = `if(between(t,${remappedStart},${remappedEnd}),${y},-9999)`;
 
         filterParts.push(
           `[${sB}][${up}]overlay=x='${xExpr}':y='${yExpr}'[${chainOut}]`,
@@ -250,12 +327,45 @@ export default function Processor({
       // Ensure final output dimensions are even numbers (required by libx264 yuv420p)
       if (masks.length > 0) {
         filterParts.push(`[outv_pre]scale=trunc(iw/2)*2:trunc(ih/2)*2[outv]`);
+      } else {
+        // No masks but may have a trimmed/concat chain — still need [outv]
+        filterParts.push(
+          `[${chainInput}]scale=trunc(iw/2)*2:trunc(ih/2)*2[outv]`,
+        );
       }
 
-      const filterStr =
-        masks.length > 0
-          ? filterParts.join(";")
-          : "[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2[outv]";
+      // --- Audio trimming (mirrors video trim so output duration matches) ---
+      // Without this, `0:a?` would map the full-length original audio, making
+      // the output appear to be the original 02:32 duration even after video cuts.
+      let audioMapArg = "0:a?";
+      if (cutsEnabled && cuts.length > 0 && keepSegments.length > 0) {
+        if (keepSegments.length === 1) {
+          const seg = keepSegments[0];
+          filterParts.push(
+            `[0:a]atrim=start=${seg.start}:end=${seg.end},asetpts=PTS-STARTPTS[outa]`,
+          );
+        } else {
+          // Multiple segments: atrim each then aconcat
+          const audioLabels: string[] = [];
+          keepSegments.forEach((seg, i) => {
+            const label = `aud${i}`;
+            filterParts.push(
+              `[0:a]atrim=start=${seg.start}:end=${seg.end},asetpts=PTS-STARTPTS[${label}]`,
+            );
+            audioLabels.push(`[${label}]`);
+          });
+          filterParts.push(
+            `${audioLabels.join("")}concat=n=${keepSegments.length}:v=0:a=1[outa]`,
+          );
+        }
+        audioMapArg = "[outa]";
+      }
+
+      // No-mask path: if there were no masks AND no cuts, use simple passthrough
+      const hasCutProcessing = filterParts.length > 0;
+      const filterStr = hasCutProcessing
+        ? filterParts.join(";")
+        : "[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2[outv]";
 
       console.log("FFmpeg filter_complex:", filterStr);
 
@@ -271,7 +381,7 @@ export default function Processor({
         "-map",
         "[outv]",
         "-map",
-        "0:a?",
+        audioMapArg,
         "-c:v",
         "libx264",
         "-crf",
@@ -280,8 +390,11 @@ export default function Processor({
         "ultrafast",
         "-pix_fmt",
         "yuv420p",
-        "-c:a",
-        "copy",
+        // When audio was trimmed via filter_complex it must be re-encoded;
+        // 'copy' only works when audio is taken directly from the input stream.
+        ...(audioMapArg === "[outa]"
+          ? ["-c:a", "aac", "-b:a", "128k"]
+          : ["-c:a", "copy"]),
         outputName,
       ]);
 

@@ -191,6 +191,8 @@ export default function Home() {
                   videoFile={videoFile!}
                   masks={masks}
                   setMasks={setMasks}
+                  cuts={cuts}
+                  cutsEnabled={cutsEnabled}
                   isVideo={videoFile?.type.startsWith("video/")}
                 />
               </div>

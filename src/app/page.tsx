@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import VideoUploader from "@/components/VideoUploader";
 import VideoEditor from "@/components/VideoEditor";
 import Processor from "@/components/Processor";
+import VideoTranscoder from "@/components/VideoTranscoder";
 
 export type Mask = {
   id: string;
@@ -29,6 +30,7 @@ export type Marker = {
 export default function Home() {
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [transcodedUrl, setTranscodedUrl] = useState<string | null>(null);
   const [videoId, setVideoId] = useState<string | null>(null);
   const [masks, setMasks] = useState<Mask[]>([]);
   const [cuts, setCuts] = useState<Cut[]>([]);
@@ -86,6 +88,7 @@ export default function Home() {
   const handleVideoUpload = async (file: File) => {
     setVideoFile(file);
     setVideoUrl(URL.createObjectURL(file));
+    setTranscodedUrl(null); // reset — VideoTranscoder will provide the compatible URL
 
     // Generate a fast but strong cryptographic hash
     // We hash the file metadata PLUS the first 1MB of the actual video bytes
@@ -167,18 +170,29 @@ export default function Home() {
         ) : (
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
-              <VideoEditor
-                videoUrl={videoUrl}
-                masks={masks}
-                setMasks={setMasks}
-                cuts={cuts}
-                setCuts={setCuts}
-                cutsEnabled={cutsEnabled}
-                setCutsEnabled={setCutsEnabled}
-                markers={markers}
-                setMarkers={setMarkers}
-                isVideo={videoFile?.type.startsWith("video/")}
-              />
+              {/* Step 1: Ensure the video URL is browser-compatible (transcode if needed) */}
+              {videoFile?.type.startsWith("video/") && !transcodedUrl && (
+                <VideoTranscoder
+                  file={videoFile}
+                  onReady={(url) => setTranscodedUrl(url)}
+                />
+              )}
+
+              {/* Step 2: Show editor once we have a playback-compatible URL */}
+              {(!videoFile?.type.startsWith("video/") || transcodedUrl) && (
+                <VideoEditor
+                  videoUrl={transcodedUrl ?? videoUrl!}
+                  masks={masks}
+                  setMasks={setMasks}
+                  cuts={cuts}
+                  setCuts={setCuts}
+                  cutsEnabled={cutsEnabled}
+                  setCutsEnabled={setCutsEnabled}
+                  markers={markers}
+                  setMarkers={setMarkers}
+                  isVideo={videoFile?.type.startsWith("video/")}
+                />
+              )}
             </div>
             <div className="flex flex-col rounded-xl border border-gray-800 bg-[#1a1b1e] p-6 shadow-2xl">
               <div className="mb-4 flex-shrink-0 border-b border-gray-800 pb-4">

@@ -215,6 +215,39 @@ export default function Processor({
       // then use FFmpeg's trim+setpts+concat to stitch only the kept segments together,
       // and THEN apply the pixelation overlay on top of that.
 
+      // --- Fast Probe for Duration and Audio Stream ---
+      // This ensures we have the true duration and audio status even if the browser
+      // couldn't natively load the video (e.g. H.265/HEVC).
+      let hasAudio = false;
+      let probedDuration = videoDurationRef.current;
+
+      const probeLog = ({ message }: { message: string }) => {
+        if (message.includes("Duration: ")) {
+          const match = message.match(/Duration: (\d+):(\d+):(\d+\.\d+)/);
+          if (match) {
+            const hrs = parseInt(match[1], 10);
+            const mins = parseInt(match[2], 10);
+            const secs = parseFloat(match[3]);
+            probedDuration = hrs * 3600 + mins * 60 + secs;
+          }
+        }
+        if (message.includes("Stream #") && message.includes("Audio:")) {
+          hasAudio = true;
+        }
+      };
+
+      ffmpeg.on("log", probeLog);
+      try {
+        await ffmpeg.exec(["-i", inputName]);
+      } catch {
+        // exec without an output file always throws an error, which is expected
+      }
+      ffmpeg.off("log", probeLog);
+
+      if (probedDuration > 0) {
+        videoDurationRef.current = probedDuration;
+      }
+
       // --- Compute keep segments ---
       let keepSegments: { start: number; end: number }[] = [];
       if (cutsEnabled && cuts.length > 0) {
@@ -336,9 +369,14 @@ export default function Processor({
 
       // --- Audio trimming (mirrors video trim so output duration matches) ---
       // Without this, `0:a?` would map the full-length original audio, making
-      // the output appear to be the original 02:32 duration even after video cuts.
-      let audioMapArg = "0:a?";
-      if (cutsEnabled && cuts.length > 0 && keepSegments.length > 0) {
+      // the output appear to be the original duration even after video cuts.
+      let audioMapArg: string | null = hasAudio ? "0:a?" : null;
+      if (
+        hasAudio &&
+        cutsEnabled &&
+        cuts.length > 0 &&
+        keepSegments.length > 0
+      ) {
         if (keepSegments.length === 1) {
           const seg = keepSegments[0];
           filterParts.push(
@@ -369,7 +407,7 @@ export default function Processor({
 
       console.log("FFmpeg filter_complex:", filterStr);
 
-      const ret = await ffmpeg.exec([
+      const execArgs = [
         "-filter_threads",
         "1",
         "-filter_complex_threads",
@@ -380,8 +418,11 @@ export default function Processor({
         filterStr,
         "-map",
         "[outv]",
-        "-map",
-        audioMapArg,
+      ];
+      if (audioMapArg) {
+        execArgs.push("-map", audioMapArg);
+      }
+      execArgs.push(
         "-c:v",
         "libx264",
         "-crf",
@@ -390,13 +431,17 @@ export default function Processor({
         "ultrafast",
         "-pix_fmt",
         "yuv420p",
-        // When audio was trimmed via filter_complex it must be re-encoded;
-        // 'copy' only works when audio is taken directly from the input stream.
-        ...(audioMapArg === "[outa]"
-          ? ["-c:a", "aac", "-b:a", "128k"]
-          : ["-c:a", "copy"]),
-        outputName,
-      ]);
+      );
+      if (audioMapArg) {
+        execArgs.push(
+          ...(audioMapArg === "[outa]"
+            ? ["-c:a", "aac", "-b:a", "128k"]
+            : ["-c:a", "copy"]),
+        );
+      }
+      execArgs.push(outputName);
+
+      const ret = await ffmpeg.exec(execArgs);
 
       // Ensure progress shows 100% when FFmpeg finishes
       setProgress(100);

@@ -140,8 +140,8 @@ export default function Processor({
   };
 
   const handleProcess = async () => {
-    if (masks.length === 0) {
-      alert("Please add at least one mask.");
+    if (masks.length === 0 && (!cutsEnabled || cuts.length === 0)) {
+      alert("Please add at least one mask or cut.");
       return;
     }
     setProcessing(true);
@@ -512,7 +512,10 @@ export default function Processor({
             )}
             <button
               onClick={handleProcess}
-              disabled={processing || masks.length === 0}
+              disabled={
+                processing ||
+                (masks.length === 0 && (!cutsEnabled || cuts.length === 0))
+              }
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 py-2.5 font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {processing ? (

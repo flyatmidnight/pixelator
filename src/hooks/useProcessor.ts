@@ -260,7 +260,13 @@ export function useProcessor({
         return cutSoFar;
       };
 
-      masks.forEach((m, idx) => {
+      const extraInputs: string[] = [];
+      let inputIndexCounter = 1;
+      const tmpCanvas = document.createElement("canvas");
+      const tmpCtx = tmpCanvas.getContext("2d", { willReadFrequently: true })!;
+
+      for (let idx = 0; idx < masks.length; idx++) {
+        const m = masks[idx];
         let mx = m.x;
         let my = m.y;
         let mw = m.width;
@@ -286,7 +292,7 @@ export function useProcessor({
           }
         }
 
-        if (mw < 2 || mh < 2) return;
+        if (mw < 2 || mh < 2) continue;
 
         const chainOut = `ov${idx}`;
         let w = Math.max(2, Math.round(mw / 2) * 2);
@@ -308,6 +314,71 @@ export function useProcessor({
         const sw = Math.max(2, Math.round(w / 10 / 2) * 2);
         const sh = Math.max(2, Math.round(h / 10 / 2) * 2);
 
+        const radius = Math.min(w / 2, h / 2, m.radius || 0);
+        const hasRoundness = radius > 0;
+        const isColor = m.type === "color";
+        const remappedStart = m.startTime - computeOffset(m.startTime);
+        const remappedEnd = m.endTime - computeOffset(m.endTime);
+
+        if (isColor || hasRoundness) {
+          tmpCanvas.width = w;
+          tmpCanvas.height = h;
+          tmpCtx.clearRect(0, 0, w, h);
+          if (isColor) {
+            tmpCtx.fillStyle = m.color || "#ffffff";
+            if (hasRoundness) {
+              tmpCtx.beginPath();
+              tmpCtx.roundRect(0, 0, w, h, radius);
+              tmpCtx.fill();
+            } else {
+              tmpCtx.fillRect(0, 0, w, h);
+            }
+          } else {
+            tmpCtx.fillStyle = "black";
+            tmpCtx.fillRect(0, 0, w, h);
+            tmpCtx.fillStyle = "white";
+            tmpCtx.beginPath();
+            tmpCtx.roundRect(0, 0, w, h, radius);
+            tmpCtx.fill();
+          }
+
+          const blob = await new Promise<Blob>((resolve) =>
+            tmpCanvas.toBlob((b) => resolve(b!), "image/png"),
+          );
+          const arrayBuffer = await blob.arrayBuffer();
+          const fileName = `mask_${idx}.png`;
+          await ffmpeg.writeFile(fileName, new Uint8Array(arrayBuffer));
+          extraInputs.push("-i", fileName);
+          const inputId = inputIndexCounter++;
+
+          if (isColor) {
+            filterParts.push(
+              `[${chainInput}][${inputId}:v]overlay=x=${x}:y=${y}:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
+            );
+            chainInput = chainOut;
+            continue;
+          } else {
+            const sA = `sa${idx}`;
+            const sB = `sb${idx}`;
+            const crop = `cr${idx}`;
+            const down = `dn${idx}`;
+            const up = `up${idx}`;
+            filterParts.push(`[${chainInput}]split[${sA}][${sB}]`);
+            filterParts.push(`[${sA}]crop=${w}:${h}:${x}:${y}[${crop}]`);
+            filterParts.push(`[${crop}]scale=${sw}:${sh}[${down}]`);
+            filterParts.push(`[${down}]scale=${w}:${h}:flags=neighbor[${up}]`);
+            filterParts.push(`[${up}]format=rgba[up_rgba${idx}]`);
+            filterParts.push(
+              `[up_rgba${idx}][${inputId}:v]alphamerge[masked_patch${idx}]`,
+            );
+            filterParts.push(
+              `[${sB}][masked_patch${idx}]overlay=x=${x}:y=${y}:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
+            );
+            chainInput = chainOut;
+            continue;
+          }
+        }
+
         const sA = `sa${idx}`;
         const sB = `sb${idx}`;
         const crop = `cr${idx}`;
@@ -319,15 +390,12 @@ export function useProcessor({
         filterParts.push(`[${crop}]scale=${sw}:${sh}[${down}]`);
         filterParts.push(`[${down}]scale=${w}:${h}:flags=neighbor[${up}]`);
 
-        const remappedStart = m.startTime - computeOffset(m.startTime);
-        const remappedEnd = m.endTime - computeOffset(m.endTime);
-
         filterParts.push(
           `[${sB}][${up}]overlay=x=${x}:y=${y}:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
         );
 
         chainInput = chainOut;
-      });
+      }
 
       if (cropBox) {
         let cx = cropBox.x;
@@ -425,6 +493,7 @@ export function useProcessor({
         "1",
         "-i",
         inputName,
+        ...extraInputs,
         "-filter_complex",
         filterStr,
         "-map",
@@ -475,6 +544,9 @@ export function useProcessor({
         const ffmpeg = ffmpegRef.current;
         await ffmpeg.deleteFile("input.mp4");
         await ffmpeg.deleteFile("output.mp4");
+        for (let i = 0; i < masks.length; i++) {
+          await ffmpeg.deleteFile(`mask_${i}.png`).catch(() => {});
+        }
       } catch {}
     }
   };

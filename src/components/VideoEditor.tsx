@@ -24,6 +24,7 @@ export default function VideoEditor({
   setCropBox,
   aspectRatio,
   setAspectRatio,
+  commitHistory,
   isVideo = true,
 }: {
   videoFile: File | null;
@@ -40,6 +41,7 @@ export default function VideoEditor({
   setCropBox: React.Dispatch<React.SetStateAction<CropBox | null>>;
   aspectRatio: string;
   setAspectRatio: React.Dispatch<React.SetStateAction<string>>;
+  commitHistory: () => void;
   isVideo?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -86,6 +88,7 @@ export default function VideoEditor({
   const [duration, setDuration] = useState(0);
   const [videoRect, setVideoRect] = useState<DOMRect | null>(null);
   const [isCropLocked, setIsCropLocked] = useState(false);
+  const [selectedMaskId, setSelectedMaskId] = useState<string | null>(null);
 
   // Drawing a new mask
   const isDrawingRef = useRef(false);
@@ -217,6 +220,22 @@ export default function VideoEditor({
         const dh = mask.height * scaleY;
         if (dw < 2 || dh < 2) return;
 
+        const scaledRadius = (mask.radius || 0) * ((scaleX + scaleY) / 2);
+
+        if (mask.type === "color") {
+          ctx.save();
+          ctx.fillStyle = mask.color || "#ffffff";
+          if (scaledRadius > 0) {
+            ctx.beginPath();
+            ctx.roundRect(dx, dy, dw, dh, scaledRadius);
+            ctx.fill();
+          } else {
+            ctx.fillRect(dx, dy, dw, dh);
+          }
+          ctx.restore();
+          return;
+        }
+
         const bw = Math.max(1, Math.floor(mask.width / PIXEL_SIZE));
         const bh = Math.max(1, Math.floor(mask.height / PIXEL_SIZE));
 
@@ -236,6 +255,11 @@ export default function VideoEditor({
             bh,
           );
           ctx.save();
+          if (scaledRadius > 0) {
+            ctx.beginPath();
+            ctx.roundRect(dx, dy, dw, dh, scaledRadius);
+            ctx.clip();
+          }
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(offscreen, 0, 0, bw, bh, dx, dy, dw, dh);
           ctx.restore();
@@ -293,7 +317,16 @@ export default function VideoEditor({
 
         // Sync time display instantly
         if (timeDisplayRef.current) {
-          timeDisplayRef.current.innerText = `${formatTime(ct)} / ${formatTime(duration)}`;
+          let expectedText = "";
+          if (cutsEnabled && cuts.length > 0) {
+            let totalCutTime = 0;
+            cuts.forEach((c) => {
+              totalCutTime += Math.abs(c.endTime - c.startTime);
+            });
+            const expectedDuration = Math.max(0, duration - totalCutTime);
+            expectedText = ` (Exp: ${formatTime(expectedDuration)})`;
+          }
+          timeDisplayRef.current.innerText = `${formatTime(ct)} / ${formatTime(duration)}${expectedText}`;
         }
 
         // Sync mask visibility based on current time
@@ -385,6 +418,21 @@ export default function VideoEditor({
   // ─── Document-level drag tracking ─────────────────────────────────────────
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
+      // If no mouse button is currently held (e.g. after a right-click release
+      // which doesn't trigger mouseup), cancel all active drag/resize operations.
+      if (e.buttons === 0) {
+        isDraggingRef.current = false;
+        dragIdRef.current = null;
+        isResizingRef.current = false;
+        resizeIdRef.current = null;
+        resizeTypeRef.current = null;
+        isDrawingRef.current = false;
+        setDrawBox(null);
+        isCropDraggingRef.current = false;
+        isCropResizingRef.current = false;
+        cropResizeTypeRef.current = null;
+        return;
+      }
       const container = containerRef.current;
       if (!container) return;
       const rect = container.getBoundingClientRect();
@@ -560,6 +608,16 @@ export default function VideoEditor({
     };
 
     const onUp = (e: MouseEvent) => {
+      let didChange = false;
+      if (
+        isDraggingRef.current ||
+        isResizingRef.current ||
+        isCropDraggingRef.current ||
+        isCropResizingRef.current
+      ) {
+        didChange = true;
+      }
+
       const container = containerRef.current;
       if (isDrawingRef.current && container) {
         isDrawingRef.current = false;
@@ -577,6 +635,7 @@ export default function VideoEditor({
           const bh = Math.abs(cy - startPosRef.current.y);
 
           if (bw > 10 && bh > 10) {
+            didChange = true;
             const mediaWidth = isVideo
               ? (media as HTMLVideoElement).videoWidth
               : (media as HTMLImageElement).naturalWidth;
@@ -585,10 +644,11 @@ export default function VideoEditor({
               : (media as HTMLImageElement).naturalHeight;
             const sx = mediaWidth / videoRect.width;
             const sy = mediaHeight / videoRect.height;
+            const newMaskId = Math.random().toString(36).substring(7);
             setMasks((prev) => [
               ...prev,
               {
-                id: Math.random().toString(36).substring(7),
+                id: newMaskId,
                 x: Math.round(bx * sx),
                 y: Math.round(by * sy),
                 width: Math.round(bw * sx),
@@ -604,6 +664,7 @@ export default function VideoEditor({
                   : 9999,
               },
             ]);
+            setSelectedMaskId(newMaskId);
           }
         }
         setDrawBox(null);
@@ -617,6 +678,10 @@ export default function VideoEditor({
       isCropDraggingRef.current = false;
       isCropResizingRef.current = false;
       cropResizeTypeRef.current = null;
+
+      if (didChange) {
+        commitHistory();
+      }
     };
 
     document.addEventListener("mousemove", onMove);
@@ -631,6 +696,7 @@ export default function VideoEditor({
     clampToVideo,
     toVideoSpace,
     isVideo,
+    commitHistory,
     cropBox,
     aspectRatio,
     setCropBox,
@@ -638,6 +704,7 @@ export default function VideoEditor({
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
+      if (e.button !== 0) return;
       if (
         !isCropLocked ||
         !playerRef.current ||
@@ -657,6 +724,7 @@ export default function VideoEditor({
 
       const hit = hitTest(cx, cy);
       if (hit) {
+        setSelectedMaskId(hit.id);
         const vidPos = toVideoSpace(cx, cy);
         dragOffsetRef.current = {
           x: vidPos.x - hit.x,
@@ -665,6 +733,8 @@ export default function VideoEditor({
         isDraggingRef.current = true;
         dragIdRef.current = hit.id;
         return;
+      } else {
+        setSelectedMaskId(null);
       }
 
       startPosRef.current = { x: cx, y: cy };
@@ -679,14 +749,17 @@ export default function VideoEditor({
     maskId: string,
     type: string,
   ) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
+    setSelectedMaskId(maskId);
     isResizingRef.current = true;
     resizeIdRef.current = maskId;
     resizeTypeRef.current = type;
   };
 
   const handleCropResizeStart = (e: React.MouseEvent, type: string) => {
+    if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
     isCropResizingRef.current = true;
@@ -873,19 +946,21 @@ export default function VideoEditor({
         e.preventDefault();
         if (e.shiftKey) {
           setMarkers([]);
+          commitHistory();
         } else if (playerRef.current && isVideo) {
           const time = (playerRef.current as HTMLVideoElement).currentTime;
           setMarkers((prev) => [
             ...prev,
             { id: Math.random().toString(36).substring(7), time },
           ]);
+          commitHistory();
         }
       }
     };
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [togglePlay, isVideo, setMarkers]);
+  }, [togglePlay, isVideo, setMarkers, commitHistory]);
 
   return (
     <div
@@ -897,6 +972,7 @@ export default function VideoEditor({
         className="relative w-full bg-black"
         ref={containerRef}
         style={{ flex: "1 1 0", minHeight: "300px" }}
+        onContextMenu={(e) => e.preventDefault()}
       >
         {isVideo ? (
           <video
@@ -909,7 +985,6 @@ export default function VideoEditor({
               setDuration(e.currentTarget.duration);
               updateVideoRect();
             }}
-            onClick={togglePlay}
           />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
@@ -950,6 +1025,7 @@ export default function VideoEditor({
                   pointerEvents: !isCropLocked && isPaused ? "auto" : "none",
                 }}
                 onMouseDown={(e) => {
+                  if (e.button !== 0) return;
                   if (isCropLocked) return;
                   e.stopPropagation();
                   e.preventDefault();
@@ -1024,11 +1100,14 @@ export default function VideoEditor({
                       if (!isCropLocked) return;
                       e.stopPropagation();
                       setMasks((prev) => prev.filter((m) => m.id !== mask.id));
+                      if (selectedMaskId === mask.id) setSelectedMaskId(null);
                     }}
                     onMouseDown={(e) => {
+                      if (e.button !== 0) return;
                       if (!isCropLocked) return;
                       e.stopPropagation();
                       e.preventDefault();
+                      setSelectedMaskId(mask.id);
                       const container = containerRef.current;
                       if (!container) return;
                       const rect = container.getBoundingClientRect();
@@ -1055,6 +1134,8 @@ export default function VideoEditor({
                             setMasks((prev) =>
                               prev.filter((m) => m.id !== mask.id),
                             );
+                            if (selectedMaskId === mask.id)
+                              setSelectedMaskId(null);
                           }}
                         >
                           <svg
@@ -1089,6 +1170,102 @@ export default function VideoEditor({
               ? "⏸ Paused — drag to add • drag mask to move"
               : "▶ Playing — pixelation preview active"}
         </div>
+
+        {/* Selected Mask Controls */}
+        {selectedMaskId && masks.some((m) => m.id === selectedMaskId) && (
+          <div className="absolute right-4 top-4 z-40 flex flex-col gap-3 rounded-lg border border-gray-700 bg-gray-900/90 p-4 shadow-xl backdrop-blur-md">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-300">
+              Mask Settings
+            </h3>
+
+            {(() => {
+              const selectedMask = masks.find((m) => m.id === selectedMaskId);
+              if (!selectedMask) return null;
+
+              const updateMask = (updates: Partial<Mask>) => {
+                setMasks((prev) =>
+                  prev.map((m) =>
+                    m.id === selectedMaskId ? { ...m, ...updates } : m,
+                  ),
+                );
+              };
+
+              return (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-xs text-gray-400">Type</label>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => {
+                          updateMask({ type: "pixelate", color: undefined });
+                          commitHistory();
+                        }}
+                        className={`flex-1 rounded border px-2 py-1 text-xs transition-colors ${selectedMask.type !== "color" ? "border-blue-500 bg-blue-500/20 text-blue-300" : "border-gray-700 bg-gray-800 text-gray-400 hover:bg-gray-700"}`}
+                      >
+                        Pixelate
+                      </button>
+                      <button
+                        onClick={() => {
+                          updateMask({
+                            type: "color",
+                            color: selectedMask.color || "#ffffff",
+                          });
+                          commitHistory();
+                        }}
+                        className={`flex-1 rounded border px-2 py-1 text-xs transition-colors ${selectedMask.type === "color" ? "border-blue-500 bg-blue-500/20 text-blue-300" : "border-gray-700 bg-gray-800 text-gray-400 hover:bg-gray-700"}`}
+                      >
+                        Color
+                      </button>
+                    </div>
+                  </div>
+
+                  {selectedMask.type === "color" && (
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs text-gray-400">Color</label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={selectedMask.color || "#ffffff"}
+                          onChange={(e) =>
+                            updateMask({ color: e.target.value })
+                          }
+                          onMouseUp={commitHistory}
+                          onTouchEnd={commitHistory}
+                          onBlur={commitHistory}
+                          className="h-8 w-14 cursor-pointer rounded border border-gray-600 bg-transparent p-0"
+                        />
+                        <span className="font-mono text-xs uppercase text-gray-400">
+                          {selectedMask.color || "#FFFFFF"}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex justify-between">
+                      <label className="text-xs text-gray-400">Roundness</label>
+                      <span className="text-xs text-gray-500">
+                        {selectedMask.radius || 0}px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={selectedMask.radius || 0}
+                      onChange={(e) =>
+                        updateMask({ radius: parseInt(e.target.value) })
+                      }
+                      onMouseUp={commitHistory}
+                      onTouchEnd={commitHistory}
+                      className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-gray-700 accent-blue-500"
+                    />
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
       </div>
 
       {/* Unified Control Bar & Aspect Ratio Toolbar */}
@@ -1187,6 +1364,7 @@ export default function VideoEditor({
                   const cy = Math.round((h - ch) / 2);
                   setCropBox({ x: cx, y: cy, width: cw, height: ch });
                 }
+                commitHistory();
               }}
               className={`cursor-pointer appearance-none rounded-md border border-gray-700 bg-[#1a1b1e] px-2 py-1 text-xs font-medium text-gray-200 outline-none transition-colors hover:bg-[#2c2d32] focus:border-blue-500 ${isCropLocked ? "cursor-not-allowed opacity-50" : ""}`}
             >
@@ -1309,6 +1487,7 @@ export default function VideoEditor({
             playerRef as React.MutableRefObject<HTMLVideoElement | null>
           }
           duration={duration}
+          commitHistory={commitHistory}
         />
       )}
     </div>

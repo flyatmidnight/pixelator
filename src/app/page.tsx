@@ -6,6 +6,8 @@ import VideoEditor from "@/components/VideoEditor";
 
 import VideoTranscoder from "@/components/VideoTranscoder";
 
+import { useEditorHistory } from "@/hooks/useEditorHistory";
+
 export type Mask = {
   id: string;
   x: number;
@@ -14,6 +16,9 @@ export type Mask = {
   height: number;
   startTime: number;
   endTime: number;
+  type?: "pixelate" | "color";
+  color?: string;
+  radius?: number;
 };
 
 export type CropBox = {
@@ -34,17 +39,79 @@ export type Marker = {
   time: number;
 };
 
+type EditorState = {
+  masks: Mask[];
+  cuts: Cut[];
+  cutsEnabled: boolean;
+  markers: Marker[];
+  cropBox: CropBox | null;
+  aspectRatio: string;
+};
+
 export default function Home() {
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [transcodedUrl, setTranscodedUrl] = useState<string | null>(null);
   const [videoId, setVideoId] = useState<string | null>(null);
-  const [masks, setMasks] = useState<Mask[]>([]);
-  const [cuts, setCuts] = useState<Cut[]>([]);
-  const [cutsEnabled, setCutsEnabled] = useState(false);
-  const [markers, setMarkers] = useState<Marker[]>([]);
-  const [cropBox, setCropBox] = useState<CropBox | null>(null);
-  const [aspectRatio, setAspectRatio] = useState<string>("Original");
+
+  const { state, updateState, commitHistory } = useEditorHistory<EditorState>({
+    masks: [],
+    cuts: [],
+    cutsEnabled: false,
+    markers: [],
+    cropBox: null,
+    aspectRatio: "Original",
+  });
+
+  const masks = state.masks;
+  const cuts = state.cuts;
+  const cutsEnabled = state.cutsEnabled;
+  const markers = state.markers;
+  const cropBox = state.cropBox;
+  const aspectRatio = state.aspectRatio;
+
+  const setMasks = (action: React.SetStateAction<Mask[]>) =>
+    updateState((prev) => ({
+      masks:
+        typeof action === "function"
+          ? (action as (prev: Mask[]) => Mask[])(prev.masks)
+          : action,
+    }));
+  const setCuts = (action: React.SetStateAction<Cut[]>) =>
+    updateState((prev) => ({
+      cuts:
+        typeof action === "function"
+          ? (action as (prev: Cut[]) => Cut[])(prev.cuts)
+          : action,
+    }));
+  const setCutsEnabled = (action: React.SetStateAction<boolean>) =>
+    updateState((prev) => ({
+      cutsEnabled:
+        typeof action === "function"
+          ? (action as (prev: boolean) => boolean)(prev.cutsEnabled)
+          : action,
+    }));
+  const setMarkers = (action: React.SetStateAction<Marker[]>) =>
+    updateState((prev) => ({
+      markers:
+        typeof action === "function"
+          ? (action as (prev: Marker[]) => Marker[])(prev.markers)
+          : action,
+    }));
+  const setCropBox = (action: React.SetStateAction<CropBox | null>) =>
+    updateState((prev) => ({
+      cropBox:
+        typeof action === "function"
+          ? (action as (prev: CropBox | null) => CropBox | null)(prev.cropBox)
+          : action,
+    }));
+  const setAspectRatio = (action: React.SetStateAction<string>) =>
+    updateState((prev) => ({
+      aspectRatio:
+        typeof action === "function"
+          ? (action as (prev: string) => string)(prev.aspectRatio)
+          : action,
+    }));
 
   // Save masks, cuts, and markers to localStorage whenever they change, tied to the specific video hash
   useEffect(() => {
@@ -264,6 +331,7 @@ export default function Home() {
                   setCropBox={setCropBox}
                   aspectRatio={aspectRatio}
                   setAspectRatio={setAspectRatio}
+                  commitHistory={commitHistory}
                   isVideo={videoFile?.type.startsWith("video/")}
                 />
               )}

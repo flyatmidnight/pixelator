@@ -26,6 +26,8 @@ export function useProcessor({
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
   const ffmpegRef = useRef(new FFmpeg());
   const videoDurationRef = useRef(0);
+  const videoWidthRef = useRef(0);
+  const videoHeightRef = useRef(0);
 
   const loadFFmpeg = async () => {
     const baseURL = `${window.location.origin}/ffmpeg`;
@@ -36,11 +38,10 @@ export function useProcessor({
     });
 
     ffmpeg.on("log", ({ message }) => {
-      if (
-        message.toLowerCase().includes("error") ||
-        message.includes("Aborted")
-      ) {
-        console.error("FFmpeg error:", message);
+      // Note: "Aborted()" is intentionally NOT checked here — it's a normal
+      // Emscripten WASM shutdown signal logged after successful FFmpeg runs.
+      if (message.toLowerCase().includes("error")) {
+        console.warn("FFmpeg log (error level):", message);
       }
       const timeMatch = message.match(/time=(\d+):(\d+):(\d+\.\d+)/);
       if (timeMatch && videoDurationRef.current > 0) {
@@ -95,6 +96,8 @@ export function useProcessor({
       tmpVideo.src = URL.createObjectURL(videoFile);
       tmpVideo.onloadedmetadata = () => {
         videoDurationRef.current = tmpVideo.duration;
+        videoWidthRef.current = tmpVideo.videoWidth;
+        videoHeightRef.current = tmpVideo.videoHeight;
         URL.revokeObjectURL(tmpVideo.src);
         resolve();
       };
@@ -159,32 +162,46 @@ export function useProcessor({
 
       await ffmpeg.writeFile(inputName, await fetchFile(videoFile));
 
+      // Detect audio tracks and get precise duration using the browser's
+      // native media APIs. We MUST NOT use `ffmpeg.exec(["-i", ...])` for
+      // probing because FFmpeg-WASM treats a non-zero exit code as abort(),
+      // which permanently crashes the WASM worker before the encode even starts.
       let hasAudio = false;
-      let probedDuration = videoDurationRef.current;
-
-      const probeLog = ({ message }: { message: string }) => {
-        if (message.includes("Duration: ")) {
-          const match = message.match(/Duration: (\d+):(\d+):(\d+\.\d+)/);
-          if (match) {
-            const hrs = parseInt(match[1], 10);
-            const mins = parseInt(match[2], 10);
-            const secs = parseFloat(match[3]);
-            probedDuration = hrs * 3600 + mins * 60 + secs;
+      const probeVideo = document.createElement("video");
+      probeVideo.src = URL.createObjectURL(videoFile);
+      await new Promise<void>((resolve) => {
+        probeVideo.onloadedmetadata = () => {
+          if (videoDurationRef.current <= 0) {
+            videoDurationRef.current = probeVideo.duration;
           }
-        }
-        if (message.includes("Stream #") && message.includes("Audio:")) {
+          // AudioTrack list is supported in most modern browsers
+          const audioTracks = (
+            probeVideo as HTMLVideoElement & {
+              audioTracks?: { length: number };
+            }
+          ).audioTracks;
+          if (audioTracks && audioTracks.length > 0) {
+            hasAudio = true;
+          }
+          resolve();
+        };
+        probeVideo.onerror = () => resolve();
+      });
+      URL.revokeObjectURL(probeVideo.src);
+
+      // Fallback: try decoding a tiny slice via WebAudio to check for audio
+      if (!hasAudio) {
+        try {
+          const ac = new AudioContext();
+          const arrayBuffer = await videoFile.arrayBuffer();
+          await ac.decodeAudioData(
+            arrayBuffer.slice(0, Math.min(arrayBuffer.byteLength, 512 * 1024)),
+          );
           hasAudio = true;
+          await ac.close();
+        } catch {
+          hasAudio = false;
         }
-      };
-
-      ffmpeg.on("log", probeLog);
-      try {
-        await ffmpeg.exec(["-i", inputName]);
-      } catch {}
-      ffmpeg.off("log", probeLog);
-
-      if (probedDuration > 0) {
-        videoDurationRef.current = probedDuration;
       }
 
       let keepSegments: { start: number; end: number }[] = [];
@@ -192,13 +209,13 @@ export function useProcessor({
         const sortedCuts = [...cuts].sort((a, b) => a.startTime - b.startTime);
         let cursor = 0;
         for (const cut of sortedCuts) {
-          if (cut.startTime > cursor + 0.001) {
+          if (cut.startTime > cursor + 0.05) {
             keepSegments.push({ start: cursor, end: cut.startTime });
           }
           cursor = Math.max(cursor, cut.endTime);
         }
         const videoDur = videoDurationRef.current;
-        if (videoDur > 0 && cursor < videoDur - 0.001) {
+        if (videoDur > 0 && cursor < videoDur - 0.05) {
           keepSegments.push({ start: cursor, end: videoDur });
         }
       } else {
@@ -244,13 +261,52 @@ export function useProcessor({
       };
 
       masks.forEach((m, idx) => {
+        let mx = m.x;
+        let my = m.y;
+        let mw = m.width;
+        let mh = m.height;
+
+        const vw = videoWidthRef.current;
+        const vh = videoHeightRef.current;
+
+        if (vw > 0 && vh > 0) {
+          if (mx < 0) {
+            mw += mx;
+            mx = 0;
+          }
+          if (my < 0) {
+            mh += my;
+            my = 0;
+          }
+          if (mx + mw > vw) {
+            mw = vw - mx;
+          }
+          if (my + mh > vh) {
+            mh = vh - my;
+          }
+        }
+
+        if (mw < 2 || mh < 2) return;
+
         const chainOut = `ov${idx}`;
-        const w = Math.max(1, Math.round(m.width));
-        const h = Math.max(1, Math.round(m.height));
-        const x = Math.round(m.x);
-        const y = Math.round(m.y);
-        const sw = Math.max(1, Math.round(w / 10));
-        const sh = Math.max(1, Math.round(h / 10));
+        let w = Math.max(2, Math.round(mw / 2) * 2);
+        let h = Math.max(2, Math.round(mh / 2) * 2);
+        let x = Math.max(0, Math.round(mx / 2) * 2);
+        let y = Math.max(0, Math.round(my / 2) * 2);
+
+        if (vw > 0 && vh > 0) {
+          if (x + w > vw) {
+            w = Math.max(2, Math.floor((vw - x) / 2) * 2);
+            if (x + w > vw) x = Math.max(0, Math.floor((vw - w) / 2) * 2);
+          }
+          if (y + h > vh) {
+            h = Math.max(2, Math.floor((vh - y) / 2) * 2);
+            if (y + h > vh) y = Math.max(0, Math.floor((vh - h) / 2) * 2);
+          }
+        }
+
+        const sw = Math.max(2, Math.round(w / 10 / 2) * 2);
+        const sh = Math.max(2, Math.round(h / 10 / 2) * 2);
 
         const sA = `sa${idx}`;
         const sB = `sb${idx}`;
@@ -265,25 +321,62 @@ export function useProcessor({
 
         const remappedStart = m.startTime - computeOffset(m.startTime);
         const remappedEnd = m.endTime - computeOffset(m.endTime);
-        const xExpr = `if(between(t,${remappedStart},${remappedEnd}),${x},-9999)`;
-        const yExpr = `if(between(t,${remappedStart},${remappedEnd}),${y},-9999)`;
 
         filterParts.push(
-          `[${sB}][${up}]overlay=x='${xExpr}':y='${yExpr}'[${chainOut}]`,
+          `[${sB}][${up}]overlay=x=${x}:y=${y}:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
         );
 
         chainInput = chainOut;
       });
 
       if (cropBox) {
-        const cx = Math.round(cropBox.x);
-        const cy = Math.round(cropBox.y);
-        const cw = Math.max(2, Math.round(cropBox.width));
-        const ch = Math.max(2, Math.round(cropBox.height));
-        filterParts.push(
-          `[${chainInput}]crop=${cw}:${ch}:${cx}:${cy}[cropout]`,
-        );
-        chainInput = "cropout";
+        let cx = cropBox.x;
+        let cy = cropBox.y;
+        let cw = cropBox.width;
+        let ch = cropBox.height;
+
+        const vw = videoWidthRef.current;
+        const vh = videoHeightRef.current;
+
+        if (vw > 0 && vh > 0) {
+          if (cx < 0) {
+            cw += cx;
+            cx = 0;
+          }
+          if (cy < 0) {
+            ch += cy;
+            cy = 0;
+          }
+          if (cx + cw > vw) {
+            cw = vw - cx;
+          }
+          if (cy + ch > vh) {
+            ch = vh - cy;
+          }
+        }
+
+        if (cw >= 2 && ch >= 2) {
+          cx = Math.max(0, Math.round(cx / 2) * 2);
+          cy = Math.max(0, Math.round(cy / 2) * 2);
+          cw = Math.max(2, Math.round(cw / 2) * 2);
+          ch = Math.max(2, Math.round(ch / 2) * 2);
+
+          if (vw > 0 && vh > 0) {
+            if (cx + cw > vw) {
+              cw = Math.max(2, Math.floor((vw - cx) / 2) * 2);
+              if (cx + cw > vw) cx = Math.max(0, Math.floor((vw - cw) / 2) * 2);
+            }
+            if (cy + ch > vh) {
+              ch = Math.max(2, Math.floor((vh - cy) / 2) * 2);
+              if (cy + ch > vh) cy = Math.max(0, Math.floor((vh - ch) / 2) * 2);
+            }
+          }
+
+          filterParts.push(
+            `[${chainInput}]crop=${cw}:${ch}:${cx}:${cy}[cropout]`,
+          );
+          chainInput = "cropout";
+        }
       }
 
       filterParts.push(

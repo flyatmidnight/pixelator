@@ -135,8 +135,11 @@ export default function Timeline({
 
   // Dragging logic for cuts
   const draggingCutIdRef = useRef<string | null>(null);
-  const draggingCutTypeRef = useRef<"start" | "end" | "both" | null>(null);
+  const draggingCutTypeRef = useRef<"start" | "end" | "both" | "create" | null>(
+    null,
+  );
   const cutDragStartOffsetRef = useRef<number>(0);
+  const cutCreationAnchorRef = useRef<number>(0);
 
   // Dragging logic for markers
   const draggingMarkerIdRef = useRef<string | null>(null);
@@ -184,9 +187,10 @@ export default function Timeline({
       { id: newCutId, startTime, endTime: startTime },
     ]);
 
-    // Start dragging the end immediately
+    // Start dragging immediately in create mode
     draggingCutIdRef.current = newCutId;
-    draggingCutTypeRef.current = "end";
+    draggingCutTypeRef.current = "create";
+    cutCreationAnchorRef.current = startTime;
     cutDragStartOffsetRef.current = e.clientX;
   };
 
@@ -310,6 +314,16 @@ export default function Timeline({
           prev.map((c) => {
             if (c.id !== draggingCutIdRef.current) return c;
 
+            if (draggingCutTypeRef.current === "create") {
+              const anchor = cutCreationAnchorRef.current;
+              const newStart = Math.min(anchor, timeAtCursor);
+              const newEnd = Math.max(anchor, timeAtCursor);
+
+              const scrubTime = timeAtCursor < anchor ? newStart : newEnd;
+              lastScrubTimeRef.current = scrubTime;
+              seekVideo(scrubTime);
+              return { ...c, startTime: newStart, endTime: newEnd };
+            }
             if (draggingCutTypeRef.current === "start") {
               const newStart = Math.min(timeAtCursor, c.endTime);
               lastScrubTimeRef.current = newStart;
@@ -626,14 +640,14 @@ export default function Timeline({
                           >
                             {/* Left Handle */}
                             <div
-                              className="absolute -left-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
+                              className="absolute bottom-0 right-full top-0 z-10 w-3 cursor-col-resize"
                               onMouseDown={(e) =>
                                 startCutDrag(e, cut.id, "start")
                               }
                             />
                             {/* Right Handle */}
                             <div
-                              className="absolute -right-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
+                              className="absolute bottom-0 left-full top-0 z-10 w-3 cursor-col-resize"
                               onMouseDown={(e) =>
                                 startCutDrag(e, cut.id, "end")
                               }
@@ -717,12 +731,12 @@ export default function Timeline({
 
                           {/* Left Handle */}
                           <div
-                            className="absolute -left-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
+                            className="absolute bottom-0 right-full top-0 z-10 w-3 cursor-col-resize"
                             onMouseDown={(e) => startDrag(e, mask.id, "start")}
                           />
                           {/* Right Handle */}
                           <div
-                            className="absolute -right-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
+                            className="absolute bottom-0 left-full top-0 z-10 w-3 cursor-col-resize"
                             onMouseDown={(e) => startDrag(e, mask.id, "end")}
                           />
                         </div>

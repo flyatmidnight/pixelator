@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Mask, Cut, Marker } from "@/app/page";
+import { Mask, Cut, Marker, CropBox } from "@/app/page";
 import Timeline from "./Timeline";
+import { useProcessor } from "@/hooks/useProcessor";
+import { Settings } from "lucide-react";
 
 /** How many video pixels form one mosaic block */
 const PIXEL_SIZE = 10;
 
 export default function VideoEditor({
+  videoFile,
   videoUrl,
   masks,
   setMasks,
@@ -17,8 +20,13 @@ export default function VideoEditor({
   setCutsEnabled,
   markers,
   setMarkers,
+  cropBox,
+  setCropBox,
+  aspectRatio,
+  setAspectRatio,
   isVideo = true,
 }: {
+  videoFile: File | null;
   videoUrl: string;
   masks: Mask[];
   setMasks: React.Dispatch<React.SetStateAction<Mask[]>>;
@@ -28,6 +36,10 @@ export default function VideoEditor({
   setCutsEnabled: React.Dispatch<React.SetStateAction<boolean>>;
   markers: Marker[];
   setMarkers: React.Dispatch<React.SetStateAction<Marker[]>>;
+  cropBox: CropBox | null;
+  setCropBox: React.Dispatch<React.SetStateAction<CropBox | null>>;
+  aspectRatio: string;
+  setAspectRatio: React.Dispatch<React.SetStateAction<string>>;
   isVideo?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -36,6 +48,28 @@ export default function VideoEditor({
   const timeDisplayRef = useRef<HTMLDivElement>(null);
   const masksContainerRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
+
+  const { processing, progress, outputUrl, setOutputUrl, handleProcess } =
+    useProcessor({
+      videoFile,
+      masks,
+      cuts,
+      cutsEnabled,
+      cropBox,
+      isVideo,
+    });
+
+  // Reset outputUrl (which changes Download back to Generate) on any edit
+  const prevDepsRef = useRef("");
+  useEffect(() => {
+    const currentDeps = JSON.stringify({ masks, cuts, cropBox, aspectRatio });
+    if (prevDepsRef.current && prevDepsRef.current !== currentDeps) {
+      if (outputUrl !== null) {
+        setOutputUrl(null);
+      }
+    }
+    prevDepsRef.current = currentDeps;
+  }, [masks, cuts, cropBox, aspectRatio, outputUrl, setOutputUrl]);
 
   // Keep a ref copy of masks so the RAF loop never has stale data
   const masksRef = useRef<Mask[]>(masks);
@@ -51,6 +85,7 @@ export default function VideoEditor({
 
   const [duration, setDuration] = useState(0);
   const [videoRect, setVideoRect] = useState<DOMRect | null>(null);
+  const [isCropLocked, setIsCropLocked] = useState(false);
 
   // Drawing a new mask
   const isDrawingRef = useRef(false);
@@ -71,6 +106,12 @@ export default function VideoEditor({
   const isResizingRef = useRef(false);
   const resizeIdRef = useRef<string | null>(null);
   const resizeTypeRef = useRef<string | null>(null);
+
+  // Crop box drag/resize
+  const isCropDraggingRef = useRef(false);
+  const cropDragOffsetRef = useRef({ x: 0, y: 0 });
+  const isCropResizingRef = useRef(false);
+  const cropResizeTypeRef = useRef<string | null>(null);
 
   // Update video rect periodically or on resize to align overlay perfectly with letterboxed media
   const updateVideoRect = useCallback(() => {
@@ -351,6 +392,105 @@ export default function VideoEditor({
         e.clientX - rect.left,
         e.clientY - rect.top,
       );
+      if (isCropResizingRef.current && cropResizeTypeRef.current && cropBox) {
+        const vid = toVideoSpace(cx, cy);
+        setCropBox((prev) => {
+          if (!prev) return prev;
+          let { x, y, width, height } = prev;
+          const type = cropResizeTypeRef.current!;
+
+          if (type.includes("l")) {
+            const oldX = x;
+            x = Math.min(vid.x, x + width - 20);
+            width += oldX - x;
+          }
+          if (type.includes("r")) {
+            width = Math.max(20, vid.x - x);
+          }
+          if (type.includes("t")) {
+            const oldY = y;
+            y = Math.min(vid.y, y + height - 20);
+            height += oldY - y;
+          }
+          if (type.includes("b")) {
+            height = Math.max(20, vid.y - y);
+          }
+
+          // Enforce aspect ratio if not Original/Custom
+          if (aspectRatio !== "Original" && aspectRatio !== "Custom") {
+            const [num, den] = aspectRatio.split(":").map(Number);
+            const ratio = num / den;
+            if (type.includes("l") || type.includes("r")) {
+              height = width / ratio;
+            } else {
+              width = height * ratio;
+            }
+          }
+
+          // Final clamp to ensure no part of the crop box is outside the video bounds
+          const media = playerRef.current;
+          const limitW =
+            (isVideo
+              ? (media as HTMLVideoElement)?.videoWidth
+              : (media as HTMLImageElement)?.naturalWidth) || 1;
+          const limitH =
+            (isVideo
+              ? (media as HTMLVideoElement)?.videoHeight
+              : (media as HTMLImageElement)?.naturalHeight) || 1;
+
+          if (x < 0) {
+            width += x;
+            x = 0;
+          }
+          if (y < 0) {
+            height += y;
+            y = 0;
+          }
+          if (x + width > limitW) {
+            width = limitW - x;
+          }
+          if (y + height > limitH) {
+            height = limitH - y;
+          }
+
+          return {
+            x: Math.round(x),
+            y: Math.round(y),
+            width: Math.round(width),
+            height: Math.round(height),
+          };
+        });
+        return;
+      }
+
+      if (isCropDraggingRef.current && cropBox) {
+        const vid = toVideoSpace(cx, cy);
+        setCropBox((prev) => {
+          if (!prev) return prev;
+          const media = playerRef.current;
+          const limitW =
+            (isVideo
+              ? (media as HTMLVideoElement)?.videoWidth
+              : (media as HTMLImageElement)?.naturalWidth) || 1;
+          const limitH =
+            (isVideo
+              ? (media as HTMLVideoElement)?.videoHeight
+              : (media as HTMLImageElement)?.naturalHeight) || 1;
+
+          let newX = vid.x - cropDragOffsetRef.current.x;
+          let newY = vid.y - cropDragOffsetRef.current.y;
+
+          newX = Math.max(0, Math.min(newX, limitW - prev.width));
+          newY = Math.max(0, Math.min(newY, limitH - prev.height));
+
+          return {
+            ...prev,
+            x: Math.round(newX),
+            y: Math.round(newY),
+          };
+        });
+        return;
+      }
 
       if (isDrawingRef.current) {
         setDrawBox({
@@ -459,7 +599,7 @@ export default function VideoEditor({
                 endTime: isVideo
                   ? Math.min(
                       (media as HTMLVideoElement).duration,
-                      (media as HTMLVideoElement).currentTime + 3,
+                      (media as HTMLVideoElement).currentTime + 5,
                     )
                   : 9999,
               },
@@ -474,6 +614,9 @@ export default function VideoEditor({
       isResizingRef.current = false;
       resizeIdRef.current = null;
       resizeTypeRef.current = null;
+      isCropDraggingRef.current = false;
+      isCropResizingRef.current = false;
+      cropResizeTypeRef.current = null;
     };
 
     document.addEventListener("mousemove", onMove);
@@ -482,11 +625,21 @@ export default function VideoEditor({
       document.removeEventListener("mousemove", onMove);
       document.removeEventListener("mouseup", onUp);
     };
-  }, [setMasks, videoRect, clampToVideo, toVideoSpace, isVideo]);
+  }, [
+    setMasks,
+    videoRect,
+    clampToVideo,
+    toVideoSpace,
+    isVideo,
+    cropBox,
+    aspectRatio,
+    setCropBox,
+  ]);
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
       if (
+        !isCropLocked ||
         !playerRef.current ||
         (isVideo && !(playerRef.current as HTMLVideoElement).paused) ||
         !videoRect
@@ -518,7 +671,7 @@ export default function VideoEditor({
       isDrawingRef.current = true;
       setDrawBox({ x: cx, y: cy, w: 0, h: 0 });
     },
-    [videoRect, hitTest, toVideoSpace, isVideo],
+    [videoRect, hitTest, toVideoSpace, isVideo, isCropLocked],
   );
 
   const handleResizeStart = (
@@ -533,40 +686,137 @@ export default function VideoEditor({
     resizeTypeRef.current = type;
   };
 
-  const renderHandles = (maskId: string) => {
+  const handleCropResizeStart = (e: React.MouseEvent, type: string) => {
+    e.stopPropagation();
+    e.preventDefault();
+    isCropResizingRef.current = true;
+    cropResizeTypeRef.current = type;
+    if (aspectRatio === "Original") {
+      setAspectRatio("Custom");
+    }
+  };
+
+  const renderCropHandles = () => {
+    const handleSize = 16;
+    const offset = -8;
     const handles = [
-      { type: "tl", cursor: "nwse-resize", top: -4, left: -4 },
       {
         type: "t",
         cursor: "ns-resize",
-        top: -4,
+        top: offset,
+        left: 0,
+        right: 0,
+        height: handleSize,
+      },
+      {
+        type: "b",
+        cursor: "ns-resize",
+        bottom: offset,
+        left: 0,
+        right: 0,
+        height: handleSize,
+      },
+      {
+        type: "l",
+        cursor: "ew-resize",
+        left: offset,
+        top: 0,
+        bottom: 0,
+        width: handleSize,
+      },
+      {
+        type: "r",
+        cursor: "ew-resize",
+        right: offset,
+        top: 0,
+        bottom: 0,
+        width: handleSize,
+      },
+      {
+        type: "tl",
+        cursor: "nwse-resize",
+        top: offset,
+        left: offset,
+        width: handleSize,
+        height: handleSize,
+      },
+      {
+        type: "tr",
+        cursor: "nesw-resize",
+        top: offset,
+        right: offset,
+        width: handleSize,
+        height: handleSize,
+      },
+      {
+        type: "bl",
+        cursor: "nesw-resize",
+        bottom: offset,
+        left: offset,
+        width: handleSize,
+        height: handleSize,
+      },
+      {
+        type: "br",
+        cursor: "nwse-resize",
+        bottom: offset,
+        right: offset,
+        width: handleSize,
+        height: handleSize,
+      },
+    ];
+    return handles.map((h, i) => (
+      <div
+        key={i}
+        className="absolute z-10"
+        style={{
+          top: h.top,
+          left: h.left,
+          right: h.right,
+          bottom: h.bottom,
+          width: h.width,
+          height: h.height,
+          cursor: h.cursor,
+          pointerEvents: "auto",
+        }}
+        onMouseDown={(e) => handleCropResizeStart(e, h.type)}
+      />
+    ));
+  };
+  const renderHandles = (maskId: string) => {
+    const handles = [
+      { type: "tl", cursor: "nwse-resize", top: -1, left: -1 },
+      {
+        type: "t",
+        cursor: "ns-resize",
+        top: -1,
         left: "50%",
         transform: "translateX(-50%)",
       },
-      { type: "tr", cursor: "nesw-resize", top: -4, right: -4 },
+      { type: "tr", cursor: "nesw-resize", top: -1, right: -1 },
       {
         type: "l",
         cursor: "ew-resize",
         top: "50%",
-        left: -4,
+        left: -1,
         transform: "translateY(-50%)",
       },
       {
         type: "r",
         cursor: "ew-resize",
         top: "50%",
-        right: -4,
+        right: -1,
         transform: "translateY(-50%)",
       },
-      { type: "bl", cursor: "nesw-resize", bottom: -4, left: -4 },
+      { type: "bl", cursor: "nesw-resize", bottom: -1, left: -1 },
       {
         type: "b",
         cursor: "ns-resize",
-        bottom: -4,
+        bottom: -1,
         left: "50%",
         transform: "translateX(-50%)",
       },
-      { type: "br", cursor: "nwse-resize", bottom: -4, right: -4 },
+      { type: "br", cursor: "nwse-resize", bottom: -1, right: -1 },
     ];
     return handles.map((h, i) => (
       <div
@@ -638,9 +888,16 @@ export default function VideoEditor({
   }, [togglePlay, isVideo, setMarkers]);
 
   return (
-    <div className="relative flex select-none flex-col overflow-hidden rounded-xl border border-gray-800 bg-[#0a0a0a] shadow-2xl">
+    <div
+      className="relative flex select-none flex-col overflow-hidden rounded-xl border border-gray-800 bg-[#0a0a0a] shadow-2xl"
+      style={{ minHeight: "500px", flex: "1 1 0" }}
+    >
       {/* Video/Image Container */}
-      <div className="relative aspect-video w-full bg-black" ref={containerRef}>
+      <div
+        className="relative w-full bg-black"
+        ref={containerRef}
+        style={{ flex: "1 1 0", minHeight: "300px" }}
+      >
         {isVideo ? (
           <video
             ref={playerRef as React.RefObject<HTMLVideoElement>}
@@ -660,7 +917,9 @@ export default function VideoEditor({
             ref={playerRef as React.RefObject<HTMLImageElement>}
             src={videoUrl}
             className="absolute inset-0 h-full w-full object-contain"
-            onLoad={() => updateVideoRect()}
+            onLoad={() => {
+              updateVideoRect();
+            }}
             alt="Upload preview"
           />
         )}
@@ -679,6 +938,37 @@ export default function VideoEditor({
             }}
             onMouseDown={handleMouseDown}
           >
+            {/* Crop Box Overlay */}
+            {cropBox && (
+              <div
+                className={`absolute border border-blue-500 shadow-[0_0_0_9999px_rgba(0,0,0,0.3)] ${!isCropLocked && isPaused ? "cursor-move" : ""}`}
+                style={{
+                  left: `${(cropBox.x / (isVideo ? (playerRef.current as HTMLVideoElement)?.videoWidth || 1 : (playerRef.current as HTMLImageElement)?.naturalWidth || 1)) * 100}%`,
+                  top: `${(cropBox.y / (isVideo ? (playerRef.current as HTMLVideoElement)?.videoHeight || 1 : (playerRef.current as HTMLImageElement)?.naturalHeight || 1)) * 100}%`,
+                  width: `${(cropBox.width / (isVideo ? (playerRef.current as HTMLVideoElement)?.videoWidth || 1 : (playerRef.current as HTMLImageElement)?.naturalWidth || 1)) * 100}%`,
+                  height: `${(cropBox.height / (isVideo ? (playerRef.current as HTMLVideoElement)?.videoHeight || 1 : (playerRef.current as HTMLImageElement)?.naturalHeight || 1)) * 100}%`,
+                  pointerEvents: !isCropLocked && isPaused ? "auto" : "none",
+                }}
+                onMouseDown={(e) => {
+                  if (isCropLocked) return;
+                  e.stopPropagation();
+                  e.preventDefault();
+                  const container = containerRef.current;
+                  if (!container) return;
+                  const rect = container.getBoundingClientRect();
+                  const cx = e.clientX - rect.left - videoRect.left;
+                  const cy = e.clientY - rect.top - videoRect.top;
+                  const vidPos = toVideoSpace(cx, cy);
+                  cropDragOffsetRef.current = {
+                    x: vidPos.x - cropBox.x,
+                    y: vidPos.y - cropBox.y,
+                  };
+                  isCropDraggingRef.current = true;
+                }}
+              >
+                {!isCropLocked && isPaused && renderCropHandles()}
+              </div>
+            )}
             {/* Pixelation canvas */}
             <canvas
               ref={canvasRef}
@@ -722,21 +1012,68 @@ export default function VideoEditor({
                 return (
                   <div
                     key={mask.id}
-                    className={`absolute cursor-move border transition-colors ${isPaused ? "border-green-500 hover:border-green-400" : "border-transparent"}`}
+                    className={`group absolute cursor-move border transition-colors ${isPaused ? "border-green-500 hover:border-green-400" : "border-transparent"}`}
                     style={{
                       left: dl,
                       top: dt,
                       width: dw,
                       height: dh,
-                      pointerEvents: isPaused ? "auto" : "none",
+                      pointerEvents: isPaused && isCropLocked ? "auto" : "none",
+                    }}
+                    onDoubleClick={(e) => {
+                      if (!isCropLocked) return;
+                      e.stopPropagation();
+                      setMasks((prev) => prev.filter((m) => m.id !== mask.id));
+                    }}
+                    onMouseDown={(e) => {
+                      if (!isCropLocked) return;
+                      e.stopPropagation();
+                      e.preventDefault();
+                      const container = containerRef.current;
+                      if (!container) return;
+                      const rect = container.getBoundingClientRect();
+                      const cx = e.clientX - rect.left - videoRect.left;
+                      const cy = e.clientY - rect.top - videoRect.top;
+                      const vidPos = toVideoSpace(cx, cy);
+                      dragOffsetRef.current = {
+                        x: vidPos.x - mask.x,
+                        y: vidPos.y - mask.y,
+                      };
+                      isDraggingRef.current = true;
+                      dragIdRef.current = mask.id;
                     }}
                   >
                     {isPaused && (
-                      <div className="pointer-events-none absolute left-1 top-1 rounded bg-blue-600 px-1 py-0.5 text-[9px] font-bold leading-none text-white opacity-90 shadow-sm">
-                        {index + 1}
-                      </div>
+                      <>
+                        <div className="pointer-events-none absolute left-1 top-1 rounded bg-blue-600 px-1 py-0.5 text-[9px] font-bold leading-none text-white opacity-90 shadow-sm">
+                          {index + 1}
+                        </div>
+                        <button
+                          className="absolute -right-2 -top-2 z-50 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white opacity-0 shadow-sm transition-opacity hover:bg-red-400 group-hover:opacity-100"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMasks((prev) =>
+                              prev.filter((m) => m.id !== mask.id),
+                            );
+                          }}
+                        >
+                          <svg
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                          </svg>
+                        </button>
+                        {renderHandles(mask.id)}
+                      </>
                     )}
-                    {isPaused && renderHandles(mask.id)}
                   </div>
                 );
               })}
@@ -754,51 +1091,225 @@ export default function VideoEditor({
         </div>
       </div>
 
-      {/* Custom Control Bar (Video Only) */}
-      {isVideo && (
-        <div className="flex items-center justify-between border-b border-gray-800 bg-[#1a1b1e] px-4 py-3">
-          <button
-            onClick={togglePlay}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-600 text-white transition-colors hover:bg-blue-500"
-          >
-            {isPaused ? (
-              <svg
-                className="ml-1 h-5 w-5"
-                fill="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path d="M8 5v14l11-7z" />
-              </svg>
-            ) : (
-              <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-              </svg>
+      {/* Unified Control Bar & Aspect Ratio Toolbar */}
+      <div className="relative flex items-center justify-between border-b border-gray-800 bg-[#1a1b1e] px-4 py-2">
+        {/* LEFT: Controls & Info */}
+        <div className="flex flex-1 items-center gap-4 text-sm">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsCropLocked(!isCropLocked)}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-gray-400 transition-colors hover:bg-[#25262b] hover:text-white"
+              title={
+                isCropLocked
+                  ? "Crop Locked (Mask Mode)"
+                  : "Crop Unlocked (Crop Mode)"
+              }
+            >
+              {isCropLocked ? (
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect
+                    x="3"
+                    y="11"
+                    width="18"
+                    height="11"
+                    rx="2"
+                    ry="2"
+                  ></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+              ) : (
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect
+                    x="3"
+                    y="11"
+                    width="18"
+                    height="11"
+                    rx="2"
+                    ry="2"
+                  ></rect>
+                  <path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
+                </svg>
+              )}
+            </button>
+            <select
+              value={aspectRatio}
+              disabled={isCropLocked}
+              onChange={(e) => {
+                const ratio = e.target.value;
+                setAspectRatio(ratio);
+                if (ratio === "Original" && playerRef.current) {
+                  const w = isVideo
+                    ? (playerRef.current as HTMLVideoElement).videoWidth
+                    : (playerRef.current as HTMLImageElement).naturalWidth;
+                  const h = isVideo
+                    ? (playerRef.current as HTMLVideoElement).videoHeight
+                    : (playerRef.current as HTMLImageElement).naturalHeight;
+                  setCropBox({ x: 0, y: 0, width: w, height: h });
+                } else if (
+                  ratio !== "Original" &&
+                  ratio !== "Custom" &&
+                  playerRef.current
+                ) {
+                  const w = isVideo
+                    ? (playerRef.current as HTMLVideoElement).videoWidth
+                    : (playerRef.current as HTMLImageElement).naturalWidth;
+                  const h = isVideo
+                    ? (playerRef.current as HTMLVideoElement).videoHeight
+                    : (playerRef.current as HTMLImageElement).naturalHeight;
+                  const [num, den] = ratio.split(":").map(Number);
+                  const r = num / den;
+                  // Always compute the maximum crop that fits the video at the target ratio, then center it
+                  let cw = w;
+                  let ch = Math.round(cw / r);
+                  if (ch > h) {
+                    ch = h;
+                    cw = Math.round(ch * r);
+                  }
+                  const cx = Math.round((w - cw) / 2);
+                  const cy = Math.round((h - ch) / 2);
+                  setCropBox({ x: cx, y: cy, width: cw, height: ch });
+                }
+              }}
+              className={`cursor-pointer appearance-none rounded-md border border-gray-700 bg-[#1a1b1e] px-2 py-1 text-xs font-medium text-gray-200 outline-none transition-colors hover:bg-[#2c2d32] focus:border-blue-500 ${isCropLocked ? "cursor-not-allowed opacity-50" : ""}`}
+            >
+              {["Original", "1:1", "16:9", "9:16", "4:3", "3:4", "Custom"].map(
+                (ratio) => (
+                  <option key={ratio} className="bg-[#1a1b1e]" value={ratio}>
+                    {ratio}
+                  </option>
+                ),
+              )}
+            </select>
+          </div>
+
+          {cropBox && (
+            <div className="flex items-center gap-1.5 text-xs text-gray-400">
+              <span className="rounded bg-[#25262b] px-1.5 py-1">
+                {Math.round(cropBox.width)} px
+              </span>
+              <span>×</span>
+              <span className="rounded bg-[#25262b] px-1.5 py-1">
+                {Math.round(cropBox.height)} px
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* CENTER: Play Button */}
+        {isVideo && (
+          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+            <button
+              onClick={togglePlay}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-md transition-colors hover:bg-blue-500"
+            >
+              {isPaused ? (
+                <svg
+                  className="ml-0.5 h-3.5 w-3.5"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              ) : (
+                <svg
+                  className="h-3.5 w-3.5"
+                  fill="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                </svg>
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* RIGHT: Time & Generate Button */}
+        <div className="flex flex-1 shrink-0 items-center justify-end gap-4">
+          {isVideo && (
+            <div
+              ref={timeDisplayRef}
+              className="font-mono text-xs text-gray-300"
+            >
+              00:00.000 / 00:00.000
+            </div>
+          )}
+
+          <div className="flex items-center gap-2">
+            {processing && (
+              <div className="flex items-center gap-2 rounded text-xs text-yellow-300">
+                <span className="shrink-0">⚠️</span>
+                <span>Processing...</span>
+              </div>
             )}
-          </button>
-          <div ref={timeDisplayRef} className="font-mono text-sm text-gray-300">
-            00:00.000 / 00:00.000
+            {outputUrl ? (
+              <a
+                href={outputUrl}
+                download={
+                  isVideo ? "pixelated_video.mp4" : "pixelated_image.jpg"
+                }
+                className="flex items-center justify-center rounded bg-green-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-green-500"
+              >
+                Download
+              </a>
+            ) : (
+              <button
+                onClick={handleProcess}
+                disabled={
+                  processing ||
+                  (masks.length === 0 &&
+                    (!cutsEnabled || cuts.length === 0) &&
+                    !cropBox)
+                }
+                className="flex items-center justify-center rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {processing ? (
+                  <>
+                    <Settings className="mr-1 h-3 w-3 animate-spin" />
+                    {Math.round(progress)}%
+                  </>
+                ) : (
+                  "Generate"
+                )}
+              </button>
+            )}
           </div>
         </div>
-      )}
+      </div>
 
       {/* Timeline Editor (Video Only) */}
       {isVideo && (
-        <div className="bg-[#141517] p-4">
-          <Timeline
-            masks={masks}
-            setMasks={setMasks}
-            cuts={cuts}
-            setCuts={setCuts}
-            cutsEnabled={cutsEnabled}
-            setCutsEnabled={setCutsEnabled}
-            markers={markers}
-            setMarkers={setMarkers}
-            playerRef={
-              playerRef as React.MutableRefObject<HTMLVideoElement | null>
-            }
-            duration={duration}
-          />
-        </div>
+        <Timeline
+          masks={masks}
+          setMasks={setMasks}
+          cuts={cuts}
+          setCuts={setCuts}
+          cutsEnabled={cutsEnabled}
+          setCutsEnabled={setCutsEnabled}
+          markers={markers}
+          setMarkers={setMarkers}
+          playerRef={
+            playerRef as React.MutableRefObject<HTMLVideoElement | null>
+          }
+          duration={duration}
+        />
       )}
     </div>
   );

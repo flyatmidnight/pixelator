@@ -105,7 +105,9 @@ export default function VideoTranscoder({
         ]);
 
         const data = await ffmpeg.readFile("output_h264.mp4");
-        const blob = new Blob([data as Uint8Array], { type: "video/mp4" });
+        const blob = new Blob([(data as Uint8Array).buffer as ArrayBuffer], {
+          type: "video/mp4",
+        });
         const url = URL.createObjectURL(blob);
 
         try {

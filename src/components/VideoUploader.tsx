@@ -41,7 +41,7 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
     <div
       onDrop={handleDrop}
       onDragOver={(e) => e.preventDefault()}
-      className="group cursor-pointer rounded-xl border-2 border-dashed border-gray-600 p-12 text-center transition-colors hover:border-blue-500 hover:bg-gray-800/50"
+      className="group w-full max-w-2xl cursor-pointer rounded-xl border-2 border-dashed border-gray-600 p-12 text-center transition-colors hover:border-blue-500 hover:bg-gray-800/50"
     >
       <input
         type="file"

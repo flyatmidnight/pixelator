@@ -64,7 +64,8 @@ export default function Timeline({
       }
 
       const width = containerRef.current.clientWidth;
-      const px = (targetTime / duration) * width;
+      const clampedTime = Math.max(0, Math.min(targetTime, duration));
+      const px = (clampedTime / duration) * width;
       playheadRef.current.style.transform = `translateX(${px}px)`;
 
       // Dynamic color snapping indicator
@@ -88,7 +89,15 @@ export default function Timeline({
         }
       }
 
-      if (isCutDeleting) {
+      let isMaskDeleting = false;
+      for (const m of masksRef.current) {
+        if (Math.abs(m.endTime - m.startTime) <= 0.05) {
+          isMaskDeleting = true;
+          break;
+        }
+      }
+
+      if (isCutDeleting || isMaskDeleting) {
         playheadRef.current.style.backgroundColor = "#4ade80"; // Green for delete
       } else {
         playheadRef.current.style.backgroundColor =
@@ -351,6 +360,13 @@ export default function Timeline({
         );
       }
 
+      // Handle mask delete if duration is close to 0
+      if (draggingIdRef.current) {
+        setMasks((prev) =>
+          prev.filter((m) => Math.abs(m.endTime - m.startTime) > 0.05),
+        );
+      }
+
       // If we were scrubbing, ensure the final video frame perfectly matches the drop location
       if (
         (isScrubbingRef.current ||
@@ -438,7 +454,7 @@ export default function Timeline({
   }
 
   return (
-    <div className="mt-4 flex select-none flex-col rounded-xl border border-gray-800 bg-[#1a1b1e] p-4 shadow-lg">
+    <div className="flex select-none flex-col bg-[#1a1b1e] p-4">
       {/* Header & Zoom Controls */}
       <div className="mb-2 flex flex-col px-4">
         <div className="flex items-center justify-between">
@@ -504,45 +520,47 @@ export default function Timeline({
       </div>
       <div className="relative flex">
         {/* Scrollable Area (Timeline & Tracks) */}
-        <div className="flex-grow overflow-x-auto overflow-y-hidden">
+        <div className="max-h-[150px] flex-grow overflow-auto">
           <div
             style={{ width: `${zoom * 100}%`, minWidth: "100%" }}
             className="relative pb-4 pl-4 pr-4"
           >
-            {/* Ruler */}
-            <div
-              ref={containerRef}
-              className="relative mb-2 h-8 cursor-pointer border-b border-gray-700"
-              onMouseDown={handleTimelineMouseDown}
-            >
-              {/* Minor ticks */}
-              {minorMarkers.map((m) => (
-                <div
-                  key={m}
-                  className="absolute top-0 w-px bg-gray-700"
-                  style={{ left: `${(m / duration) * 100}%`, height: "4px" }}
-                />
-              ))}
+            <div className="relative h-full w-full">
+              {/* Ruler */}
+              <div
+                ref={containerRef}
+                className="sticky top-0 z-50 mb-2 h-8 cursor-pointer border-b border-gray-700 bg-[#141517]"
+                onMouseDown={handleTimelineMouseDown}
+              >
+                {/* Minor ticks */}
+                {minorMarkers.map((m) => (
+                  <div
+                    key={m}
+                    className="absolute top-0 w-px bg-gray-700"
+                    style={{ left: `${(m / duration) * 100}%`, height: "4px" }}
+                  />
+                ))}
 
-              {/* Major ticks with text */}
-              {majorMarkers.map((m) => (
-                <div
-                  key={m}
-                  className="absolute top-0 text-[10px] text-gray-500"
-                  style={{
-                    left: `${(m / duration) * 100}%`,
-                    transform: "translateX(-50%)",
-                  }}
-                >
-                  <div className="mx-auto mb-1 h-3 w-px bg-gray-500"></div>
-                  {formatTime(m)}
-                </div>
-              ))}
+                {/* Major ticks with text */}
+                {majorMarkers.map((m) => (
+                  <div
+                    key={m}
+                    className="absolute top-0 text-[10px] text-gray-500"
+                    style={{
+                      left: `${(m / duration) * 100}%`,
+                      transform: "translateX(-50%)",
+                    }}
+                  >
+                    <div className="mx-auto mb-1 h-3 w-px bg-gray-500"></div>
+                    {formatTime(m)}
+                  </div>
+                ))}
+              </div>
 
               {/* Playhead */}
               <div
                 ref={playheadRef}
-                className="pointer-events-none absolute bottom-[-500px] top-0 z-50 w-px bg-blue-500 transition-colors"
+                className="pointer-events-none absolute bottom-0 top-0 z-50 w-px bg-blue-500 transition-colors"
                 style={{ transform: "translateX(0px)" }}
               />
 
@@ -550,7 +568,7 @@ export default function Timeline({
               {markers.map((m) => (
                 <div
                   key={m.id}
-                  className="absolute bottom-[-500px] top-0 z-40 w-px border-l border-dashed border-orange-500"
+                  className="absolute bottom-0 top-0 z-40 w-px border-l border-dashed border-orange-500"
                   style={{ left: `${(m.time / duration) * 100}%` }}
                 >
                   <svg
@@ -566,136 +584,153 @@ export default function Timeline({
                   </svg>
                 </div>
               ))}
-            </div>
 
-            {/* Tracks */}
-            <div className="space-y-2">
-              {/* Cuts Track Accordion */}
-              <div
-                className={`overflow-hidden transition-all duration-300 ease-in-out ${cutsEnabled ? "max-h-[60px] opacity-100" : "max-h-0 opacity-0"}`}
-              >
+              {/* Tracks */}
+              <div className="space-y-2">
+                {/* Cuts Track Accordion */}
                 <div
-                  className="group relative flex h-10 cursor-pointer items-center rounded-md border border-gray-800 bg-[#25262b]"
-                  onMouseDown={handleCutsTrackMouseDown}
+                  className={`overflow-hidden transition-all duration-300 ease-in-out ${cutsEnabled ? "max-h-[60px] opacity-100" : "max-h-0 opacity-0"}`}
                 >
-                  {/* Watermark */}
-                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <span className="text-xs font-bold uppercase tracking-wider text-gray-600/50">
-                      ✂️ Cuts
-                    </span>
-                  </div>
-
-                  <div className="pointer-events-none absolute inset-0 rounded">
-                    {cuts.map((cut) => {
-                      const leftPct = (cut.startTime / duration) * 100;
-                      const widthPct =
-                        ((cut.endTime - cut.startTime) / duration) * 100;
-
-                      return (
-                        <div
-                          key={cut.id}
-                          className="group/cut pointer-events-auto absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x border-red-500/50 bg-red-500/20 transition-all hover:bg-red-500/30 active:cursor-grabbing"
-                          style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                          onMouseDown={(e) => startCutDrag(e, cut.id, "both")}
-                        >
-                          {/* Left Handle */}
-                          <div
-                            className="absolute -left-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
-                            onMouseDown={(e) =>
-                              startCutDrag(e, cut.id, "start")
-                            }
-                          />
-                          {/* Right Handle */}
-                          <div
-                            className="absolute -right-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
-                            onMouseDown={(e) => startCutDrag(e, cut.id, "end")}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {masks.length === 0 && (
-                <div className="flex h-10 items-center justify-center rounded-md border border-dashed border-gray-700 text-xs text-gray-600">
-                  No masks added. Draw on video to add masks.
-                </div>
-              )}
-
-              {masks.map((mask, index) => {
-                const leftPct = (mask.startTime / duration) * 100;
-                const widthPct =
-                  ((mask.endTime - mask.startTime) / duration) * 100;
-
-                const isHoveredOrDragging = draggingMaskId === mask.id;
-                const guideVisibility = isHoveredOrDragging
-                  ? "opacity-100"
-                  : "opacity-0 group-hover/mask:opacity-100";
-
-                const leftOverlaps = masks.some(
-                  (m) =>
-                    m.id !== mask.id &&
-                    (Math.abs(m.startTime - mask.startTime) < 0.05 ||
-                      Math.abs(m.endTime - mask.startTime) < 0.05),
-                );
-
-                const rightOverlaps = masks.some(
-                  (m) =>
-                    m.id !== mask.id &&
-                    (Math.abs(m.startTime - mask.endTime) < 0.05 ||
-                      Math.abs(m.endTime - mask.endTime) < 0.05),
-                );
-
-                const leftColor = leftOverlaps
-                  ? "border-green-400"
-                  : "border-white/60";
-                const rightColor = rightOverlaps
-                  ? "border-green-400"
-                  : "border-white/60";
-
-                return (
                   <div
-                    key={mask.id}
-                    className="group relative flex h-10 items-center rounded-md border border-gray-800 bg-[#25262b]"
+                    className="group relative flex h-10 cursor-pointer items-center rounded-md border border-gray-800 bg-[#25262b]"
+                    onMouseDown={handleCutsTrackMouseDown}
                   >
                     {/* Watermark */}
                     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                       <span className="text-xs font-bold uppercase tracking-wider text-gray-600/50">
-                        Mask {index + 1}
+                        ✂️ Cuts
                       </span>
                     </div>
 
-                    <div className="pointer-events-none absolute inset-0 rounded bg-[#1a1b1e]">
-                      {/* Draggable Mask Segment */}
-                      <div
-                        className="group/mask pointer-events-auto absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x border-white bg-white/20 transition-all hover:bg-white/30 active:cursor-grabbing"
-                        style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                        onMouseDown={(e) => startDrag(e, mask.id, "both")}
-                      >
-                        {/* Interactive Guide Lines (Shoots upwards to ruler) */}
-                        <div
-                          className={`pointer-events-none absolute -left-[1px] bottom-full z-10 h-[500px] w-px border-l border-dashed transition-opacity ${guideVisibility} ${leftColor}`}
-                        />
-                        <div
-                          className={`pointer-events-none absolute -right-[1px] bottom-full z-10 h-[500px] w-px border-l border-dashed transition-opacity ${guideVisibility} ${rightColor}`}
-                        />
+                    <div className="pointer-events-none absolute inset-0 rounded">
+                      {cuts.map((cut) => {
+                        const leftPct = (cut.startTime / duration) * 100;
+                        const widthPct =
+                          ((cut.endTime - cut.startTime) / duration) * 100;
 
-                        {/* Left Handle */}
-                        <div
-                          className="absolute -left-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
-                          onMouseDown={(e) => startDrag(e, mask.id, "start")}
-                        />
-                        {/* Right Handle */}
-                        <div
-                          className="absolute -right-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
-                          onMouseDown={(e) => startDrag(e, mask.id, "end")}
-                        />
-                      </div>
+                        return (
+                          <div
+                            key={cut.id}
+                            className="group/cut pointer-events-auto absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x border-red-500/50 bg-red-500/20 transition-all hover:bg-red-500/30 active:cursor-grabbing"
+                            style={{
+                              left: `${leftPct}%`,
+                              width: `${widthPct}%`,
+                            }}
+                            onMouseDown={(e) => startCutDrag(e, cut.id, "both")}
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              setCuts((prev) =>
+                                prev.filter((c) => c.id !== cut.id),
+                              );
+                            }}
+                          >
+                            {/* Left Handle */}
+                            <div
+                              className="absolute -left-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
+                              onMouseDown={(e) =>
+                                startCutDrag(e, cut.id, "start")
+                              }
+                            />
+                            {/* Right Handle */}
+                            <div
+                              className="absolute -right-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
+                              onMouseDown={(e) =>
+                                startCutDrag(e, cut.id, "end")
+                              }
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                );
-              })}
+                </div>
+
+                {masks.length === 0 && (
+                  <div className="flex h-10 items-center justify-center rounded-md border border-dashed border-gray-700 text-xs text-gray-600">
+                    No masks added. Draw on video to add masks.
+                  </div>
+                )}
+
+                {masks.map((mask, index) => {
+                  const leftPct = (mask.startTime / duration) * 100;
+                  const widthPct =
+                    ((mask.endTime - mask.startTime) / duration) * 100;
+
+                  const isHoveredOrDragging = draggingMaskId === mask.id;
+                  const guideVisibility = isHoveredOrDragging
+                    ? "opacity-100"
+                    : "opacity-0 group-hover/mask:opacity-100";
+
+                  const leftOverlaps = masks.some(
+                    (m) =>
+                      m.id !== mask.id &&
+                      (Math.abs(m.startTime - mask.startTime) < 0.05 ||
+                        Math.abs(m.endTime - mask.startTime) < 0.05),
+                  );
+
+                  const rightOverlaps = masks.some(
+                    (m) =>
+                      m.id !== mask.id &&
+                      (Math.abs(m.startTime - mask.endTime) < 0.05 ||
+                        Math.abs(m.endTime - mask.endTime) < 0.05),
+                  );
+
+                  const leftColor = leftOverlaps
+                    ? "border-green-400"
+                    : "border-white/60";
+                  const rightColor = rightOverlaps
+                    ? "border-green-400"
+                    : "border-white/60";
+
+                  return (
+                    <div
+                      key={mask.id}
+                      className="group relative flex h-10 items-center rounded-md border border-gray-800 bg-[#25262b]"
+                    >
+                      {/* Watermark */}
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <span className="text-xs font-bold uppercase tracking-wider text-gray-600/50">
+                          🎭 Mask {index + 1}
+                        </span>
+                      </div>
+
+                      <div className="pointer-events-none absolute inset-0 rounded">
+                        {/* Draggable Mask Segment */}
+                        <div
+                          className="group/mask pointer-events-auto absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x border-white bg-white/20 transition-all hover:bg-white/30 active:cursor-grabbing"
+                          style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                          onMouseDown={(e) => startDrag(e, mask.id, "both")}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            setMasks((prev) =>
+                              prev.filter((m) => m.id !== mask.id),
+                            );
+                          }}
+                        >
+                          {/* Interactive Guide Lines (Shoots upwards to ruler) */}
+                          <div
+                            className={`pointer-events-none absolute -left-[1px] bottom-full z-10 h-[500px] w-px border-l border-dashed transition-opacity ${guideVisibility} ${leftColor}`}
+                          />
+                          <div
+                            className={`pointer-events-none absolute -right-[1px] bottom-full z-10 h-[500px] w-px border-l border-dashed transition-opacity ${guideVisibility} ${rightColor}`}
+                          />
+
+                          {/* Left Handle */}
+                          <div
+                            className="absolute -left-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
+                            onMouseDown={(e) => startDrag(e, mask.id, "start")}
+                          />
+                          {/* Right Handle */}
+                          <div
+                            className="absolute -right-2 bottom-0 top-0 z-10 w-4 cursor-col-resize"
+                            onMouseDown={(e) => startDrag(e, mask.id, "end")}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

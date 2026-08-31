@@ -38,12 +38,10 @@ export function useProcessor({
     });
 
     ffmpeg.on("log", ({ message }) => {
-      // Note: "Aborted()" is intentionally NOT checked here — it's a normal
-      // Emscripten WASM shutdown signal logged after successful FFmpeg runs.
-      if (message.toLowerCase().includes("error")) {
-        console.warn("FFmpeg log (error level):", message);
-      }
-      const timeMatch = message.match(/time=(\d+):(\d+):(\d+\.\d+)/);
+      // Only match frame progress lines: "frame= 123 ... time=HH:MM:SS.ms ..."
+      // The broad /\d+:\d+:\d+/ regex also matched "Duration: 00:00:10.21" at startup,
+      // briefly setting progress to 99% before encoding even started.
+      const timeMatch = message.match(/\btime=(\d+):(\d+):(\d+\.\d+)/);
       if (timeMatch && videoDurationRef.current > 0) {
         const h = parseInt(timeMatch[1]);
         const m = parseInt(timeMatch[2]);
@@ -225,19 +223,21 @@ export function useProcessor({
       const filterParts: string[] = [];
       let chainInput = "0:v";
 
+      // Use select+setpts instead of trim+concat for multi-segment cuts.
+      // The concat filter uses pthread semaphores/mutexes internally to signal segment
+      // transitions. In this FFmpeg WASM build (-sUSE_PTHREADS), those inter-thread
+      // signals deadlock in the browser's SharedArrayBuffer threading model after the
+      // first frame is encoded. The select filter is a single-input filter with zero
+      // inter-thread synchronization: it picks frames by time expression and
+      // N/FRAME_RATE/TB assigns continuous output timestamps.
       if (keepSegments.length > 1) {
-        const segmentLabels: string[] = [];
-        keepSegments.forEach((seg, i) => {
-          const label = `seg${i}`;
-          filterParts.push(
-            `[0:v]trim=start=${seg.start}:end=${seg.end},setpts=PTS-STARTPTS[${label}]`,
-          );
-          segmentLabels.push(`[${label}]`);
-        });
+        const selectExpr = keepSegments
+          .map((seg) => `between(t,${seg.start},${seg.end})`)
+          .join("+");
         filterParts.push(
-          `${segmentLabels.join("")}concat=n=${keepSegments.length}:v=1:a=0[concatv]`,
+          `[0:v]select='${selectExpr}',setpts=N/FRAME_RATE/TB[cutv]`,
         );
-        chainInput = "concatv";
+        chainInput = "cutv";
       } else if (keepSegments.length === 1 && cutsEnabled && cuts.length > 0) {
         const seg = keepSegments[0];
         filterParts.push(
@@ -261,6 +261,7 @@ export function useProcessor({
       };
 
       const extraInputs: string[] = [];
+      // Mask image inputs start after input 0 (single video input — select replaces concat)
       let inputIndexCounter = 1;
       const tmpCanvas = document.createElement("canvas");
       const tmpCtx = tmpCanvas.getContext("2d", { willReadFrequently: true })!;
@@ -320,19 +321,28 @@ export function useProcessor({
         const remappedStart = m.startTime - computeOffset(m.startTime);
         const remappedEnd = m.endTime - computeOffset(m.endTime);
 
+        // ── Color mask (no roundness): use drawbox — single-input, no overlay/PNG needed.
+        // This avoids the FFmpeg WASM deadlock where a looping PNG overlay combined with
+        // concat (multi-segment cuts) hangs indefinitely in single-threaded mode.
+        if (isColor && !hasRoundness) {
+          const ffmpegColor = (m.color || "#ffffff").replace("#", "0x");
+          filterParts.push(
+            `[${chainInput}]drawbox=x=${x}:y=${y}:w=${w}:h=${h}:color=${ffmpegColor}@1.0:t=fill:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
+          );
+          chainInput = chainOut;
+          continue;
+        }
+
+        // ── Color mask with roundness OR pixelate mask with roundness: use PNG alpha overlay
         if (isColor || hasRoundness) {
           tmpCanvas.width = w;
           tmpCanvas.height = h;
           tmpCtx.clearRect(0, 0, w, h);
           if (isColor) {
             tmpCtx.fillStyle = m.color || "#ffffff";
-            if (hasRoundness) {
-              tmpCtx.beginPath();
-              tmpCtx.roundRect(0, 0, w, h, radius);
-              tmpCtx.fill();
-            } else {
-              tmpCtx.fillRect(0, 0, w, h);
-            }
+            tmpCtx.beginPath();
+            tmpCtx.roundRect(0, 0, w, h, radius);
+            tmpCtx.fill();
           } else {
             tmpCtx.fillStyle = "black";
             tmpCtx.fillRect(0, 0, w, h);
@@ -348,16 +358,18 @@ export function useProcessor({
           const arrayBuffer = await blob.arrayBuffer();
           const fileName = `mask_${idx}.png`;
           await ffmpeg.writeFile(fileName, new Uint8Array(arrayBuffer));
-          extraInputs.push("-i", fileName);
+          extraInputs.push("-loop", "1", "-i", fileName);
           const inputId = inputIndexCounter++;
 
           if (isColor) {
+            // Rounded color mask: overlay the color PNG with alpha mask
             filterParts.push(
-              `[${chainInput}][${inputId}:v]overlay=x=${x}:y=${y}:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
+              `[${chainInput}][${inputId}:v]overlay=x=${x}:y=${y}:shortest=1:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
             );
             chainInput = chainOut;
             continue;
           } else {
+            // Pixelate mask with roundness: use alpha-merge to clip to rounded rect
             const sA = `sa${idx}`;
             const sB = `sb${idx}`;
             const crop = `cr${idx}`;
@@ -372,7 +384,7 @@ export function useProcessor({
               `[up_rgba${idx}][${inputId}:v]alphamerge[masked_patch${idx}]`,
             );
             filterParts.push(
-              `[${sB}][masked_patch${idx}]overlay=x=${x}:y=${y}:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
+              `[${sB}][masked_patch${idx}]overlay=x=${x}:y=${y}:shortest=1:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
             );
             chainInput = chainOut;
             continue;
@@ -464,16 +476,13 @@ export function useProcessor({
             `[0:a]atrim=start=${seg.start}:end=${seg.end},asetpts=PTS-STARTPTS[outa]`,
           );
         } else {
-          const audioLabels: string[] = [];
-          keepSegments.forEach((seg, i) => {
-            const label = `aud${i}`;
-            filterParts.push(
-              `[0:a]atrim=start=${seg.start}:end=${seg.end},asetpts=PTS-STARTPTS[${label}]`,
-            );
-            audioLabels.push(`[${label}]`);
-          });
+          // Use aselect+asetpts instead of atrim+aconcat — same reason as video:
+          // aconcat uses pthread synchronization that deadlocks in FFmpeg WASM.
+          const audioSelectExpr = keepSegments
+            .map((seg) => `between(t,${seg.start},${seg.end})`)
+            .join("+");
           filterParts.push(
-            `${audioLabels.join("")}concat=n=${keepSegments.length}:v=0:a=1[outa]`,
+            `[0:a]aselect='${audioSelectExpr}',asetpts=N/SR/TB[outa]`,
           );
         }
         audioMapArg = "[outa]";
@@ -483,8 +492,6 @@ export function useProcessor({
       const filterStr = hasCutProcessing
         ? filterParts.join(";")
         : "[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2[outv]";
-
-      console.log("FFmpeg filter_complex:", filterStr);
 
       const execArgs = [
         "-filter_threads",
@@ -521,7 +528,23 @@ export function useProcessor({
       }
       execArgs.push(outputName);
 
+      // Watchdog: WASM H.264 encoding runs at ~0.2x speed.
+      // A 10-minute video would take ~50 minutes — set timeout generously.
+      let execDone = false;
+      const watchdogTimer = setTimeout(
+        () => {
+          if (!execDone)
+            console.warn(
+              "[FFmpeg] Warning: exec has been running for >10 minutes",
+            );
+        },
+        10 * 60 * 1000,
+      );
+
       const ret = await ffmpeg.exec(execArgs);
+      execDone = true;
+      clearTimeout(watchdogTimer);
+
       setProgress(100);
 
       let data: Uint8Array | string;

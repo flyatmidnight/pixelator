@@ -118,17 +118,39 @@ export function useProcessor({
         ctx.imageSmoothingEnabled = false;
 
         masks.forEach((m) => {
-          const sx = Math.max(1, Math.round(m.width / 10));
-          const sy = Math.max(1, Math.round(m.height / 10));
+          ctx.save();
+          if (m.type === "color") {
+            ctx.fillStyle = m.color || "#ffffff";
+            if (m.radius && m.radius > 0) {
+              ctx.beginPath();
+              ctx.roundRect(m.x, m.y, m.width, m.height, m.radius);
+              ctx.fill();
+            } else {
+              ctx.fillRect(m.x, m.y, m.width, m.height);
+            }
+          } else {
+            const sx = Math.max(1, Math.round(m.width / 10));
+            const sy = Math.max(1, Math.round(m.height / 10));
 
-          const offscreen = document.createElement("canvas");
-          offscreen.width = sx;
-          offscreen.height = sy;
-          const offCtx = offscreen.getContext("2d");
-          if (!offCtx) return;
+            const offscreen = document.createElement("canvas");
+            offscreen.width = sx;
+            offscreen.height = sy;
+            const offCtx = offscreen.getContext("2d");
+            if (!offCtx) {
+              ctx.restore();
+              return;
+            }
 
-          offCtx.drawImage(img, m.x, m.y, m.width, m.height, 0, 0, sx, sy);
-          ctx.drawImage(offscreen, 0, 0, sx, sy, m.x, m.y, m.width, m.height);
+            offCtx.drawImage(img, m.x, m.y, m.width, m.height, 0, 0, sx, sy);
+
+            if (m.radius && m.radius > 0) {
+              ctx.beginPath();
+              ctx.roundRect(m.x, m.y, m.width, m.height, m.radius);
+              ctx.clip();
+            }
+            ctx.drawImage(offscreen, 0, 0, sx, sy, m.x, m.y, m.width, m.height);
+          }
+          ctx.restore();
         });
 
         let finalCanvas = canvas;

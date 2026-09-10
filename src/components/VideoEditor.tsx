@@ -442,10 +442,10 @@ export default function VideoEditor({
       );
       if (isCropResizingRef.current && cropResizeTypeRef.current && cropBox) {
         const vid = toVideoSpace(cx, cy);
+        const type = cropResizeTypeRef.current;
         setCropBox((prev) => {
           if (!prev) return prev;
           let { x, y, width, height } = prev;
-          const type = cropResizeTypeRef.current!;
 
           if (type.includes("l")) {
             const oldX = x;
@@ -556,11 +556,12 @@ export default function VideoEditor({
         resizeTypeRef.current
       ) {
         const vid = toVideoSpace(cx, cy);
+        const type = resizeTypeRef.current;
+        const resizeId = resizeIdRef.current;
         setMasks((prev) =>
           prev.map((m) => {
-            if (m.id !== resizeIdRef.current) return m;
+            if (m.id !== resizeId) return m;
             let { x, y, width, height } = m;
-            const type = resizeTypeRef.current!;
 
             if (type.includes("l")) {
               const oldX = x;
@@ -1366,7 +1367,7 @@ export default function VideoEditor({
                 }
                 commitHistory();
               }}
-              className={`cursor-pointer appearance-none rounded-md border border-gray-700 bg-[#1a1b1e] px-2 py-1 text-xs font-medium text-gray-200 outline-none transition-colors hover:bg-[#2c2d32] focus:border-blue-500 ${isCropLocked ? "cursor-not-allowed opacity-50" : ""}`}
+              className={`appearance-none rounded-md border border-gray-700 px-2 py-1 text-xs font-medium text-gray-200 outline-none transition-colors focus:border-blue-500 ${isCropLocked ? "cursor-not-allowed bg-[#1a1b1e] opacity-50" : "cursor-pointer bg-[#1a1b1e] hover:bg-[#2c2d32]"}`}
             >
               {["Original", "1:1", "16:9", "9:16", "4:3", "3:4", "Custom"].map(
                 (ratio) => (
@@ -1376,8 +1377,39 @@ export default function VideoEditor({
                 ),
               )}
             </select>
+            <button
+              disabled={isCropLocked}
+              onClick={() => {
+                setAspectRatio("Original");
+                if (playerRef.current) {
+                  const w = isVideo
+                    ? (playerRef.current as HTMLVideoElement).videoWidth
+                    : (playerRef.current as HTMLImageElement).naturalWidth;
+                  const h = isVideo
+                    ? (playerRef.current as HTMLVideoElement).videoHeight
+                    : (playerRef.current as HTMLImageElement).naturalHeight;
+                  setCropBox({ x: 0, y: 0, width: w, height: h });
+                }
+                commitHistory();
+              }}
+              className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors ${isCropLocked ? "cursor-not-allowed text-gray-400 opacity-50" : "text-gray-400 hover:bg-[#25262b] hover:text-white"}`}
+              title="Reset Crop Area"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </button>
           </div>
-
           {cropBox && (
             <div className="flex items-center gap-1.5 text-xs text-gray-400">
               <span className="rounded bg-[#25262b] px-1.5 py-1">

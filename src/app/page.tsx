@@ -166,12 +166,7 @@ export default function Home() {
     setVideoUrl(URL.createObjectURL(file));
     setTranscodedUrl(null); // reset — VideoTranscoder will provide the compatible URL
 
-    // Auto-detect aspect ratio
-    const tempVideo = document.createElement("video");
-    tempVideo.src = URL.createObjectURL(file);
-    tempVideo.onloadedmetadata = () => {
-      const w = tempVideo.videoWidth;
-      const h = tempVideo.videoHeight;
+    const handleMediaLoaded = (w: number, h: number) => {
       if (w > 0 && h > 0) {
         const ratio = w / h;
         const presets = [
@@ -216,8 +211,23 @@ export default function Home() {
         setAspectRatio("Original");
         setCropBox(null);
       }
-      URL.revokeObjectURL(tempVideo.src);
     };
+
+    if (file.type.startsWith("video/")) {
+      const tempVideo = document.createElement("video");
+      tempVideo.src = URL.createObjectURL(file);
+      tempVideo.onloadedmetadata = () => {
+        handleMediaLoaded(tempVideo.videoWidth, tempVideo.videoHeight);
+        URL.revokeObjectURL(tempVideo.src);
+      };
+    } else {
+      const tempImg = new Image();
+      tempImg.src = URL.createObjectURL(file);
+      tempImg.onload = () => {
+        handleMediaLoaded(tempImg.naturalWidth, tempImg.naturalHeight);
+        URL.revokeObjectURL(tempImg.src);
+      };
+    }
 
     // Generate a fast but strong cryptographic hash
     // We hash the file metadata PLUS the first 1MB of the actual video bytes

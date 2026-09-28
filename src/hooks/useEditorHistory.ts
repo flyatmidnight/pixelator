@@ -1,49 +1,11 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useEffect } from "react";
+import { useEditorStore } from "@/store/editorStore";
 
-export function useEditorHistory<T>(initialState: T) {
-  const [state, setState] = useState<T>(initialState);
-
-  const historyRef = useRef<T[]>([initialState]);
-  const pointerRef = useRef<number>(0);
-
-  const updateState = useCallback(
-    (setter: Partial<T> | ((prev: T) => Partial<T>)) => {
-      setState((prev) => {
-        const updates = typeof setter === "function" ? setter(prev) : setter;
-        return { ...prev, ...updates };
-      });
-    },
-    [],
-  );
-
-  const commitHistory = useCallback(() => {
-    setState((currentState) => {
-      const newHistory = historyRef.current.slice(0, pointerRef.current + 1);
-      newHistory.push(currentState);
-
-      if (newHistory.length > 50) {
-        newHistory.shift();
-      } else {
-        pointerRef.current++;
-      }
-      historyRef.current = newHistory;
-      return currentState;
-    });
-  }, []);
-
-  const undo = useCallback(() => {
-    if (pointerRef.current > 0) {
-      pointerRef.current--;
-      setState(historyRef.current[pointerRef.current]);
-    }
-  }, []);
-
-  const redo = useCallback(() => {
-    if (pointerRef.current < historyRef.current.length - 1) {
-      pointerRef.current++;
-      setState(historyRef.current[pointerRef.current]);
-    }
-  }, []);
+export function useEditorHistory() {
+  const undo = useEditorStore.temporal.getState().undo;
+  const redo = useEditorStore.temporal.getState().redo;
+  const pastStates = useEditorStore.temporal.getState().pastStates;
+  const futureStates = useEditorStore.temporal.getState().futureStates;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -73,5 +35,5 @@ export function useEditorHistory<T>(initialState: T) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [undo, redo]);
 
-  return { state, updateState, commitHistory, undo, redo };
+  return { undo, redo, pastStates, futureStates };
 }

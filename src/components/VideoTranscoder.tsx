@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
+import { retry } from "@/utils/async";
 
 interface VideoTranscoderProps {
   file: File;
@@ -66,20 +67,33 @@ export default function VideoTranscoder({
           setProgress(Math.round(p * 100));
         });
 
-        await ffmpeg.load({
-          coreURL: await toBlobURL(
-            `${baseURL}/ffmpeg-core.js`,
-            "text/javascript",
-          ),
-          wasmURL: await toBlobURL(
-            `${baseURL}/ffmpeg-core.wasm`,
-            "application/wasm",
-          ),
-          workerURL: await toBlobURL(
-            `${baseURL}/ffmpeg-core.worker.js`,
-            "text/javascript",
-          ),
-        });
+        await retry(
+          async () => {
+            await ffmpeg.load({
+              coreURL: await toBlobURL(
+                `${baseURL}/ffmpeg-core.js`,
+                "text/javascript",
+              ),
+              wasmURL: await toBlobURL(
+                `${baseURL}/ffmpeg-core.wasm`,
+                "application/wasm",
+              ),
+              workerURL: await toBlobURL(
+                `${baseURL}/ffmpeg-core.worker.js`,
+                "text/javascript",
+              ),
+            });
+          },
+          {
+            maxRetries: 3,
+            baseDelayMs: 1000,
+            onRetry: (err, attempt) =>
+              console.warn(
+                `FFmpeg transcoder load failed, retrying (${attempt}/3)...`,
+                err,
+              ),
+          },
+        );
 
         await ffmpeg.writeFile("input_raw", await fetchFile(file));
 

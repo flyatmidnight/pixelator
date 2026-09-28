@@ -1,40 +1,91 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Mask, Cut, Marker } from "@/app/page";
+import { useEditorStore } from "@/store/editorStore";
+import { Mask, Cut, Marker } from "@/types";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  useLayoutEffect,
+} from "react";
+import { useTimelineInteractions } from "@/hooks/useTimelineInteractions";
+import { TimelineTrack } from "./timeline/TimelineTrack";
+import { TimelineRegion } from "./timeline/TimelineRegion";
+import { Toggle } from "@/components/ui/Toggle";
+import { Slider } from "@/components/ui/Slider";
 
 interface TimelineProps {
-  masks: Mask[];
-  setMasks: React.Dispatch<React.SetStateAction<Mask[]>>;
-  cuts: Cut[];
-  setCuts: React.Dispatch<React.SetStateAction<Cut[]>>;
-  cutsEnabled: boolean;
-  setCutsEnabled: React.Dispatch<React.SetStateAction<boolean>>;
-  markers: Marker[];
-  setMarkers: React.Dispatch<React.SetStateAction<Marker[]>>;
   playerRef: React.MutableRefObject<HTMLVideoElement | null>;
   duration: number;
-  commitHistory: () => void;
 }
 
-export default function Timeline({
-  masks,
-  setMasks,
-  cuts,
-  setCuts,
-  cutsEnabled,
-  setCutsEnabled,
-  markers,
-  setMarkers,
-  playerRef,
-  duration,
-  commitHistory,
-}: TimelineProps) {
+export default function Timeline({ playerRef, duration }: TimelineProps) {
+  const {
+    masks,
+    cuts,
+    cutsEnabled,
+    markers,
+    isCropLocked,
+    set: setStore,
+  } = useEditorStore();
+
+  const setMasks = useCallback(
+    (arg: React.SetStateAction<Mask[]>) => {
+      if (typeof arg === "function")
+        setStore({ masks: arg(useEditorStore.getState().masks) });
+      else setStore({ masks: arg });
+    },
+    [setStore],
+  );
+
+  const setCuts = useCallback(
+    (arg: React.SetStateAction<Cut[]>) => {
+      if (typeof arg === "function")
+        setStore({ cuts: arg(useEditorStore.getState().cuts) });
+      else setStore({ cuts: arg });
+    },
+    [setStore],
+  );
+
+  const setCutsEnabled = useCallback(
+    (arg: React.SetStateAction<boolean>) => {
+      if (typeof arg === "function")
+        setStore({ cutsEnabled: arg(useEditorStore.getState().cutsEnabled) });
+      else setStore({ cutsEnabled: arg });
+    },
+    [setStore],
+  );
+
+  const setMarkers = useCallback(
+    (arg: React.SetStateAction<Marker[]>) => {
+      if (typeof arg === "function")
+        setStore({ markers: arg(useEditorStore.getState().markers) });
+      else setStore({ markers: arg });
+    },
+    [setStore],
+  );
   const [zoom, setZoom] = useState(1);
   const [playbackRate, setPlaybackRate] = useState(1);
+  const [showSettings, setShowSettings] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
+  const lastPinchDistRef = useRef<number | null>(null);
+
+  // Center playhead on zoom
+  useLayoutEffect(() => {
+    const scrollContainer = scrollContainerRef.current;
+    const player = playerRef.current;
+    if (scrollContainer && player && duration > 0) {
+      const playheadPct = player.currentTime / duration;
+      const timelineWidth = scrollContainer.scrollWidth;
+      const targetScrollLeft =
+        playheadPct * timelineWidth - scrollContainer.clientWidth / 2;
+      scrollContainer.scrollLeft = targetScrollLeft;
+    }
+  }, [zoom, duration, playerRef]);
 
   const masksRef = useRef(masks);
   useEffect(() => {
@@ -85,10 +136,11 @@ export default function Timeline({
         }
       }
 
+      const deletionThreshold = 0.01;
+
       let isCutDeleting = false;
       for (const c of cutsRef.current) {
-        // If a cut's duration is at or below the delete threshold (0.05s)
-        if (Math.abs(c.endTime - c.startTime) <= 0.05) {
+        if (Math.abs(c.endTime - c.startTime) <= deletionThreshold) {
           isCutDeleting = true;
           break;
         }
@@ -96,7 +148,7 @@ export default function Timeline({
 
       let isMaskDeleting = false;
       for (const m of masksRef.current) {
-        if (Math.abs(m.endTime - m.startTime) <= 0.05) {
+        if (Math.abs(m.endTime - m.startTime) <= deletionThreshold) {
           isMaskDeleting = true;
           break;
         }
@@ -115,373 +167,73 @@ export default function Timeline({
     };
   }, [playerRef, duration]);
 
-  // Scrubbing logic
-
-  const handleTimelineMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!containerRef.current || !playerRef.current || duration <= 0) return;
-
-    isScrubbingRef.current = true;
-    const rect = containerRef.current.getBoundingClientRect();
-    const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-    const time = (x / rect.width) * duration;
-
-    lastScrubTimeRef.current = time;
-    playerRef.current.currentTime = time;
-  };
-
-  // Dragging logic for mask segments
-  const isScrubbingRef = useRef(false);
-  const draggingIdRef = useRef<string | null>(null);
-  const [draggingMaskId, setDraggingMaskId] = useState<string | null>(null);
-  const draggingTypeRef = useRef<"start" | "end" | "both" | null>(null);
-  const dragStartOffsetRef = useRef<number>(0);
   const lastScrubTimeRef = useRef<number | undefined>(undefined);
-  const lastVideoSeekRef = useRef<number>(0);
 
-  // Dragging logic for cuts
-  const draggingCutIdRef = useRef<string | null>(null);
-  const draggingCutTypeRef = useRef<"start" | "end" | "both" | "create" | null>(
-    null,
-  );
-  const cutDragStartOffsetRef = useRef<number>(0);
-  const cutCreationAnchorRef = useRef<number>(0);
-
-  // Dragging logic for markers
-  const draggingMarkerIdRef = useRef<string | null>(null);
-
-  const startDrag = (
-    e: React.MouseEvent,
-    id: string,
-    type: "start" | "end" | "both",
-  ) => {
-    e.stopPropagation();
-    draggingIdRef.current = id;
-    setDraggingMaskId(id);
-    draggingTypeRef.current = type;
-    dragStartOffsetRef.current = e.clientX;
-  };
-
-  const startCutDrag = (
-    e: React.MouseEvent,
-    id: string,
-    type: "start" | "end" | "both",
-  ) => {
-    e.stopPropagation();
-    draggingCutIdRef.current = id;
-    draggingCutTypeRef.current = type;
-    cutDragStartOffsetRef.current = e.clientX;
-  };
-
-  const startMarkerDrag = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    draggingMarkerIdRef.current = id;
-  };
-
-  const handleCutsTrackMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!containerRef.current || !playerRef.current || duration <= 0) return;
-
-    // Prevent overlapping with existing cuts dragging
-    if (e.target !== e.currentTarget) return;
-
-    // Snap start to current playhead time
-    const startTime = playerRef.current.currentTime;
-
-    const newCutId = Math.random().toString(36).substring(7);
-    setCuts((prev) => [
-      ...prev,
-      { id: newCutId, startTime, endTime: startTime },
-    ]);
-
-    // Start dragging immediately in create mode
-    draggingCutIdRef.current = newCutId;
-    draggingCutTypeRef.current = "create";
-    cutCreationAnchorRef.current = startTime;
-    cutDragStartOffsetRef.current = e.clientX;
-  };
-
-  useEffect(() => {
-    const onMouseMove = (e: MouseEvent) => {
-      if (!containerRef.current || duration <= 0) return;
-
-      const rect = containerRef.current.getBoundingClientRect();
-      const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
-      let timeAtCursor = (x / rect.width) * duration;
-
-      // Magnetic Snapping (for mask/cut edges)
-      if (
-        draggingTypeRef.current === "start" ||
-        draggingTypeRef.current === "end" ||
-        draggingCutTypeRef.current === "start" ||
-        draggingCutTypeRef.current === "end"
-      ) {
-        const snapThreshold = (5 / rect.width) * duration; // 5 pixels
-        let minDistance = Infinity;
-        let snapTime = timeAtCursor;
-        for (const m of markers) {
-          const dist = Math.abs(m.time - timeAtCursor);
-          if (dist < snapThreshold && dist < minDistance) {
-            minDistance = dist;
-            snapTime = m.time;
-          }
-        }
-        timeAtCursor = snapTime;
-      }
-
-      // Throttle heavy native video seeks
-      const seekVideo = (time: number) => {
-        const now = performance.now();
-        if (now - lastVideoSeekRef.current > 60 && playerRef.current) {
-          playerRef.current.currentTime = time;
-          lastVideoSeekRef.current = now;
-        }
-      };
-
-      // Marker Dragging
-      if (draggingMarkerIdRef.current) {
-        setMarkers((prev) =>
-          prev.map((m) =>
-            m.id === draggingMarkerIdRef.current
-              ? { ...m, time: timeAtCursor }
-              : m,
-          ),
-        );
-        lastScrubTimeRef.current = timeAtCursor;
-        seekVideo(timeAtCursor);
-      }
-
-      // Timeline Scrubbing
-      if (isScrubbingRef.current && playerRef.current) {
-        lastScrubTimeRef.current = timeAtCursor;
-        seekVideo(timeAtCursor);
-      }
-
-      // Mask Dragging
-      if (draggingIdRef.current && draggingTypeRef.current) {
-        const dt =
-          ((e.clientX - dragStartOffsetRef.current) / rect.width) * duration;
-        dragStartOffsetRef.current = e.clientX;
-
-        setMasks((prev) =>
-          prev.map((m) => {
-            if (m.id !== draggingIdRef.current) return m;
-
-            if (draggingTypeRef.current === "start") {
-              const newStart = Math.max(
-                0,
-                Math.min(timeAtCursor, m.endTime - 0.001),
-              );
-              lastScrubTimeRef.current = newStart;
-              seekVideo(newStart);
-              return { ...m, startTime: newStart };
-            }
-            if (draggingTypeRef.current === "end") {
-              const newEnd = Math.max(
-                m.startTime + 0.001,
-                Math.min(timeAtCursor, duration),
-              );
-              lastScrubTimeRef.current = newEnd;
-              seekVideo(newEnd);
-              return { ...m, endTime: newEnd };
-            }
-            if (draggingTypeRef.current === "both") {
-              let newStart = m.startTime + dt;
-              let newEnd = m.endTime + dt;
-
-              if (newStart < 0) {
-                newEnd -= newStart;
-                newStart = 0;
-              }
-              if (newEnd > duration) {
-                newStart -= newEnd - duration;
-                newEnd = duration;
-              }
-
-              lastScrubTimeRef.current = newStart;
-              seekVideo(newStart);
-              return {
-                ...m,
-                startTime: Math.max(0, newStart),
-                endTime: Math.min(duration, newEnd),
-              };
-            }
-            return m;
-          }),
-        );
-      }
-
-      // Cut Dragging
-      if (draggingCutIdRef.current && draggingCutTypeRef.current) {
-        const dt =
-          ((e.clientX - cutDragStartOffsetRef.current) / rect.width) * duration;
-        cutDragStartOffsetRef.current = e.clientX;
-
-        setCuts((prev) =>
-          prev.map((c) => {
-            if (c.id !== draggingCutIdRef.current) return c;
-
-            const others = prev.filter((o) => o.id !== c.id);
-            const leftBounds = others
-              .filter((o) => o.endTime <= c.startTime + 0.01)
-              .map((o) => o.endTime);
-            const rightBounds = others
-              .filter((o) => o.startTime >= c.endTime - 0.01)
-              .map((o) => o.startTime);
-            const minBound =
-              leftBounds.length > 0 ? Math.max(...leftBounds) : 0;
-            const maxBound =
-              rightBounds.length > 0 ? Math.min(...rightBounds) : duration;
-
-            if (draggingCutTypeRef.current === "create") {
-              const anchor = cutCreationAnchorRef.current;
-              const rawNewStart = Math.min(anchor, timeAtCursor);
-              const rawNewEnd = Math.max(anchor, timeAtCursor);
-
-              // Prevent dragging past existing cuts during creation
-              const newStart = Math.max(minBound, rawNewStart);
-              const newEnd = Math.min(maxBound, rawNewEnd);
-
-              const scrubTime = timeAtCursor < anchor ? newStart : newEnd;
-              lastScrubTimeRef.current = scrubTime;
-              seekVideo(scrubTime);
-              return { ...c, startTime: newStart, endTime: newEnd };
-            }
-            if (draggingCutTypeRef.current === "start") {
-              const newStart = Math.max(
-                minBound,
-                Math.min(timeAtCursor, c.endTime - 0.001),
-              );
-              lastScrubTimeRef.current = newStart;
-              seekVideo(newStart);
-              return { ...c, startTime: newStart };
-            }
-            if (draggingCutTypeRef.current === "end") {
-              const newEnd = Math.max(
-                c.startTime + 0.001,
-                Math.min(timeAtCursor, maxBound),
-              );
-              lastScrubTimeRef.current = newEnd;
-              seekVideo(newEnd);
-              return { ...c, endTime: newEnd };
-            }
-            if (draggingCutTypeRef.current === "both") {
-              const width = c.endTime - c.startTime;
-              let newStart = c.startTime + dt;
-              newStart = Math.max(
-                minBound,
-                Math.min(newStart, maxBound - width),
-              );
-              const newEnd = newStart + width;
-
-              lastScrubTimeRef.current = newStart;
-              seekVideo(newStart);
-              return {
-                ...c,
-                startTime: Math.max(0, newStart),
-                endTime: Math.min(duration, newEnd),
-              };
-            }
-            return c;
-          }),
-        );
-      }
-    };
-
-    const onMouseUp = () => {
-      let stateChanged = false;
-      if (
-        draggingIdRef.current ||
-        draggingCutIdRef.current ||
-        draggingMarkerIdRef.current
-      ) {
-        stateChanged = true;
-      }
-
-      // If we were scrubbing, ensure the final video frame perfectly matches the drop location
-      if (
-        (isScrubbingRef.current ||
-          draggingIdRef.current ||
-          draggingCutIdRef.current ||
-          draggingMarkerIdRef.current) &&
-        lastScrubTimeRef.current !== undefined &&
-        playerRef.current
-      ) {
-        playerRef.current.currentTime = lastScrubTimeRef.current;
-      }
-
-      isScrubbingRef.current = false;
-      draggingIdRef.current = null;
-      setDraggingMaskId(null);
-      draggingTypeRef.current = null;
-
-      draggingCutIdRef.current = null;
-      draggingCutTypeRef.current = null;
-      draggingMarkerIdRef.current = null;
-
-      lastScrubTimeRef.current = undefined;
-
-      if (stateChanged) {
-        commitHistory();
-      }
-    };
-
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", onMouseUp);
-    return () => {
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
-    };
-  }, [
-    duration,
-    setMasks,
-    setCuts,
-    setMarkers,
-    markers,
+  const {
+    handleTimelineMouseDown,
+    handleCutsTrackMouseDown,
+    startDrag,
+    startCutDrag,
+    startMarkerDrag,
+    draggingMaskId,
+  } = useTimelineInteractions({
+    containerRef,
     playerRef,
-    commitHistory,
-  ]);
+    duration,
+    markers,
+    setMarkers,
+    masks,
+    setMasks,
+    cuts,
+    setCuts,
+    lastScrubTimeRef,
+  });
 
   const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60)
-      .toString()
-      .padStart(2, "0");
+    const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60)
       .toString()
-      .padStart(2, "0");
-    const ms = Math.floor((seconds % 1) * 1000)
-      .toString()
-      .padStart(3, "0");
-    return `${m}:${s}.${ms}`;
+      .padStart(m > 0 ? 2 : 1, "0");
+    const ms = Math.floor((seconds % 1) * 1000);
+
+    // Drop milliseconds if it's .000 and we aren't zoomed in far
+    if (ms === 0 && zoom < 5) {
+      return m > 0 ? `${m}:${s}` : `${s}s`;
+    }
+
+    const msStr = ms.toString().padStart(3, "0");
+    return m > 0 ? `${m}:${s}.${msStr}` : `${s}.${msStr}`;
   };
 
-  // Generate ruler markers dynamically based on zoom
-  let majorInterval = 10;
-  let minorInterval = 1;
+  // Calculate how many seconds are roughly visible on screen
+  // (Assuming a standard screen width, zoom = 1 means full duration is visible)
+  const visibleDuration = duration / zoom;
 
-  if (zoom >= 10) {
-    majorInterval = 1;
-    minorInterval = 0.1;
-  } else if (zoom >= 5) {
-    majorInterval = 2;
-    minorInterval = 0.5;
-  } else if (zoom >= 2) {
-    majorInterval = 5;
-    minorInterval = 1;
-  } else {
-    // Normal calculation based on duration
-    if (duration > 300) {
-      majorInterval = 60;
-      minorInterval = 10;
-    } else if (duration > 60) {
-      majorInterval = 15;
-      minorInterval = 1;
-    } else if (duration > 10) {
-      majorInterval = 5;
-      minorInterval = 1;
-    } else {
-      majorInterval = 1;
-      minorInterval = 0.1;
+  // We want roughly 4 to 8 major markers visible at any time to avoid crowding.
+  const targetMajor = Math.max(0.1, visibleDuration / 5);
+
+  // Standard "nice" time intervals in seconds
+  const niceIntervals = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+  let majorInterval = niceIntervals[niceIntervals.length - 1];
+
+  for (const interval of niceIntervals) {
+    // If the target interval is smaller than or close to this nice interval, pick it
+    if (targetMajor <= interval * 1.5) {
+      majorInterval = interval;
+      break;
     }
   }
+
+  // Minor interval is typically 1/4th or 1/5th or 1/2 of major interval
+  let minorInterval = majorInterval / 5;
+  if (majorInterval === 0.2) minorInterval = 0.05;
+  if (majorInterval === 0.5) minorInterval = 0.1;
+  if (majorInterval === 1) minorInterval = 0.2;
+  if (majorInterval === 2) minorInterval = 0.5;
+  if (majorInterval === 5) minorInterval = 1;
+  if (majorInterval === 15) minorInterval = 5;
+  if (majorInterval === 30) minorInterval = 10;
+  if (majorInterval === 60) minorInterval = 15;
 
   const majorMarkers = [];
   const minorMarkers = [];
@@ -495,35 +247,51 @@ export default function Timeline({
   }
 
   return (
-    <div className="flex select-none flex-col bg-[#1a1b1e] p-4">
+    <div className="flex select-none flex-col bg-[#1a1b1e] p-2 sm:p-4">
       {/* Header & Zoom Controls */}
-      <div className="mb-2 flex flex-col px-4">
+      <div className="mb-6 flex flex-col px-1 sm:px-4">
         <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-gray-300">Tracks</span>
-          <div className="flex items-center space-x-6">
+          <button
+            onClick={() => setShowSettings(!showSettings)}
+            className="flex items-center gap-1.5 text-xs font-medium text-gray-300 transition-colors hover:text-white"
+          >
+            <svg
+              className={`h-3 w-3 transition-transform duration-200 ${showSettings ? "rotate-90" : ""}`}
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 5l7 7-7 7"
+              />
+            </svg>
+            Timeline
+          </button>
+
+          <div className="flex items-center gap-4">
             {/* Cuts Toggle */}
             <div className="flex items-center space-x-2">
               <span className="text-xs text-gray-500">Cuts</span>
-              <button
-                onClick={() => {
-                  setCutsEnabled(!cutsEnabled);
-                  commitHistory();
-                }}
-                className={`relative inline-flex h-4 w-8 items-center rounded-full transition-colors ${cutsEnabled ? "bg-blue-500" : "bg-[#383535]"}`}
-              >
-                <span
-                  className={`inline-block h-3 w-3 transform rounded-full transition-transform ${cutsEnabled ? "translate-x-4 bg-white" : "translate-x-1 bg-gray-400"}`}
-                />
-              </button>
+              <Toggle
+                checked={cutsEnabled}
+                onCheckedChange={() => setCutsEnabled(!cutsEnabled)}
+              />
             </div>
+          </div>
+        </div>
 
+        {/* Collapsible Settings Panel */}
+        {showSettings && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-lg bg-black/20 p-3">
             {/* Speed Control */}
-            <div className="flex items-center space-x-3">
-              <span className="text-xs text-gray-500">
+            <div className="flex min-w-[200px] flex-1 items-center space-x-3">
+              <span className="w-[85px] shrink-0 text-xs tabular-nums text-gray-500">
                 Speed ({playbackRate}x)
               </span>
-              <input
-                type="range"
+              <Slider
                 min="0.25"
                 max="2"
                 step="0.25"
@@ -535,36 +303,72 @@ export default function Timeline({
                     playerRef.current.playbackRate = speed;
                   }
                 }}
-                className="w-24 cursor-pointer appearance-none bg-transparent focus:outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:bg-blue-500 [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-md [&::-moz-range-track]:bg-[#383535] [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-md [&::-webkit-slider-runnable-track]:bg-[#383535] [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-500"
+                className="flex-1"
               />
             </div>
 
             {/* Zoom Control */}
-            <div className="flex items-center space-x-3">
-              <span className="text-xs text-gray-500">
+            <div className="flex min-w-[200px] flex-1 items-center space-x-3">
+              <span className="w-[85px] shrink-0 text-xs tabular-nums text-gray-500">
                 Zoom ({Math.round(zoom * 100)}%)
               </span>
-              <input
-                type="range"
+              <Slider
                 min="1"
                 max="15"
                 step="0.5"
                 value={zoom}
                 onChange={(e) => setZoom(parseFloat(e.target.value))}
-                className="w-32 cursor-pointer appearance-none bg-transparent focus:outline-none [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:bg-blue-500 [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-md [&::-moz-range-track]:bg-[#383535] [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-md [&::-webkit-slider-runnable-track]:bg-[#383535] [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-blue-500"
+                className="flex-1"
               />
             </div>
           </div>
-        </div>
-        <span className="mt-4 text-[10px] text-gray-500">
-          Press <strong>M</strong> to drop marker •{" "}
-          <strong>Double-click</strong> to remove • <strong>Shift+M</strong> to
-          clear
+        )}
+        <span className="mt-2 hidden text-[10px] text-gray-500 sm:mt-4 sm:block">
+          Press <strong>M</strong> to add marker • <strong>Double-click</strong>{" "}
+          a marker to remove it • <strong>Shift+M</strong> to clear all markers
         </span>
       </div>
       <div className="relative flex">
         {/* Scrollable Area (Timeline & Tracks) */}
-        <div className="max-h-[150px] flex-grow overflow-auto [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-700 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar]:w-2">
+        <div
+          ref={scrollContainerRef}
+          className={`max-h-[150px] flex-grow overflow-y-auto [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-700 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:hidden [&::-webkit-scrollbar]:h-0 [&::-webkit-scrollbar]:w-0 sm:[&::-webkit-scrollbar]:block sm:[&::-webkit-scrollbar]:h-2 sm:[&::-webkit-scrollbar]:w-2 ${zoom === 1 ? "overflow-x-hidden" : "overflow-x-auto"}`}
+          onWheel={(e) => {
+            if (e.ctrlKey || e.metaKey) {
+              e.preventDefault();
+              const newZoom = Math.max(1, Math.min(15, zoom - e.deltaY * 0.01));
+              setZoom(newZoom);
+            }
+          }}
+          onTouchStart={(e) => {
+            if (e.touches.length === 2) {
+              lastPinchDistRef.current = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY,
+              );
+            } else {
+              lastPinchDistRef.current = null;
+            }
+          }}
+          onTouchMove={(e) => {
+            if (e.touches.length === 2 && lastPinchDistRef.current !== null) {
+              e.preventDefault();
+              const dist = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY,
+              );
+
+              const diff = dist - lastPinchDistRef.current;
+              // Very slow modifier for mobile pinch
+              const newZoom = Math.max(1, Math.min(15, zoom + diff * 0.02));
+              setZoom(newZoom);
+              lastPinchDistRef.current = dist;
+            }
+          }}
+          onTouchEnd={() => {
+            lastPinchDistRef.current = null;
+          }}
+        >
           <div
             style={{ width: `${zoom * 100}%`, minWidth: "100%" }}
             className="relative pb-4 pl-4 pr-4"
@@ -589,14 +393,16 @@ export default function Timeline({
                 {majorMarkers.map((m) => (
                   <div
                     key={m}
-                    className="absolute top-0 text-[10px] text-gray-500"
-                    style={{
-                      left: `${(m / duration) * 100}%`,
-                      transform: "translateX(-50%)",
-                    }}
+                    className="absolute top-0"
+                    style={{ left: `${(m / duration) * 100}%` }}
                   >
-                    <div className="mx-auto mb-1 h-3 w-px bg-gray-500"></div>
-                    {formatTime(m)}
+                    <div className="h-[12px] w-px bg-gray-500" />
+                    <div
+                      className="absolute top-3 text-[10px] text-gray-500"
+                      style={{ transform: "translateX(-50%)" }}
+                    >
+                      {formatTime(m)}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -612,17 +418,22 @@ export default function Timeline({
               {markers.map((m) => (
                 <div
                   key={m.id}
-                  className="absolute bottom-0 top-0 z-40 w-px border-l border-dashed border-orange-500"
+                  className="group absolute bottom-0 top-0 z-40 -ml-2 flex w-4 cursor-pointer justify-center"
                   style={{ left: `${(m.time / duration) * 100}%` }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    setMarkers((prev) => prev.filter((x) => x.id !== m.id));
+                  }}
                 >
+                  <div className="h-full w-px border-l border-dashed border-orange-500 group-hover:border-orange-400" />
                   <svg
-                    className="absolute -left-[5px] -top-3 h-3 w-[11px] cursor-ew-resize text-orange-500"
+                    className="absolute -top-3 h-3 w-[11px] cursor-ew-resize text-orange-500 hover:text-orange-400"
                     viewBox="0 0 10 10"
                     fill="currentColor"
                     onMouseDown={(e) => startMarkerDrag(e, m.id)}
-                    onDoubleClick={() => {
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
                       setMarkers((prev) => prev.filter((x) => x.id !== m.id));
-                      commitHistory();
                     }}
                   >
                     <polygon points="0,0 10,0 5,10" />
@@ -633,67 +444,76 @@ export default function Timeline({
               {/* Tracks */}
               <div className="space-y-2">
                 {/* Cuts Track Accordion */}
-                <div
-                  className={`overflow-hidden transition-all duration-300 ease-in-out ${cutsEnabled ? "max-h-[60px] opacity-100" : "max-h-0 opacity-0"}`}
+                {/* Cuts Track Accordion */}
+                <TimelineTrack
+                  label="Cuts"
+                  emoji="✂️"
+                  isVisible={cutsEnabled}
+                  onMouseDown={handleCutsTrackMouseDown}
                 >
-                  <div
-                    className="group relative flex h-10 cursor-pointer items-center rounded-md border border-gray-800 bg-[#25262b]"
-                    onMouseDown={handleCutsTrackMouseDown}
-                  >
-                    {/* Watermark */}
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                      <span className="text-xs font-bold uppercase tracking-wider text-gray-600/50">
-                        ✂️ Cuts
-                      </span>
-                    </div>
+                  {cuts.map((cut) => {
+                    const leftPct = (cut.startTime / duration) * 100;
+                    const widthPct =
+                      ((cut.endTime - cut.startTime) / duration) * 100;
 
-                    <div className="pointer-events-none absolute inset-0 rounded">
-                      {cuts.map((cut) => {
-                        const leftPct = (cut.startTime / duration) * 100;
-                        const widthPct =
-                          ((cut.endTime - cut.startTime) / duration) * 100;
-
-                        return (
-                          <div
-                            key={cut.id}
-                            className="group/cut pointer-events-auto absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x border-red-500/50 bg-red-500/20 transition-all hover:bg-red-500/30 active:cursor-grabbing"
-                            style={{
-                              left: `${leftPct}%`,
-                              width: `${widthPct}%`,
-                            }}
-                            onMouseDown={(e) => startCutDrag(e, cut.id, "both")}
-                            onDoubleClick={(e) => {
-                              e.stopPropagation();
-                              setCuts((prev) =>
-                                prev.filter((c) => c.id !== cut.id),
-                              );
-                              commitHistory();
-                            }}
-                          >
-                            {/* Left Handle */}
-                            <div
-                              className="absolute bottom-0 right-full top-0 z-10 w-3 cursor-col-resize"
-                              onMouseDown={(e) =>
-                                startCutDrag(e, cut.id, "start")
-                              }
-                            />
-                            {/* Right Handle */}
-                            <div
-                              className="absolute bottom-0 left-full top-0 z-10 w-3 cursor-col-resize"
-                              onMouseDown={(e) =>
-                                startCutDrag(e, cut.id, "end")
-                              }
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
+                    return (
+                      <TimelineRegion
+                        key={cut.id}
+                        id={cut.id}
+                        leftPct={leftPct}
+                        widthPct={widthPct}
+                        colorClass="bg-red-500/20"
+                        hoverColorClass="hover:bg-red-500/30"
+                        borderColorClass="border-red-500/50"
+                        onDragBoth={(e, id) => startCutDrag(e, id, "both")}
+                        onDragStartHandle={(e, id) =>
+                          startCutDrag(e, id, "start")
+                        }
+                        onDragEndHandle={(e, id) => startCutDrag(e, id, "end")}
+                        onDoubleClick={(e, id) => {
+                          e.stopPropagation();
+                          setCuts((prev) => prev.filter((c) => c.id !== id));
+                        }}
+                      />
+                    );
+                  })}
+                </TimelineTrack>
 
                 {masks.length === 0 && (
-                  <div className="flex h-10 items-center justify-center rounded-md border border-dashed border-gray-700 text-xs text-gray-600">
-                    No masks added. Draw on video to add masks.
+                  <div
+                    className={`flex h-10 items-center justify-center gap-2 rounded-md border border-dashed text-xs ${
+                      !isCropLocked
+                        ? "cursor-not-allowed border-gray-600 bg-gray-800/30 text-gray-400"
+                        : "border-gray-700 text-gray-600"
+                    }`}
+                  >
+                    {!isCropLocked ? (
+                      <>
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <rect
+                            x="3"
+                            y="11"
+                            width="18"
+                            height="11"
+                            rx="2"
+                            ry="2"
+                          />
+                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                        </svg>
+                        Lock crop area for masking
+                      </>
+                    ) : (
+                      "No masks added. Draw on video to add masks."
+                    )}
                   </div>
                 )}
 
@@ -703,78 +523,56 @@ export default function Timeline({
                     ((mask.endTime - mask.startTime) / duration) * 100;
 
                   const isHoveredOrDragging = draggingMaskId === mask.id;
-                  const guideVisibility = isHoveredOrDragging
-                    ? "opacity-100"
-                    : "opacity-0 group-hover/mask:opacity-100";
+
+                  const visualThreshold = Math.max(0.05, duration * 0.01);
 
                   const leftOverlaps = masks.some(
                     (m) =>
                       m.id !== mask.id &&
-                      (Math.abs(m.startTime - mask.startTime) < 0.05 ||
-                        Math.abs(m.endTime - mask.startTime) < 0.05),
+                      (Math.abs(m.startTime - mask.startTime) <=
+                        visualThreshold ||
+                        Math.abs(m.endTime - mask.startTime) <=
+                          visualThreshold),
                   );
-
                   const rightOverlaps = masks.some(
                     (m) =>
                       m.id !== mask.id &&
-                      (Math.abs(m.startTime - mask.endTime) < 0.05 ||
-                        Math.abs(m.endTime - mask.endTime) < 0.05),
+                      (Math.abs(m.startTime - mask.endTime) <=
+                        visualThreshold ||
+                        Math.abs(m.endTime - mask.endTime) <= visualThreshold),
                   );
 
-                  const leftColor = leftOverlaps
-                    ? "border-green-400"
-                    : "border-white/60";
-                  const rightColor = rightOverlaps
-                    ? "border-green-400"
-                    : "border-white/60";
-
                   return (
-                    <div
+                    <TimelineTrack
                       key={mask.id}
-                      className="group relative flex h-10 items-center rounded-md border border-gray-800 bg-[#25262b]"
+                      label={`Mask ${index + 1}`}
+                      emoji="🎭"
+                      isVisible={true}
                     >
-                      {/* Watermark */}
-                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                        <span className="text-xs font-bold uppercase tracking-wider text-gray-600/50">
-                          🎭 Mask {index + 1}
-                        </span>
-                      </div>
-
-                      <div className="pointer-events-none absolute inset-0 rounded">
-                        {/* Draggable Mask Segment */}
-                        <div
-                          className="group/mask pointer-events-auto absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x border-white bg-white/20 transition-all hover:bg-white/30 active:cursor-grabbing"
-                          style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                          onMouseDown={(e) => startDrag(e, mask.id, "both")}
-                          onDoubleClick={(e) => {
-                            e.stopPropagation();
-                            setMasks((prev) =>
-                              prev.filter((m) => m.id !== mask.id),
-                            );
-                            commitHistory();
-                          }}
-                        >
-                          {/* Interactive Guide Lines (Shoots upwards to ruler) */}
-                          <div
-                            className={`pointer-events-none absolute -left-[1px] bottom-full z-10 h-[500px] w-px border-l border-dashed transition-opacity ${guideVisibility} ${leftColor}`}
-                          />
-                          <div
-                            className={`pointer-events-none absolute -right-[1px] bottom-full z-10 h-[500px] w-px border-l border-dashed transition-opacity ${guideVisibility} ${rightColor}`}
-                          />
-
-                          {/* Left Handle */}
-                          <div
-                            className="absolute bottom-0 right-full top-0 z-10 w-3 cursor-col-resize"
-                            onMouseDown={(e) => startDrag(e, mask.id, "start")}
-                          />
-                          {/* Right Handle */}
-                          <div
-                            className="absolute bottom-0 left-full top-0 z-10 w-3 cursor-col-resize"
-                            onMouseDown={(e) => startDrag(e, mask.id, "end")}
-                          />
-                        </div>
-                      </div>
-                    </div>
+                      <TimelineRegion
+                        id={mask.id}
+                        leftPct={leftPct}
+                        widthPct={widthPct}
+                        colorClass="bg-white/20"
+                        hoverColorClass="hover:bg-white/30"
+                        borderColorClass="border-white/50"
+                        showGuides={true}
+                        guideLeftColorClass={
+                          leftOverlaps ? "border-green-400" : "border-white/60"
+                        }
+                        guideRightColorClass={
+                          rightOverlaps ? "border-green-400" : "border-white/60"
+                        }
+                        isHoveredOrDragging={isHoveredOrDragging}
+                        onDragBoth={(e, id) => startDrag(e, id, "both")}
+                        onDragStartHandle={(e, id) => startDrag(e, id, "start")}
+                        onDragEndHandle={(e, id) => startDrag(e, id, "end")}
+                        onDoubleClick={(e, id) => {
+                          e.stopPropagation();
+                          setMasks((prev) => prev.filter((m) => m.id !== id));
+                        }}
+                      />
+                    </TimelineTrack>
                   );
                 })}
               </div>

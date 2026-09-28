@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
-import { Mask, Cut, CropBox } from "@/app/page";
+import { Mask, Cut, CropBox } from "@/types";
+import { retry } from "@/utils/async";
 
 interface UseProcessorProps {
   videoFile: File | null;
@@ -52,17 +53,30 @@ export function useProcessor({
       }
     });
 
-    await ffmpeg.load({
-      coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, "text/javascript"),
-      wasmURL: await toBlobURL(
-        `${baseURL}/ffmpeg-core.wasm`,
-        "application/wasm",
-      ),
-      workerURL: await toBlobURL(
-        `${baseURL}/ffmpeg-core.worker.js`,
-        "text/javascript",
-      ),
-    });
+    await retry(
+      async () => {
+        await ffmpeg.load({
+          coreURL: await toBlobURL(
+            `${baseURL}/ffmpeg-core.js`,
+            "text/javascript",
+          ),
+          wasmURL: await toBlobURL(
+            `${baseURL}/ffmpeg-core.wasm`,
+            "application/wasm",
+          ),
+          workerURL: await toBlobURL(
+            `${baseURL}/ffmpeg-core.worker.js`,
+            "text/javascript",
+          ),
+        });
+      },
+      {
+        maxRetries: 3,
+        baseDelayMs: 1000,
+        onRetry: (err, attempt) =>
+          console.warn(`FFmpeg load failed, retrying (${attempt}/3)...`, err),
+      },
+    );
     setLoaded(true);
   };
 
@@ -123,14 +137,16 @@ export function useProcessor({
             ctx.fillStyle = m.color || "#ffffff";
             if (m.radius && m.radius > 0) {
               ctx.beginPath();
-              ctx.roundRect(m.x, m.y, m.width, m.height, m.radius);
+              const r = (m.radius / 100) * (Math.min(m.width, m.height) / 2);
+              ctx.roundRect(m.x, m.y, m.width, m.height, r);
               ctx.fill();
             } else {
               ctx.fillRect(m.x, m.y, m.width, m.height);
             }
           } else {
-            const sx = Math.max(1, Math.round(m.width / 10));
-            const sy = Math.max(1, Math.round(m.height / 10));
+            const pSize = m.pixelSize || 10;
+            const sx = Math.max(1, Math.round(m.width / pSize));
+            const sy = Math.max(1, Math.round(m.height / pSize));
 
             const offscreen = document.createElement("canvas");
             offscreen.width = sx;
@@ -145,7 +161,8 @@ export function useProcessor({
 
             if (m.radius && m.radius > 0) {
               ctx.beginPath();
-              ctx.roundRect(m.x, m.y, m.width, m.height, m.radius);
+              const r = (m.radius / 100) * (Math.min(m.width, m.height) / 2);
+              ctx.roundRect(m.x, m.y, m.width, m.height, r);
               ctx.clip();
             }
             ctx.drawImage(offscreen, 0, 0, sx, sy, m.x, m.y, m.width, m.height);
@@ -334,10 +351,11 @@ export function useProcessor({
           }
         }
 
-        const sw = Math.max(2, Math.round(w / 10 / 2) * 2);
-        const sh = Math.max(2, Math.round(h / 10 / 2) * 2);
+        const pSize = m.pixelSize || 10;
+        const sw = Math.max(2, Math.round(w / pSize / 2) * 2);
+        const sh = Math.max(2, Math.round(h / pSize / 2) * 2);
 
-        const radius = Math.min(w / 2, h / 2, m.radius || 0);
+        const radius = m.radius ? (m.radius / 100) * (Math.min(w, h) / 2) : 0;
         const hasRoundness = radius > 0;
         const isColor = m.type === "color";
         const remappedStart = m.startTime - computeOffset(m.startTime);

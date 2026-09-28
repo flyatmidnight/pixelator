@@ -1,0 +1,40 @@
+import React from "react";
+
+interface TimelineTrackProps {
+  label: string;
+  emoji: string;
+  isVisible: boolean;
+  onMouseDown?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  children: React.ReactNode;
+}
+
+export const TimelineTrack: React.FC<TimelineTrackProps> = ({
+  label,
+  emoji,
+  isVisible,
+  onMouseDown,
+  children,
+}) => {
+  return (
+    <div
+      className={`overflow-hidden transition-all duration-300 ease-in-out ${isVisible ? "max-h-[60px] opacity-100" : "max-h-0 opacity-0"}`}
+    >
+      <div
+        className="group relative flex h-10 cursor-pointer items-center rounded-md border border-gray-800 bg-[#25262b]"
+        onMouseDown={onMouseDown}
+      >
+        {/* Watermark */}
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="text-xs font-bold uppercase tracking-wider text-gray-600/50">
+            {emoji} {label}
+          </span>
+        </div>
+
+        {/* Content (Regions) */}
+        <div className="pointer-events-none absolute inset-0 rounded">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+};

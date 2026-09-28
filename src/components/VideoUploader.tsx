@@ -58,9 +58,7 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
           <Upload className="h-8 w-8 text-gray-300 group-hover:text-white" />
         </div>
         <div>
-          <p className="text-xl font-medium text-gray-200">
-            Click to upload or drag and drop
-          </p>
+          <p className="text-xl font-medium text-gray-200">Upload file</p>
           <p className="mt-2 text-sm text-gray-500">JPEG, PNG, MP4, WebM</p>
         </div>
       </label>

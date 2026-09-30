@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import Image from "next/image";
 import VideoUploader from "@/components/VideoUploader";
 import VideoEditor from "@/components/VideoEditor";
 import VideoTranscoder from "@/components/VideoTranscoder";
@@ -140,7 +141,7 @@ export default function Home() {
           resolve();
         };
       } else {
-        const tempImg = new Image();
+        const tempImg = new window.Image();
         tempImg.src = URL.createObjectURL(file);
         tempImg.onload = () => {
           handleMediaLoaded(tempImg.naturalWidth, tempImg.naturalHeight);
@@ -232,7 +233,27 @@ export default function Home() {
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0a0a] font-sans text-white">
       {!videoUrl ? (
-        <main className="flex flex-1 items-center justify-center p-4">
+        <main className="flex flex-1 flex-col items-center justify-start p-4 pt-16 sm:pt-24">
+          <div className="mb-12 flex max-w-2xl flex-col items-center text-center">
+            <div className="mb-6 flex flex-row items-center justify-center gap-4">
+              <Image
+                src="/icon.svg"
+                alt="Pixelator Icon"
+                width={56}
+                height={56}
+                className="h-10 w-10 sm:h-12 sm:w-12 lg:h-14 lg:w-14"
+                loading="eager"
+              />
+              <h1 className="bg-gradient-to-r from-[#FF1493] to-[#FFA3C2] bg-clip-text text-4xl font-extrabold leading-none tracking-tight text-transparent sm:text-5xl lg:text-6xl">
+                Pixelator
+              </h1>
+            </div>
+            <p className="text-base text-gray-400 sm:text-lg">
+              The fast, private way to crop media, cut out unwanted parts, and
+              pixelate sensitive information directly in your browser. Your
+              files never leave your device.
+            </p>
+          </div>
           <VideoUploader onUpload={handleVideoUpload} />
         </main>
       ) : (

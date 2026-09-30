@@ -17,9 +17,9 @@ interface TimelineRegionProps {
   isHoveredOrDragging?: boolean;
 
   // Event Handlers
-  onDragBoth: (e: React.MouseEvent, id: string) => void;
-  onDragStartHandle: (e: React.MouseEvent, id: string) => void;
-  onDragEndHandle: (e: React.MouseEvent, id: string) => void;
+  onDragBoth: (e: React.PointerEvent, id: string) => void;
+  onDragStartHandle: (e: React.PointerEvent, id: string) => void;
+  onDragEndHandle: (e: React.PointerEvent, id: string) => void;
   onDoubleClick: (e: React.MouseEvent, id: string) => void;
 }
 
@@ -43,14 +43,30 @@ export const TimelineRegion: React.FC<TimelineRegionProps> = ({
     ? "opacity-100"
     : "opacity-0 group-hover/region:opacity-100";
 
+  const lastTapRef = React.useRef<number>(0);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const now = Date.now();
+    const DOUBLE_TAP_DELAY = 300;
+    if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
+      // Double tap!
+      lastTapRef.current = 0;
+      onDoubleClick(e as unknown as React.MouseEvent, id);
+    } else {
+      lastTapRef.current = now;
+      onDragBoth(e, id);
+    }
+  };
+
   return (
     <div
-      className={`group/region pointer-events-auto absolute bottom-0 top-0 flex cursor-grab items-center rounded-sm border-x transition-colors active:cursor-grabbing ${colorClass} ${hoverColorClass} ${borderColorClass}`}
+      className={`group/region pointer-events-auto absolute bottom-0 top-0 flex cursor-grab touch-pan-y items-center rounded-sm border-x transition-colors active:cursor-grabbing ${colorClass} ${hoverColorClass} ${borderColorClass}`}
       style={{
         left: `${leftPct}%`,
         width: `${widthPct}%`,
       }}
-      onMouseDown={(e) => onDragBoth(e, id)}
+      onPointerDown={handlePointerDown}
+      // Native onDoubleClick kept as a fallback for desktop, though handlePointerDown will often catch it first.
       onDoubleClick={(e) => onDoubleClick(e, id)}
     >
       {/* Interactive Guide Lines (Shoots upwards to ruler) */}
@@ -68,12 +84,12 @@ export const TimelineRegion: React.FC<TimelineRegionProps> = ({
       {/* Left Handle */}
       <div
         className="absolute bottom-0 right-full top-0 z-10 w-3 cursor-col-resize"
-        onMouseDown={(e) => onDragStartHandle(e, id)}
+        onPointerDown={(e) => onDragStartHandle(e, id)}
       />
       {/* Right Handle */}
       <div
         className="absolute bottom-0 left-full top-0 z-10 w-3 cursor-col-resize"
-        onMouseDown={(e) => onDragEndHandle(e, id)}
+        onPointerDown={(e) => onDragEndHandle(e, id)}
       />
     </div>
   );

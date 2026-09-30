@@ -12,9 +12,9 @@ interface MasksOverlayProps {
   selectedMaskId: string | null;
   setSelectedMaskId: (id: string | null) => void;
   setMasks: React.Dispatch<React.SetStateAction<Mask[]>>;
-  handleMouseDown: (e: React.MouseEvent) => void;
+  handleMouseDown: (e: React.PointerEvent) => void;
   handleResizeStart: (
-    e: React.MouseEvent,
+    e: React.PointerEvent,
     maskId: string,
     type: string,
   ) => void;
@@ -86,7 +86,7 @@ export const MasksOverlay: React.FC<MasksOverlayProps> = ({
           cursor: h.cursor,
           pointerEvents: "auto",
         }}
-        onMouseDown={(e) => handleResizeStart(e, maskId, h.type)}
+        onPointerDown={(e) => handleResizeStart(e, maskId, h.type)}
       />
     ));
   };
@@ -129,13 +129,8 @@ export const MasksOverlay: React.FC<MasksOverlayProps> = ({
                 : 0,
               pointerEvents: isPaused ? "auto" : "none",
             }}
-            onDoubleClick={(e) => {
-              if (!isCropLocked) return;
-              e.stopPropagation();
-              setMasks((prev) => prev.filter((m) => m.id !== mask.id));
-              if (selectedMaskId === mask.id) setSelectedMaskId(null);
-            }}
-            onMouseDown={(e) => {
+
+            onPointerDown={(e) => {
               if (!isCropLocked) {
                 e.stopPropagation();
                 e.preventDefault();
@@ -179,10 +174,10 @@ export const MasksOverlay: React.FC<MasksOverlayProps> = ({
                 <div className="pointer-events-none absolute left-1 top-1 rounded bg-blue-600 px-1 py-0.5 text-[9px] font-bold leading-none text-white opacity-90 shadow-sm">
                   {index + 1}
                 </div>
-                {isCropLocked && (
+                {isCropLocked && selectedMaskId === mask.id && (
                   <button
-                    className="absolute -right-2 -top-2 z-50 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white opacity-0 shadow-sm transition-opacity hover:bg-red-400 group-hover:opacity-100"
-                    onClick={(e) => {
+                    className="pointer-events-auto absolute -right-2 -top-2 z-50 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white opacity-100 shadow-sm transition-opacity hover:bg-red-400"
+                    onPointerDown={(e) => {
                       e.stopPropagation();
                       setMasks((prev) => prev.filter((m) => m.id !== mask.id));
                       if (selectedMaskId === mask.id) setSelectedMaskId(null);

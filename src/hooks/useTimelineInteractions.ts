@@ -42,8 +42,8 @@ export function useTimelineInteractions({
   const draggingMarkerIdRef = useRef<string | null>(null);
 
   const handleTimelineMouseDown = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      if (e.button !== 0) return;
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
       if (!containerRef.current || !playerRef.current || duration <= 0) return;
 
       isScrubbingRef.current = true;
@@ -58,8 +58,8 @@ export function useTimelineInteractions({
   );
 
   const startDrag = useCallback(
-    (e: React.MouseEvent, id: string, type: "start" | "end" | "both") => {
-      if (e.button !== 0) return;
+    (e: React.PointerEvent, id: string, type: "start" | "end" | "both") => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
       e.stopPropagation();
       draggingIdRef.current = id;
       setDraggingMaskId(id);
@@ -70,8 +70,8 @@ export function useTimelineInteractions({
   );
 
   const startCutDrag = useCallback(
-    (e: React.MouseEvent, id: string, type: "start" | "end" | "both") => {
-      if (e.button !== 0) return;
+    (e: React.PointerEvent, id: string, type: "start" | "end" | "both") => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
       e.stopPropagation();
       draggingCutIdRef.current = id;
       draggingCutTypeRef.current = type;
@@ -80,15 +80,15 @@ export function useTimelineInteractions({
     [],
   );
 
-  const startMarkerDrag = useCallback((e: React.MouseEvent, id: string) => {
-    if (e.button !== 0) return;
+  const startMarkerDrag = useCallback((e: React.PointerEvent, id: string) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
     e.stopPropagation();
     draggingMarkerIdRef.current = id;
   }, []);
 
   const handleCutsTrackMouseDown = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      if (e.button !== 0) return;
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
       if (!containerRef.current || !playerRef.current || duration <= 0) return;
 
       // Prevent overlapping with existing cuts dragging
@@ -118,7 +118,7 @@ export function useTimelineInteractions({
   );
 
   useEffect(() => {
-    const onMouseMove = (e: MouseEvent) => {
+    const onMouseMove = (e: PointerEvent) => {
       if (!containerRef.current || duration <= 0) return;
 
       const rect = containerRef.current.getBoundingClientRect();
@@ -178,6 +178,9 @@ export function useTimelineInteractions({
       if (draggingIdRef.current && draggingTypeRef.current) {
         const dt =
           ((e.clientX - dragStartOffsetRef.current) / rect.width) * duration;
+
+        if (Math.abs(dt) < 0.001) return; // Prevent unnecessary re-renders when just scrolling vertically
+
         dragStartOffsetRef.current = e.clientX;
 
         setMasks((prev) =>
@@ -229,6 +232,9 @@ export function useTimelineInteractions({
       if (draggingCutIdRef.current && draggingCutTypeRef.current) {
         const dt =
           ((e.clientX - cutDragStartOffsetRef.current) / rect.width) * duration;
+
+        if (Math.abs(dt) < 0.001) return; // Prevent unnecessary re-renders when just scrolling vertically
+
         cutDragStartOffsetRef.current = e.clientX;
 
         setCuts((prev) =>
@@ -327,8 +333,12 @@ export function useTimelineInteractions({
       }
 
       // Cleanup masks and cuts that have been shrunk to 0 (achieved via snapping).
-      // We use a tiny threshold (0.01s) so it only deletes when intentionally shrunk all the way.
-      const threshold = 0.01;
+      // We require cuts/masks to be at least 5 pixels wide to prevent accidental creation when scrolling vertically on mobile.
+      let threshold = 0.01;
+      if (containerRef.current && duration > 0) {
+        threshold =
+          (5 / containerRef.current.getBoundingClientRect().width) * duration;
+      }
       if (draggingCutIdRef.current) {
         setCuts((prev) =>
           prev.filter((c) => c.endTime - c.startTime >= threshold),
@@ -352,11 +362,13 @@ export function useTimelineInteractions({
       lastScrubTimeRef.current = undefined;
     };
 
-    document.addEventListener("mousemove", onMouseMove);
-    document.addEventListener("mouseup", onMouseUp);
+    document.addEventListener("pointermove", onMouseMove);
+    document.addEventListener("pointerup", onMouseUp);
+    document.addEventListener("pointercancel", onMouseUp);
     return () => {
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
+      document.removeEventListener("pointermove", onMouseMove);
+      document.removeEventListener("pointerup", onMouseUp);
+      document.removeEventListener("pointercancel", onMouseUp);
     };
   }, [
     duration,

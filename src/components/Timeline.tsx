@@ -67,12 +67,11 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
   );
   const [zoom, setZoom] = useState(1);
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [showSettings, setShowSettings] = useState(false);
+
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
-  const lastPinchDistRef = useRef<number | null>(null);
 
   // Center playhead on zoom
   useLayoutEffect(() => {
@@ -209,8 +208,8 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
   // (Assuming a standard screen width, zoom = 1 means full duration is visible)
   const visibleDuration = duration / zoom;
 
-  // We want roughly 4 to 8 major markers visible at any time to avoid crowding.
-  const targetMajor = Math.max(0.1, visibleDuration / 5);
+  // We want roughly 10 to 15 major markers visible at any time to avoid sparse empty spaces.
+  const targetMajor = Math.max(0.1, visibleDuration / 10);
 
   // Standard "nice" time intervals in seconds
   const niceIntervals = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
@@ -247,34 +246,64 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
   }
 
   return (
-    <div className="flex select-none flex-col bg-[#1a1b1e] p-2 sm:p-4">
+    <div className="flex h-[160px] shrink-0 select-none flex-col bg-[#1a1b1e] p-2 sm:h-[240px] sm:p-4">
       {/* Header & Zoom Controls */}
       <div className="mb-6 flex flex-col px-1 sm:px-4">
-        <div className="flex items-center justify-between">
-          <button
-            onClick={() => setShowSettings(!showSettings)}
-            className="flex items-center gap-1.5 text-xs font-medium text-gray-300 transition-colors hover:text-white"
-          >
-            <svg
-              className={`h-3 w-3 transition-transform duration-200 ${showSettings ? "rotate-90" : ""}`}
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M9 5l7 7-7 7"
-              />
-            </svg>
-            Timeline
-          </button>
+        <div className="flex w-full items-center justify-between gap-2 overflow-hidden sm:gap-4">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-6">
+            {/* Speed Control */}
+            <div className="flex shrink-0 items-center space-x-1.5 sm:space-x-2">
+              <span className="hidden shrink-0 translate-y-[1px] text-[10px] tabular-nums text-gray-500 sm:inline sm:text-xs">
+                Speed ({playbackRate}x)
+              </span>
+              <span className="shrink-0 translate-y-[3px] text-[10px] tabular-nums text-gray-500 sm:hidden">
+                {playbackRate}x
+              </span>
+              <div className="w-16 sm:w-24">
+                <Slider
+                  min="0.25"
+                  max="2"
+                  step="0.25"
+                  value={playbackRate}
+                  onChange={(e) => {
+                    const speed = parseFloat(e.target.value);
+                    setPlaybackRate(speed);
+                    if (playerRef.current) {
+                      playerRef.current.playbackRate = speed;
+                    }
+                  }}
+                  className="flex-1"
+                />
+              </div>
+            </div>
 
-          <div className="flex items-center gap-4">
+            {/* Zoom Control */}
+            <div className="flex shrink-0 items-center space-x-1.5 sm:space-x-2">
+              <span className="hidden shrink-0 translate-y-[1px] text-[10px] tabular-nums text-gray-500 sm:inline sm:text-xs">
+                Zoom ({Math.round(zoom * 100)}%)
+              </span>
+              <span className="shrink-0 translate-y-[3px] text-[10px] tabular-nums text-gray-500 sm:hidden">
+                {Math.round(zoom * 100)}%
+              </span>
+              <div className="w-16 sm:w-24">
+                <Slider
+                  min="1"
+                  max="15"
+                  step="0.5"
+                  value={zoom}
+                  onChange={(e) => setZoom(parseFloat(e.target.value))}
+                  className="flex-1"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center">
             {/* Cuts Toggle */}
-            <div className="flex items-center space-x-2">
-              <span className="text-xs text-gray-500">Cuts</span>
+            <div className="flex items-center space-x-1.5 sm:space-x-2">
+              <span className="translate-y-[2px] text-[10px] text-gray-500 sm:text-xs">
+                Cuts
+              </span>
               <Toggle
                 checked={cutsEnabled}
                 onCheckedChange={() => setCutsEnabled(!cutsEnabled)}
@@ -282,57 +311,16 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
             </div>
           </div>
         </div>
-
-        {/* Collapsible Settings Panel */}
-        {showSettings && (
-          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-lg bg-black/20 p-3">
-            {/* Speed Control */}
-            <div className="flex min-w-[200px] flex-1 items-center space-x-3">
-              <span className="w-[85px] shrink-0 text-xs tabular-nums text-gray-500">
-                Speed ({playbackRate}x)
-              </span>
-              <Slider
-                min="0.25"
-                max="2"
-                step="0.25"
-                value={playbackRate}
-                onChange={(e) => {
-                  const speed = parseFloat(e.target.value);
-                  setPlaybackRate(speed);
-                  if (playerRef.current) {
-                    playerRef.current.playbackRate = speed;
-                  }
-                }}
-                className="flex-1"
-              />
-            </div>
-
-            {/* Zoom Control */}
-            <div className="flex min-w-[200px] flex-1 items-center space-x-3">
-              <span className="w-[85px] shrink-0 text-xs tabular-nums text-gray-500">
-                Zoom ({Math.round(zoom * 100)}%)
-              </span>
-              <Slider
-                min="1"
-                max="15"
-                step="0.5"
-                value={zoom}
-                onChange={(e) => setZoom(parseFloat(e.target.value))}
-                className="flex-1"
-              />
-            </div>
-          </div>
-        )}
         <span className="mt-2 hidden text-[10px] text-gray-500 sm:mt-4 sm:block">
           Press <strong>M</strong> to add marker • <strong>Double-click</strong>{" "}
           a marker to remove it • <strong>Shift+M</strong> to clear all markers
         </span>
       </div>
-      <div className="relative flex">
+      <div className="relative flex min-h-0 flex-1">
         {/* Scrollable Area (Timeline & Tracks) */}
         <div
           ref={scrollContainerRef}
-          className={`max-h-[150px] flex-grow overflow-y-auto [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-700 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:hidden [&::-webkit-scrollbar]:h-0 [&::-webkit-scrollbar]:w-0 sm:[&::-webkit-scrollbar]:block sm:[&::-webkit-scrollbar]:h-2 sm:[&::-webkit-scrollbar]:w-2 ${zoom === 1 ? "overflow-x-hidden" : "overflow-x-auto"}`}
+          className={`min-h-0 flex-1 overflow-y-scroll [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-700 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:hidden [&::-webkit-scrollbar]:h-0 [&::-webkit-scrollbar]:w-0 sm:[&::-webkit-scrollbar]:block sm:[&::-webkit-scrollbar]:h-2 sm:[&::-webkit-scrollbar]:w-2 ${zoom === 1 ? "overflow-x-hidden" : "overflow-x-auto"}`}
           onWheel={(e) => {
             if (e.ctrlKey || e.metaKey) {
               e.preventDefault();
@@ -340,45 +328,17 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
               setZoom(newZoom);
             }
           }}
-          onTouchStart={(e) => {
-            if (e.touches.length === 2) {
-              lastPinchDistRef.current = Math.hypot(
-                e.touches[0].clientX - e.touches[1].clientX,
-                e.touches[0].clientY - e.touches[1].clientY,
-              );
-            } else {
-              lastPinchDistRef.current = null;
-            }
-          }}
-          onTouchMove={(e) => {
-            if (e.touches.length === 2 && lastPinchDistRef.current !== null) {
-              e.preventDefault();
-              const dist = Math.hypot(
-                e.touches[0].clientX - e.touches[1].clientX,
-                e.touches[0].clientY - e.touches[1].clientY,
-              );
-
-              const diff = dist - lastPinchDistRef.current;
-              // Very slow modifier for mobile pinch
-              const newZoom = Math.max(1, Math.min(15, zoom + diff * 0.02));
-              setZoom(newZoom);
-              lastPinchDistRef.current = dist;
-            }
-          }}
-          onTouchEnd={() => {
-            lastPinchDistRef.current = null;
-          }}
         >
           <div
             style={{ width: `${zoom * 100}%`, minWidth: "100%" }}
-            className="relative pb-4 pl-4 pr-4"
+            className="relative flex min-h-full flex-col pb-4 pl-4 pr-4"
           >
-            <div className="relative w-full">
+            <div className="relative flex w-full flex-1 flex-col">
               {/* Ruler */}
               <div
                 ref={containerRef}
-                className="sticky top-0 z-50 mb-2 h-8 cursor-pointer border-b border-gray-700 bg-[#141517]"
-                onMouseDown={handleTimelineMouseDown}
+                className="sticky top-0 z-50 mb-2 h-8 cursor-pointer touch-none border-b border-gray-700 bg-[#141517]"
+                onPointerDown={handleTimelineMouseDown}
               >
                 {/* Minor ticks */}
                 {minorMarkers.map((m) => (
@@ -415,31 +375,41 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
               />
 
               {/* Markers */}
-              {markers.map((m) => (
-                <div
-                  key={m.id}
-                  className="group absolute bottom-0 top-0 z-40 -ml-2 flex w-4 cursor-pointer justify-center"
-                  style={{ left: `${(m.time / duration) * 100}%` }}
-                  onDoubleClick={(e) => {
+              {markers.map((m) => {
+                let lastTap = 0;
+                const handlePointerDown = (e: React.PointerEvent) => {
+                  const now = Date.now();
+                  if (now - lastTap < 300) {
                     e.stopPropagation();
                     setMarkers((prev) => prev.filter((x) => x.id !== m.id));
-                  }}
-                >
-                  <div className="h-full w-px border-l border-dashed border-orange-500 group-hover:border-orange-400" />
-                  <svg
-                    className="absolute -top-3 h-3 w-[11px] cursor-ew-resize text-orange-500 hover:text-orange-400"
-                    viewBox="0 0 10 10"
-                    fill="currentColor"
-                    onMouseDown={(e) => startMarkerDrag(e, m.id)}
-                    onDoubleClick={(e) => {
-                      e.stopPropagation();
-                      setMarkers((prev) => prev.filter((x) => x.id !== m.id));
-                    }}
+                  } else {
+                    lastTap = now;
+                    startMarkerDrag(e, m.id);
+                  }
+                };
+
+                return (
+                  <div
+                    key={m.id}
+                    className="group absolute bottom-0 top-0 z-40 -ml-2 flex w-4 cursor-pointer justify-center"
+                    style={{ left: `${(m.time / duration) * 100}%` }}
                   >
-                    <polygon points="0,0 10,0 5,10" />
-                  </svg>
-                </div>
-              ))}
+                    <div className="h-full w-px border-l border-dashed border-orange-500 group-hover:border-orange-400" />
+                    <svg
+                      className="absolute -top-3 h-3 w-[11px] cursor-ew-resize text-orange-500 hover:text-orange-400"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      onPointerDown={handlePointerDown}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setMarkers((prev) => prev.filter((x) => x.id !== m.id));
+                      }}
+                    >
+                      <polygon points="0,0 10,0 5,10" />
+                    </svg>
+                  </div>
+                );
+              })}
 
               {/* Tracks */}
               <div className="space-y-2">
@@ -449,7 +419,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
                   label="Cuts"
                   emoji="✂️"
                   isVisible={cutsEnabled}
-                  onMouseDown={handleCutsTrackMouseDown}
+                  onPointerDown={handleCutsTrackMouseDown}
                 >
                   {cuts.map((cut) => {
                     const leftPct = (cut.startTime / duration) * 100;
@@ -481,10 +451,10 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
 
                 {masks.length === 0 && (
                   <div
-                    className={`flex h-10 items-center justify-center gap-2 rounded-md border border-dashed text-xs ${
+                    className={`flex min-h-10 flex-1 items-center justify-center gap-2 rounded-md border border-dashed text-xs ${
                       !isCropLocked
                         ? "cursor-not-allowed border-gray-600 bg-gray-800/30 text-gray-400"
-                        : "border-gray-700 text-gray-600"
+                        : "border-gray-700 text-gray-500"
                     }`}
                   >
                     {!isCropLocked ? (

@@ -48,18 +48,22 @@ export function ControlBar({
               togglePlay();
               (e.currentTarget as HTMLButtonElement).blur();
             }}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-md transition-colors hover:bg-blue-500"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-md transition-colors hover:bg-blue-500 sm:h-7 sm:w-7"
           >
             {isPaused ? (
               <svg
-                className="ml-0.5 h-3 w-3"
+                className="ml-0.5 h-3 w-3 sm:h-3.5 sm:w-3.5"
                 fill="currentColor"
                 viewBox="0 0 24 24"
               >
                 <path d="M8 5v14l11-7z" />
               </svg>
             ) : (
-              <svg className="h-3 w-3" fill="currentColor" viewBox="0 0 24 24">
+              <svg
+                className="h-3 w-3 sm:h-3.5 sm:w-3.5"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+              >
                 <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
               </svg>
             )}
@@ -80,19 +84,19 @@ export function ControlBar({
                     ? "edited_video.mp4"
                     : "edited_image.jpg"
               }
-              className="flex h-6 min-w-[100px] items-center justify-center whitespace-nowrap rounded bg-green-600 px-3 text-[11px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-green-500"
+              className="flex h-5 w-[80px] items-center justify-center whitespace-nowrap rounded bg-green-600 text-[10px] font-bold uppercase tracking-wider text-white shadow-md transition-colors hover:bg-green-500 sm:h-6 sm:w-[96px] sm:text-[11px]"
             >
-              Download
+              <span className="translate-y-[1px]">Download</span>
             </a>
           ) : (
             <button
               disabled={processing}
               onClick={handleProcess}
-              className={`flex h-6 min-w-[100px] items-center justify-center whitespace-nowrap rounded px-3 text-[11px] font-bold uppercase tracking-wider text-white transition-colors ${processing ? "cursor-not-allowed bg-blue-800" : "bg-blue-600 hover:bg-blue-500"}`}
+              className={`flex h-5 w-[80px] items-center justify-center whitespace-nowrap rounded text-[10px] font-bold uppercase tracking-wider text-white shadow-md transition-colors sm:h-6 sm:w-[96px] sm:text-[11px] ${processing ? "cursor-not-allowed bg-blue-800" : "bg-blue-600 hover:bg-blue-500"}`}
             >
-              {processing
-                ? `Generating... ${Math.round(progress)}%`
-                : "Process"}
+              <span className="translate-y-[1px]">
+                {processing ? `Gen... ${Math.round(progress)}%` : "Generate"}
+              </span>
             </button>
           )}
         </div>

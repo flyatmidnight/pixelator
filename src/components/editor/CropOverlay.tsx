@@ -7,8 +7,8 @@ interface CropOverlayProps {
   playerRef: React.RefObject<HTMLVideoElement | HTMLImageElement | null>;
   isCropLocked: boolean;
   isPaused: boolean;
-  handleCropMouseDown: (e: React.MouseEvent) => void;
-  handleCropResizeStart: (e: React.MouseEvent, type: string) => void;
+  handleCropMouseDown: (e: React.PointerEvent) => void;
+  handleCropResizeStart: (e: React.PointerEvent, type: string) => void;
 }
 
 export const CropOverlay: React.FC<CropOverlayProps> = ({
@@ -105,7 +105,7 @@ export const CropOverlay: React.FC<CropOverlayProps> = ({
           cursor: h.cursor,
           pointerEvents: "auto",
         }}
-        onMouseDown={(e) => handleCropResizeStart(e, h.type)}
+        onPointerDown={(e) => handleCropResizeStart(e, h.type)}
       />
     ));
   };
@@ -129,7 +129,7 @@ export const CropOverlay: React.FC<CropOverlayProps> = ({
         height: `${(cropBox.height / h) * 100}%`,
         pointerEvents: !isCropLocked && isPaused ? "auto" : "none",
       }}
-      onMouseDown={handleCropMouseDown}
+      onPointerDown={handleCropMouseDown}
     >
       {!isCropLocked && isPaused && renderCropHandles()}
     </div>

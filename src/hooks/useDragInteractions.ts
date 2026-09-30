@@ -72,8 +72,8 @@ export function useDragInteractions({
   const cropResizeTypeRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      if (e.buttons === 0) {
+    const onMove = (e: PointerEvent) => {
+      if (e.buttons === 0 && e.pointerType === "mouse") {
         isDraggingRef.current = false;
         dragIdRef.current = null;
         isResizingRef.current = false;
@@ -250,7 +250,7 @@ export function useDragInteractions({
       }
     };
 
-    const onUp = (e: MouseEvent) => {
+    const onUp = (e: PointerEvent) => {
       const container = containerRef.current;
       if (isDrawingRef.current && container) {
         isDrawingRef.current = false;
@@ -332,11 +332,13 @@ export function useDragInteractions({
       cropResizeTypeRef.current = null;
     };
 
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+    document.addEventListener("pointercancel", onUp);
     return () => {
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
     };
   }, [
     setMasks,
@@ -353,8 +355,8 @@ export function useDragInteractions({
   ]);
 
   const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      if (e.button !== 0) return;
+    (e: React.PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
       if (
         !isCropLocked ||
         !playerRef.current ||
@@ -402,8 +404,8 @@ export function useDragInteractions({
   );
 
   const handleResizeStart = useCallback(
-    (e: React.MouseEvent, maskId: string, type: string) => {
-      if (e.button !== 0) return;
+    (e: React.PointerEvent, maskId: string, type: string) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
       e.stopPropagation();
       e.preventDefault();
       setSelectedMaskId(maskId);
@@ -415,8 +417,8 @@ export function useDragInteractions({
   );
 
   const handleCropResizeStart = useCallback(
-    (e: React.MouseEvent, type: string) => {
-      if (e.button !== 0) return;
+    (e: React.PointerEvent, type: string) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
       e.stopPropagation();
       e.preventDefault();
       isCropResizingRef.current = true;
@@ -429,8 +431,8 @@ export function useDragInteractions({
   );
 
   const handleCropMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      if (e.button !== 0) return;
+    (e: React.PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
       if (isCropLocked || !playerRef.current || !videoRect || !cropBox) return;
       e.stopPropagation();
       e.preventDefault();

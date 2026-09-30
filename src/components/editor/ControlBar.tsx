@@ -1,6 +1,7 @@
 "use client";
 
 import { useEditorStore } from "@/store/editorStore";
+import { Info } from "lucide-react";
 
 interface ControlBarProps {
   isVideo: boolean;
@@ -23,18 +24,28 @@ export function ControlBar({
   outputUrl,
   handleProcess,
 }: ControlBarProps) {
-  const { videoFile } = useEditorStore();
+  const { videoFile, isCropLocked } = useEditorStore();
 
   return (
-    <div className="relative flex h-11 shrink-0 items-center justify-between gap-4 border-b border-gray-800 bg-[#1a1b1e] px-2 sm:px-4">
+    <div className="relative flex h-11 shrink-0 items-center justify-between gap-2 border-b border-gray-800 bg-[#1a1b1e] px-2 sm:gap-4 sm:px-4">
       {/* LEFT: Time */}
       <div className="flex min-w-0 flex-1 items-center justify-start">
         {isVideo && (
           <div
             ref={timeDisplayRef}
-            className="truncate font-mono text-xs text-gray-300"
+            className="truncate font-mono text-[10px] tracking-tight text-gray-300 sm:text-xs sm:tracking-normal"
           >
             00:00 / 00:00
+          </div>
+        )}
+        {!isVideo && (
+          <div className="flex items-center gap-1.5 whitespace-nowrap text-[10px] text-gray-400 sm:text-xs">
+            <Info className="h-3.5 w-3.5" />
+            <span>
+              {isCropLocked
+                ? "Draw on image to mask"
+                : "Lock crop area for masking"}
+            </span>
           </div>
         )}
       </div>

@@ -1,20 +1,23 @@
 # Pixelator
 
-Pixelator is a powerful, client-side web application for editing videos and images. It allows you to pixelate specific regions, crop to different aspect ratios, and trim videos entirely within your browser using WebAssembly (FFmpeg.wasm). No files are uploaded to any server, ensuring complete privacy and blazing fast interactions.
+Pixelator is an easy-to-use web app for editing videos and images directly in your browser. You can pixelate sensitive information, crop to different sizes, and trim your videos without ever uploading your files to the internet. This means your private files stay completely private and editing is lightning fast.
 
 ## Key Features
 
-- **100% Local Processing**: Your media never leaves your device. All processing is done locally via FFmpeg.wasm.
-- **Dynamic Timeline**: A fully custom interactive timeline for video trimming and masking.
-- **Pixelation Masks (🎭)**: Add static masks over specific areas of the screen to pixelate them. Support for multiple masks mapped to specific time ranges on the timeline.
-- **Video Cuts (✂️)**: Add and manage specific regions of the video to be cut/removed from the final render.
-- **Aspect Ratio Cropping**: Easily crop your videos to standard social media aspect ratios (16:9, 9:16, 1:1, etc.).
-- **Interactive UI**:
-  - Drag and drop timeline handles.
-  - Zoomable timeline for precise micro-edits.
-  - Double-click (desktop) or double-tap (mobile) on masks, cuts, and timeline markers to instantly delete them.
-- **History Management**: Comprehensive Undo and Redo functionality (Ctrl+Z / Ctrl+Y) to easily recover from accidental changes.
-- **Mobile Optimized**: A fully responsive interface with touch-friendly gestures (double tap), abbreviated text, and scaled UI elements to look perfectly balanced on both smartphones and desktop monitors.
+- **Private & Fast**: Your files never leave your device. All the processing happens securely on your own computer or phone.
+- **Hide Information (🎭)**: Draw boxes over things you want to hide (like faces, names, or license plates) to pixelate them. You can choose exactly when the pixelation mask appears and disappears during the video.
+- **Cut Unwanted Parts (✂️)**: Select the boring or bad parts of your video and instantly cut them out.
+- **Resize for Social Media**: Quickly crop your videos to fit perfectly on platforms like TikTok, Instagram, or YouTube (16:9, 9:16, 1:1, etc.).
+- **Easy Timeline**: A simple visual timeline lets you easily trim your video and drag exactly where you want your pixelation masks and cuts to happen.
+- **Simple Controls**:
+  - Drag the edges of clips to easily adjust their timing.
+  - Zoom in for more exact edits.
+  - Swipe left or right on the top time scale to easily pan across the timeline.
+  - Drag the small handle at the top of the timeline to resize it and make more room for your tracks.
+  - The timeline automatically scrolls to keep the playhead exactly where you want it while playing.
+  - Just double-click a pixelation mask or cut to instantly delete it.
+- **Undo/Redo**: Made a mistake? Don't worry, just use Undo (Ctrl+Z) and Redo (Ctrl+Y) to go back.
+- **Works on Phones**: The app is designed to look great and work perfectly whether you are using a smartphone, tablet, or desktop computer.
 
 ## Setup
 
@@ -36,8 +39,8 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 1. **Select a File**: Click the "Select a file" dropzone to load an image or video directly from your device.
 2. **Set Crop Area**: Pick an aspect ratio from the top right, drag the bounding box over the subject, and hit the Lock icon on the top left to lock the framing.
-3. **Add Markers**: Scrub through the video and press `M` to add timeline markers. Double-click to remove or press `Shift+M` to clear all.
-4. **Add Masks**: With the framing locked, drag directly on the video to draw pixelation masks.
+3. **Add Markers**: Scrub through the video and press `M` (or **double-tap the top time scale** on mobile) to add timeline markers. Double-click a marker to remove it, or press `Shift+M` (**long-press the time scale** on mobile) to clear all markers.
+4. **Add Pixelation Masks**: With the framing locked, drag directly on the video to draw pixelation masks.
 5. **Trim & Cut**: Enable cuts on the timeline and drag regions to trim unwanted parts of your video.
 6. **Generate**: Click `GENERATE` to process your media entirely locally. Once finished, click `DOWNLOAD` to save the edited file.
 

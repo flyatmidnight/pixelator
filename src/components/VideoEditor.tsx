@@ -339,7 +339,7 @@ export default function VideoEditor({
               totalCutTime += Math.abs(c.endTime - c.startTime);
             });
             const expectedDuration = Math.max(0, duration - totalCutTime);
-            expectedText = ` (Exp: ${formatTime(expectedDuration)})`;
+            expectedText = ` (~${formatTime(expectedDuration)})`;
           }
           timeDisplayRef.current.innerText = `${formatTime(ct)} / ${formatTime(duration)}${expectedText}`;
         }

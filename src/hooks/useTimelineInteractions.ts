@@ -11,6 +11,7 @@ interface UseTimelineInteractionsProps {
   cuts: Cut[];
   setCuts: React.Dispatch<React.SetStateAction<Cut[]>>;
   lastScrubTimeRef: React.MutableRefObject<number | undefined>;
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
 }
 
 export function useTimelineInteractions({
@@ -22,8 +23,13 @@ export function useTimelineInteractions({
   setMasks,
   setCuts,
   lastScrubTimeRef,
+  scrollContainerRef,
 }: UseTimelineInteractionsProps) {
   const isScrubbingRef = useRef(false);
+  const rulerPanStartRef = useRef<{
+    clientX: number;
+    scrollLeft: number;
+  } | null>(null);
   const draggingIdRef = useRef<string | null>(null);
   const [draggingMaskId, setDraggingMaskId] = useState<string | null>(null);
   const draggingTypeRef = useRef<"start" | "end" | "both" | null>(null);
@@ -40,21 +46,83 @@ export function useTimelineInteractions({
 
   // Dragging logic for markers
   const draggingMarkerIdRef = useRef<string | null>(null);
+  const lastRulerTapRef = useRef<number>(0);
 
   const handleTimelineMouseDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       if (!containerRef.current || !playerRef.current || duration <= 0) return;
 
-      isScrubbingRef.current = true;
+      if (scrollContainerRef?.current) {
+        rulerPanStartRef.current = {
+          clientX: e.clientX,
+          scrollLeft: scrollContainerRef.current.scrollLeft,
+        };
+      }
+
       const rect = containerRef.current.getBoundingClientRect();
       const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
       const time = (x / rect.width) * duration;
 
+      // Long press detection for clearing all markers
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let isLongPressCancelled = false;
+
+      const longPressTimer = setTimeout(() => {
+        if (!isLongPressCancelled) {
+          if (window.confirm("Clear all markers?")) {
+            setMarkers([]);
+          }
+        }
+      }, 600); // 600ms long press
+
+      const cancelLongPress = () => {
+        isLongPressCancelled = true;
+        clearTimeout(longPressTimer);
+        document.removeEventListener("pointerup", cancelLongPress);
+        document.removeEventListener("pointercancel", cancelLongPress);
+        document.removeEventListener("pointermove", handleMove);
+      };
+
+      const handleMove = (moveEvent: PointerEvent) => {
+        if (
+          Math.abs(moveEvent.clientX - startX) > 5 ||
+          Math.abs(moveEvent.clientY - startY) > 5
+        ) {
+          cancelLongPress();
+        }
+      };
+
+      document.addEventListener("pointerup", cancelLongPress);
+      document.addEventListener("pointercancel", cancelLongPress);
+      document.addEventListener("pointermove", handleMove);
+
+      const now = Date.now();
+      if (now - lastRulerTapRef.current < 300) {
+        // Double-tap detected!
+        setMarkers((prev) => [
+          ...prev,
+          { id: Math.random().toString(36).substring(7), time },
+        ]);
+        lastRulerTapRef.current = 0; // reset
+      } else {
+        lastRulerTapRef.current = now;
+      }
+
       lastScrubTimeRef.current = time;
-      (playerRef.current as HTMLVideoElement).currentTime = time;
+      if (playerRef.current) {
+        (playerRef.current as HTMLVideoElement).currentTime = time;
+      }
     },
-    [containerRef, playerRef, duration, lastScrubTimeRef],
+    [
+      containerRef,
+      playerRef,
+      duration,
+      lastScrubTimeRef,
+      scrollContainerRef,
+      setMarkers,
+    ],
   );
 
   const startDrag = useCallback(
@@ -118,7 +186,51 @@ export function useTimelineInteractions({
   );
 
   useEffect(() => {
+    let autoScrollRaf: number | null = null;
+    let currentMouseX = 0;
+
+    const autoScrollLoop = () => {
+      if (
+        (draggingIdRef.current ||
+          draggingCutIdRef.current ||
+          draggingMarkerIdRef.current ||
+          isScrubbingRef.current) &&
+        scrollContainerRef?.current
+      ) {
+        const scrollContainer = scrollContainerRef.current;
+        const rect = scrollContainer.getBoundingClientRect();
+        const edgeThreshold = 40;
+        const maxScrollSpeed = 15;
+        let scrollDelta = 0;
+
+        if (currentMouseX < rect.left + edgeThreshold) {
+          // Calculate speed based on how close to the edge (0 to maxScrollSpeed)
+          const distance = Math.max(0, currentMouseX - rect.left);
+          scrollDelta = -maxScrollSpeed * (1 - distance / edgeThreshold);
+        } else if (currentMouseX > rect.right - edgeThreshold) {
+          const distance = Math.max(0, rect.right - currentMouseX);
+          scrollDelta = maxScrollSpeed * (1 - distance / edgeThreshold);
+        }
+
+        if (scrollDelta !== 0) {
+          scrollContainer.scrollLeft += scrollDelta;
+        }
+      }
+      autoScrollRaf = requestAnimationFrame(autoScrollLoop);
+    };
+    autoScrollRaf = requestAnimationFrame(autoScrollLoop);
+
     const onMouseMove = (e: PointerEvent) => {
+      currentMouseX = e.clientX;
+
+      // Ruler Panning
+      if (rulerPanStartRef.current && scrollContainerRef?.current) {
+        const deltaX = e.clientX - rulerPanStartRef.current.clientX;
+        scrollContainerRef.current.scrollLeft =
+          rulerPanStartRef.current.scrollLeft - deltaX;
+        return;
+      }
+
       if (!containerRef.current || duration <= 0) return;
 
       const rect = containerRef.current.getBoundingClientRect();
@@ -351,6 +463,7 @@ export function useTimelineInteractions({
       }
 
       isScrubbingRef.current = false;
+      rulerPanStartRef.current = null;
       draggingIdRef.current = null;
       setDraggingMaskId(null);
       draggingTypeRef.current = null;
@@ -366,6 +479,7 @@ export function useTimelineInteractions({
     document.addEventListener("pointerup", onMouseUp);
     document.addEventListener("pointercancel", onMouseUp);
     return () => {
+      if (autoScrollRaf) cancelAnimationFrame(autoScrollRaf);
       document.removeEventListener("pointermove", onMouseMove);
       document.removeEventListener("pointerup", onMouseUp);
       document.removeEventListener("pointercancel", onMouseUp);
@@ -379,6 +493,7 @@ export function useTimelineInteractions({
     playerRef,
     containerRef,
     lastScrubTimeRef,
+    scrollContainerRef,
   ]);
 
   return {

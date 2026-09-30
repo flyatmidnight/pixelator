@@ -98,6 +98,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
 
   // Playhead syncing loop
   useEffect(() => {
+    let lastPx: number | undefined;
     const tick = () => {
       rafRef.current = requestAnimationFrame(tick);
       if (
@@ -122,6 +123,18 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
         Math.max(0, width - 1),
       );
       playheadRef.current.style.transform = `translateX(${px}px)`;
+
+      // Keep playhead perfectly locked at its current screen position during playback
+      if (!playerRef.current.paused && scrollContainerRef.current) {
+        if (lastPx !== undefined) {
+          const dpx = px - lastPx;
+          // Only apply smooth scrolling for natural playback progression, ignore large jumps (seeking)
+          if (dpx > 0 && dpx < 50) {
+            scrollContainerRef.current.scrollLeft += dpx;
+          }
+        }
+      }
+      lastPx = px;
 
       // Dynamic color snapping indicator
       let alignedCount = 0;
@@ -186,6 +199,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
     cuts,
     setCuts,
     lastScrubTimeRef,
+    scrollContainerRef,
   });
 
   const formatTime = (seconds: number) => {
@@ -245,8 +259,52 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
     }
   }
 
+  const [customHeight, setCustomHeight] = useState<number | null>(null);
+  const dragStartY = useRef<number | null>(null);
+  const startHeight = useRef<number>(0);
+
+  const handleResizeStart = (e: React.PointerEvent) => {
+    e.preventDefault();
+    dragStartY.current = e.clientY;
+    startHeight.current = customHeight || (window.innerWidth < 640 ? 200 : 240);
+
+    const onMove = (e2: PointerEvent) => {
+      if (dragStartY.current === null) return;
+      const dy = dragStartY.current - e2.clientY; // swiping up means negative clientY delta, so dy is positive
+      const minHeight = window.innerWidth < 640 ? 200 : 240;
+      setCustomHeight(
+        Math.max(
+          minHeight,
+          Math.min(window.innerHeight * 0.8, startHeight.current + dy),
+        ),
+      );
+    };
+
+    const onEnd = () => {
+      dragStartY.current = null;
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onEnd);
+      document.removeEventListener("pointercancel", onEnd);
+    };
+
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onEnd);
+    document.addEventListener("pointercancel", onEnd);
+  };
+
   return (
-    <div className="flex h-[160px] shrink-0 select-none flex-col bg-[#1a1b1e] p-2 sm:h-[240px] sm:p-4">
+    <div
+      className={`relative flex shrink-0 select-none flex-col bg-[#1a1b1e] p-2 pt-4 sm:p-4 sm:pt-6 ${!customHeight ? "h-[200px] sm:h-[240px]" : ""}`}
+      style={{ height: customHeight ? `${customHeight}px` : undefined }}
+    >
+      {/* Draggable Resize Handle */}
+      <div
+        className="absolute left-0 top-0 z-50 flex h-4 w-full cursor-ns-resize touch-none items-center justify-center bg-gray-800/20 hover:bg-gray-700/50"
+        onPointerDown={handleResizeStart}
+      >
+        <div className="h-1 w-12 rounded-full bg-gray-500" />
+      </div>
+
       {/* Header & Zoom Controls */}
       <div className="mb-6 flex flex-col px-1 sm:px-4">
         <div className="flex w-full items-center justify-between gap-2 overflow-hidden sm:gap-4">
@@ -315,6 +373,10 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
           Press <strong>M</strong> to add marker • <strong>Double-click</strong>{" "}
           a marker to remove it • <strong>Shift+M</strong> to clear all markers
         </span>
+        <span className="mt-2 block text-[9px] leading-tight text-gray-500 sm:hidden">
+          <strong>Double-tap</strong> ruler to add marker •{" "}
+          <strong>Long-press</strong> to clear all
+        </span>
       </div>
       <div className="relative flex min-h-0 flex-1">
         {/* Scrollable Area (Timeline & Tracks) */}
@@ -376,16 +438,8 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
 
               {/* Markers */}
               {markers.map((m) => {
-                let lastTap = 0;
                 const handlePointerDown = (e: React.PointerEvent) => {
-                  const now = Date.now();
-                  if (now - lastTap < 300) {
-                    e.stopPropagation();
-                    setMarkers((prev) => prev.filter((x) => x.id !== m.id));
-                  } else {
-                    lastTap = now;
-                    startMarkerDrag(e, m.id);
-                  }
+                  startMarkerDrag(e, m.id);
                 };
 
                 return (

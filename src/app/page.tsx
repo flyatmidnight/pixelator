@@ -235,23 +235,24 @@ export default function Home() {
       {!videoUrl ? (
         <main className="flex flex-1 flex-col items-center justify-start p-4 pt-16 sm:pt-24">
           <div className="mb-12 flex max-w-2xl flex-col items-center text-center">
-            <div className="mb-6 flex flex-row items-center justify-center gap-4">
+            <div className="mb-6 flex flex-row items-center justify-center gap-2 pr-5 sm:pr-10">
               <Image
                 src="/icon.svg"
                 alt="Pixelator Icon"
-                width={56}
-                height={56}
-                className="h-10 w-10 sm:h-12 sm:w-12 lg:h-14 lg:w-14"
+                width={64}
+                height={64}
+                className="h-12 w-12 sm:h-14 sm:w-14 lg:h-16 lg:w-16"
                 loading="eager"
               />
-              <h1 className="bg-gradient-to-r from-[#FF1493] to-[#FFA3C2] bg-clip-text text-4xl font-extrabold leading-none tracking-tight text-transparent sm:text-5xl lg:text-6xl">
+              <h1 className="bg-gradient-to-br from-sky-400 to-sky-600 bg-clip-text text-4xl font-extrabold leading-none tracking-tight text-transparent sm:text-5xl lg:text-6xl">
                 Pixelator
               </h1>
             </div>
             <p className="text-base text-gray-400 sm:text-lg">
-              The fast, private way to crop media, cut out unwanted parts, and
-              pixelate sensitive information directly in your browser. Your
-              files never leave your device.
+              What happens in browser, stays in browser.
+            </p>
+            <p className="mt-3 font-mono text-xs text-gray-500 sm:text-sm">
+              .crop .cut .pixelate
             </p>
           </div>
           <VideoUploader onUpload={handleVideoUpload} />

@@ -1,66 +1,230 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 15 15" width="100%" height="100%" shape-rendering="crispEdges">
-  <!-- Transparent Background -->
-  
-  <!-- Sparkle Top Left -->
-  <rect x="1" y="1" width="1" height="1" fill="#FF1493" />
-  <rect x="0" y="2" width="3" height="1" fill="#FF1493" />
-  <rect x="1" y="2" width="1" height="1" fill="#FFA3C2" />
-  <rect x="1" y="3" width="1" height="1" fill="#FF1493" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="125 150 650 650" width="100%" height="100%">
+  <defs>
+    <!-- Background Space Gradient -->
+    <radialGradient id="bgCosmic" cx="50%" cy="50%" r="70%">
+      <stop offset="0%" stop-color="#071b36" />
+      <stop offset="35%" stop-color="#040e20" />
+      <stop offset="70%" stop-color="#020712" />
+      <stop offset="100%" stop-color="#000206" />
+    </radialGradient>
 
-  <!-- Sparkle Bottom Right -->
-  <rect x="13" y="11" width="1" height="1" fill="#FF1493" />
-  <rect x="12" y="12" width="3" height="1" fill="#FF1493" />
-  <rect x="13" y="12" width="1" height="1" fill="#FFA3C2" />
-  <rect x="13" y="13" width="1" height="1" fill="#FF1493" />
+    <!-- Floor Perspective Glow -->
+    <radialGradient id="floorGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.3" />
+      <stop offset="40%" stop-color="#0284c7" stop-opacity="0.15" />
+      <stop offset="80%" stop-color="#0369a1" stop-opacity="0" />
+    </radialGradient>
 
-  <!-- Left Side of Heart (Light Pink) -->
-  <g fill="#FFA3C2">
-    <rect x="3" y="3" width="3" height="1" />
-    <rect x="2" y="4" width="5" height="3" />
-    <rect x="3" y="7" width="4" height="1" />
-    <rect x="4" y="8" width="3" height="1" />
-    <rect x="5" y="9" width="2" height="1" />
-    <rect x="6" y="10" width="1" height="1" />
+    <!-- Translucent Water Core Gradients -->
+    <linearGradient id="waterTop" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.85" />
+      <stop offset="35%" stop-color="#7dd3fc" stop-opacity="0.9" />
+      <stop offset="70%" stop-color="#e0f2fe" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.9" />
+    </linearGradient>
+
+    <linearGradient id="waterLeft" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.8" />
+      <stop offset="45%" stop-color="#0ea5e9" stop-opacity="0.85" />
+      <stop offset="85%" stop-color="#0284c7" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#03487a" />
+    </linearGradient>
+
+    <linearGradient id="waterRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7" stop-opacity="0.8" />
+      <stop offset="60%" stop-color="#03487a" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#011e3d" stop-opacity="0.96" />
+    </linearGradient>
+
+    <radialGradient id="causticGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e0ffff" stop-opacity="0.8" />
+      <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Energy Crack Gradients -->
+    <linearGradient id="fissureGlow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="30%" stop-color="#67e8f9" />
+      <stop offset="70%" stop-color="#00f5ff" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+
+    <!-- Glow & Neon Filters -->
+    <filter id="bloomSoft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="6" result="blur1" />
+      <feGaussianBlur stdDeviation="16" result="blur2" />
+      <feMerge>
+        <feMergeNode in="blur2" />
+        <feMergeNode in="blur1" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="intenseGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3" result="blur1" />
+      <feGaussianBlur stdDeviation="10" result="blur2" />
+      <feGaussianBlur stdDeviation="24" result="blur3" />
+      <feMerge>
+        <feMergeNode in="blur3" />
+        <feMergeNode in="blur2" />
+        <feMergeNode in="blur1" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <!-- Isometric Voxel Definitions: dx=24, dy=14, h=28 -->
+    <g id="voxel">
+      <path d="M 0,-14 L 24,0 L 0,14 L -24,0 Z" fill="#7dd3fc" />
+      <path d="M -24,0 L 0,14 L 0,42 L -24,28 Z" fill="#0284c7" />
+      <path d="M 0,14 L 24,0 L 24,28 L 0,42 Z" fill="#034e85" />
+      <path d="M -24,0 L 0,14 L 24,0" fill="none" stroke="#bae6fd" stroke-width="1.2" stroke-opacity="0.8" />
+    </g>
+
+    <g id="voxelBright">
+      <path d="M 0,-14 L 24,0 L 0,14 L -24,0 Z" fill="#bae6fd" />
+      <path d="M -24,0 L 0,14 L 0,42 L -24,28 Z" fill="#38bdf8" />
+      <path d="M 0,14 L 24,0 L 24,28 L 0,42 Z" fill="#0284c7" />
+      <path d="M -24,0 L 0,14 L 24,0" fill="none" stroke="#ffffff" stroke-width="1.3" />
+    </g>
+
+    <g id="voxelMini">
+      <path d="M 0,-7 L 12,0 L 0,7 L -12,0 Z" fill="#bae6fd" />
+      <path d="M -12,0 L 0,7 L 0,21 L -12,14 Z" fill="#0ea5e9" />
+      <path d="M 0,7 L 12,0 L 12,21 L 0,21 Z" fill="#0369a1" />
+      <path d="M -12,0 L 0,7 L 12,0" fill="none" stroke="#ffffff" stroke-width="0.8" />
+    </g>
+
+    <g id="voxelMicro">
+      <path d="M 0,-4 L 7,0 L 0,4 L -7,0 Z" fill="#e0f2fe" />
+      <path d="M -7,0 L 0,4 L 0,12 L -7,8 Z" fill="#38bdf8" />
+      <path d="M 0,4 L 7,0 L 7,8 L 0,12 Z" fill="#0284c7" />
+    </g>
+  </defs>
+
+
+
+  <!-- ================= MAIN WATER CUBE BODY ================= -->
+  <!-- Center Vertex: (450, 480) | Top: (450, 210) | Bottom: (450, 750) | Left: (210, 345) | Right: (690, 345) -->
+  <g id="glassWaterCube">
+    <!-- Inner Ambient Core Depth -->
+    <polygon points="450,480 210,345 450,210 690,345" fill="url(#causticGlow)" />
+
+    <!-- Left Outer Water Face (Smooth Liquid Crystal) -->
+    <polygon points="450,480 210,345 210,615 450,750" fill="url(#waterLeft)" stroke="#7dd3fc" stroke-width="1.5" stroke-linejoin="round" />
+
+    <!-- Top Water Face (Translucent Aqua Mirror) -->
+    <polygon points="450,480 210,345 450,210 690,345" fill="url(#waterTop)" stroke="#e0f2fe" stroke-width="1.5" stroke-linejoin="round" />
+
+    <!-- Right Face Solid Anchor Substrate (Dissolves into voxels towards outer edges) -->
+    <polygon points="450,480 570,412 570,682 450,750" fill="url(#waterRight)" stroke="#38bdf8" stroke-width="1.2" stroke-linejoin="round" />
+
+
+
+    <!-- Outer Bright Beveled Edges -->
+    <path d="M 210,615 L 210,345 L 450,210" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" filter="url(#bloomSoft)" />
+    <path d="M 210,345 L 450,480 L 450,750" fill="none" stroke="#cffafe" stroke-width="2" />
+    <path d="M 210,615 L 450,750" fill="none" stroke="#38bdf8" stroke-width="2.5" />
   </g>
 
-  <!-- Right Side of Heart Base (Hot Pink) -->
-  <g fill="#FF1493">
-    <rect x="9" y="3" width="3" height="1" />
-    <rect x="7" y="4" width="6" height="3" />
-    <rect x="7" y="7" width="5" height="1" />
-    <rect x="7" y="8" width="4" height="1" />
-    <rect x="7" y="9" width="3" height="1" />
-    <rect x="7" y="10" width="2" height="1" />
-    <rect x="7" y="11" width="1" height="1" />
+
+
+  <!-- ================= VOXEL GRID TRANSITION ZONE ================= -->
+  <!-- Mosaic surface tiles bonded to the right & top edges of the water cube -->
+  <g id="surfaceVoxels" stroke="#38bdf8" stroke-width="0.8">
+
+
+    <!-- Right Side Integrated Voxel Matrix -->
+    <!-- Col 1 (Immediately adjacent to fissure) -->
+    <polygon points="450,480 474,466 474,494 450,508" fill="#38bdf8" opacity="0.8" />
+    <polygon points="450,508 474,494 474,522 450,536" fill="#0284c7" opacity="0.85" />
+    <polygon points="450,536 474,522 474,550 450,564" fill="#0369a1" opacity="0.9" />
+    <polygon points="450,564 474,550 474,578 450,592" fill="#075985" opacity="0.9" />
+    <polygon points="450,592 474,578 474,606 450,620" fill="#0284c7" opacity="0.85" />
+    <polygon points="450,620 474,606 474,634 450,648" fill="#0369a1" opacity="0.9" />
+    <polygon points="450,648 474,634 474,662 450,676" fill="#0c4a6e" opacity="0.95" />
+    <polygon points="450,676 474,662 474,690 450,704" fill="#0284c7" opacity="0.85" />
+    <polygon points="450,704 474,690 474,718 450,732" fill="#0369a1" opacity="0.9" />
+    <polygon points="450,732 474,718 474,746 450,750" fill="#075985" opacity="0.95" />
+
+    <!-- Col 2 -->
+    <polygon points="474,466 498,452 498,480 474,494" fill="#7dd3fc" opacity="0.85" />
+    <polygon points="474,494 498,480 498,508 474,522" fill="#38bdf8" opacity="0.85" />
+    <polygon points="474,522 498,508 498,536 474,550" fill="#0284c7" opacity="0.9" />
+    <polygon points="474,550 498,536 498,564 474,578" fill="#0369a1" opacity="0.9" />
+    <polygon points="474,578 498,564 498,592 474,606" fill="#0284c7" opacity="0.85" />
+    <polygon points="474,606 498,592 498,620 474,634" fill="#075985" opacity="0.95" />
+    <polygon points="474,634 498,620 498,648 474,662" fill="#0369a1" opacity="0.9" />
+    <polygon points="474,662 498,648 498,676 474,690" fill="#0284c7" opacity="0.85" />
+    <polygon points="474,690 498,676 498,704 474,718" fill="#075985" opacity="0.9" />
+
+    <!-- Col 3 -->
+    <polygon points="498,452 522,438 522,466 498,480" fill="#bae6fd" opacity="0.9" />
+    <polygon points="498,480 522,466 522,494 498,508" fill="#38bdf8" opacity="0.85" />
+    <polygon points="498,508 522,494 522,522 498,536" fill="#0284c7" opacity="0.9" />
+    <polygon points="498,536 522,522 522,550 498,564" fill="#0369a1" opacity="0.9" />
+    <polygon points="498,564 522,550 522,578 498,592" fill="#0284c7" opacity="0.85" />
+    <polygon points="498,592 522,578 522,606 498,620" fill="#075985" opacity="0.95" />
+    <polygon points="498,620 522,606 522,634 498,648" fill="#0369a1" opacity="0.9" />
+    <polygon points="498,648 522,634 522,662 498,676" fill="#0284c7" opacity="0.9" />
+
+    <!-- Col 4 -->
+    <polygon points="522,438 546,424 546,452 522,466" fill="#7dd3fc" opacity="0.85" />
+    <polygon points="522,466 546,452 546,480 522,494" fill="#38bdf8" opacity="0.85" />
+    <polygon points="522,494 546,480 546,508 522,522" fill="#0284c7" opacity="0.9" />
+    <polygon points="522,522 546,508 546,536 522,550" fill="#0369a1" opacity="0.9" />
+    <polygon points="522,550 546,536 546,564 522,578" fill="#0284c7" opacity="0.85" />
+    <polygon points="522,578 546,564 546,592 522,606" fill="#075985" opacity="0.9" />
+    <polygon points="522,606 546,592 546,620 522,634" fill="#0369a1" opacity="0.85" />
   </g>
 
-  <!-- Right Side Checkerboard Pattern (Dark Pink) -->
-  <g fill="#C70066">
-    <rect x="9" y="3" width="1" height="1" />
-    <rect x="11" y="3" width="1" height="1" />
-    
-    <rect x="8" y="4" width="1" height="1" />
-    <rect x="10" y="4" width="1" height="1" />
-    <rect x="12" y="4" width="1" height="1" />
+  <!-- ================= ATTACHED & NEAR VOXELS (3D BLOCKS) ================= -->
+  <g id="attachedVoxels">
+    <!-- Edge of Main Break -->
+    <use href="#voxelBright" x="546" y="396" />
+    <use href="#voxel" x="570" y="382" />
+    <use href="#voxel" x="594" y="368" />
+    <use href="#voxelBright" x="546" y="452" />
+    <use href="#voxel" x="570" y="438" />
+    <use href="#voxel" x="546" y="508" />
+    <use href="#voxel" x="570" y="494" />
+    <use href="#voxelBright" x="594" y="480" />
+    <use href="#voxel" x="546" y="564" />
+    <use href="#voxel" x="570" y="550" />
+    <use href="#voxel" x="522" y="620" />
+    <use href="#voxel" x="546" y="634" />
 
-    <rect x="7" y="5" width="1" height="1" />
-    <rect x="9" y="5" width="1" height="1" />
-    <rect x="11" y="5" width="1" height="1" />
+    <!-- Stepping Voxels Slightly Protruding -->
+    <use href="#voxelBright" x="618" y="354" />
+    <use href="#voxel" x="618" y="410" />
+    <use href="#voxel" x="642" y="396" />
+    <use href="#voxelBright" x="618" y="466" />
+    <use href="#voxel" x="642" y="452" />
+    <use href="#voxel" x="594" y="536" />
+    <use href="#voxel" x="618" y="522" />
+    <use href="#voxel" x="570" y="606" />
+  </g>
 
-    <rect x="8" y="6" width="1" height="1" />
-    <rect x="10" y="6" width="1" height="1" />
-    <rect x="12" y="6" width="1" height="1" />
 
-    <rect x="7" y="7" width="1" height="1" />
-    <rect x="9" y="7" width="1" height="1" />
-    <rect x="11" y="7" width="1" height="1" />
 
-    <rect x="8" y="8" width="1" height="1" />
-    <rect x="10" y="8" width="1" height="1" />
 
-    <rect x="7" y="9" width="1" height="1" />
-    <rect x="9" y="9" width="1" height="1" />
 
-    <rect x="8" y="10" width="1" height="1" />
+  <!-- ================= SPECULAR GLINTS & STAR SPARKLES ================= -->
+  <g id="sparkles">
+    <!-- Star Glint: Cube Top Apex (450, 210) -->
+    <path d="M 450,210 Q 450,185 450,175 Q 450,185 450,210 Q 465,210 475,210 Q 465,210 450,210 Q 450,235 450,245 Q 450,235 450,210 Q 435,210 425,210 Q 435,210 450,210 Z"
+          fill="#ffffff" filter="url(#intenseGlow)" />
+    <circle cx="450" cy="210" r="3.5" fill="#ffffff" />
+
+    <!-- Star Glint: Solid Left Corner (210, 345) -->
+    <path d="M 210,345 Q 210,325 210,315 Q 210,325 210,345 Q 225,345 235,345 Q 225,345 210,345 Q 210,365 210,375 Q 210,365 210,345 Q 195,345 185,345 Q 195,345 210,345 Z"
+          fill="#ffffff" filter="url(#intenseGlow)" />
+    <circle cx="210" cy="345" r="3" fill="#ffffff" />
+
+
+
+
+
+
   </g>
 </svg>

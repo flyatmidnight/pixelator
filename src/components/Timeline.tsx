@@ -222,8 +222,10 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
   // (Assuming a standard screen width, zoom = 1 means full duration is visible)
   const visibleDuration = duration / zoom;
 
-  // We want roughly 10 to 15 major markers visible at any time to avoid sparse empty spaces.
-  const targetMajor = Math.max(0.1, visibleDuration / 10);
+  // We want roughly 5 major markers visible on mobile, and 10 on desktop.
+  const maxMarkersVisible =
+    typeof window !== "undefined" && window.innerWidth < 640 ? 5 : 10;
+  const targetMajor = Math.max(0.1, visibleDuration / maxMarkersVisible);
 
   // Standard "nice" time intervals in seconds
   const niceIntervals = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
@@ -250,12 +252,15 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
 
   const majorMarkers = [];
   const minorMarkers = [];
-  for (let i = 0; i <= duration; i += minorInterval) {
+  const steps = Math.ceil(duration / minorInterval);
+  for (let step = 0; step <= steps; step++) {
+    const t = Math.round(step * minorInterval * 10000) / 10000;
+    if (t > duration) break;
     // Due to floating point math, use a small epsilon
-    if (Math.abs(Math.round(i / majorInterval) * majorInterval - i) < 0.001) {
-      majorMarkers.push(i);
+    if (Math.abs(Math.round(t / majorInterval) * majorInterval - t) < 0.001) {
+      majorMarkers.push(t);
     } else {
-      minorMarkers.push(i);
+      minorMarkers.push(t);
     }
   }
 

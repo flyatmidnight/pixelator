@@ -691,14 +691,18 @@ export default function VideoEditor({
                     const h = getMediaHeight(playerRef.current);
                     const [num, den] = ratio.split(":").map(Number);
                     const r = num / den;
+
                     let cw = w;
                     let ch = Math.round(cw / r);
+
                     if (ch > h) {
                       ch = h;
                       cw = Math.round(ch * r);
                     }
+
                     const cx = Math.round((w - cw) / 2);
                     const cy = Math.round((h - ch) / 2);
+
                     setStore({
                       cropBox: { x: cx, y: cy, width: cw, height: ch },
                     });
@@ -742,7 +746,7 @@ export default function VideoEditor({
       </div>
       {/* Video/Image Container */}
       <div
-        className="relative w-full bg-black"
+        className="relative w-full overflow-hidden bg-black"
         ref={containerRef}
         style={{ flex: "1 1 0", minHeight: "150px" }}
         onContextMenu={(e) => e.preventDefault()}

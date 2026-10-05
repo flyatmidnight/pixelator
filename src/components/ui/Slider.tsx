@@ -8,7 +8,7 @@ export function Slider({ className = "", ...props }: SliderProps) {
     <input
       type="range"
       className={cx(
-        "w-full cursor-pointer appearance-none bg-transparent focus:outline-none",
+        "flex h-3.5 w-full cursor-pointer appearance-none items-center bg-transparent focus:outline-none",
         "[&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:bg-brand-solid",
         "[&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-md [&::-moz-range-track]:bg-bg-secondary",
         "[&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-md [&::-webkit-slider-runnable-track]:bg-bg-secondary",

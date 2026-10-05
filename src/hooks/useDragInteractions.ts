@@ -8,6 +8,7 @@ import {
   getMediaDuration,
   getMediaPaused,
 } from "@/utils/media";
+import { ASPECT_RATIO_PRESETS } from "@/utils/geometry";
 
 interface UseDragInteractionsProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
@@ -90,19 +91,32 @@ export function useDragInteractions({
       const container = containerRef.current;
       if (!container) return;
       const rect = container.getBoundingClientRect();
+      const media = playerRef.current;
+
+      let minX = 0;
+      let maxX = videoRect ? videoRect.width : 0;
+      let minY = 0;
+      let maxY = videoRect ? videoRect.height : 0;
+
+      if (isCropLocked && cropBox && videoRect && media) {
+        const mediaWidth = getMediaWidth(media);
+        const mediaHeight = getMediaHeight(media);
+        minX = (cropBox.x / mediaWidth) * videoRect.width;
+        maxX = ((cropBox.x + cropBox.width) / mediaWidth) * videoRect.width;
+        minY = (cropBox.y / mediaHeight) * videoRect.height;
+        maxY = ((cropBox.y + cropBox.height) / mediaHeight) * videoRect.height;
+      }
+
       const cx = Math.max(
-        0,
+        minX,
         Math.min(
           e.clientX - rect.left - (videoRect ? videoRect.left : 0),
-          videoRect ? videoRect.width : 0,
+          maxX,
         ),
       );
       const cy = Math.max(
-        0,
-        Math.min(
-          e.clientY - rect.top - (videoRect ? videoRect.top : 0),
-          videoRect ? videoRect.height : 0,
-        ),
+        minY,
+        Math.min(e.clientY - rect.top - (videoRect ? videoRect.top : 0), maxY),
       );
 
       // Crop Resizing
@@ -127,12 +141,15 @@ export function useDragInteractions({
           if (type.includes("b")) height = Math.max(20, vid.y - y);
 
           if (aspectRatio !== "Original" && aspectRatio !== "Custom") {
-            const [num, den] = aspectRatio.split(":").map(Number);
-            const ratio = num / den;
-            if (type.includes("l") || type.includes("r")) {
-              height = width / ratio;
-            } else {
-              width = height * ratio;
+            const isEdgeHandle = ["t", "b", "l", "r"].includes(type);
+            if (!isEdgeHandle) {
+              const [num, den] = aspectRatio.split(":").map(Number);
+              const ratio = num / den;
+              if (type.includes("l") || type.includes("r")) {
+                height = width / ratio;
+              } else {
+                width = height * ratio;
+              }
             }
           }
 
@@ -221,6 +238,28 @@ export function useDragInteractions({
             }
             if (type.includes("b")) height = Math.max(10, vid.y - y);
 
+            const limitW = getMediaWidth(playerRef.current);
+            const limitH = getMediaHeight(playerRef.current);
+            const bounds =
+              isCropLocked && cropBox
+                ? cropBox
+                : { x: 0, y: 0, width: limitW, height: limitH };
+
+            if (x < bounds.x) {
+              width -= bounds.x - x;
+              x = bounds.x;
+            }
+            if (y < bounds.y) {
+              height -= bounds.y - y;
+              y = bounds.y;
+            }
+            if (x + width > bounds.x + bounds.width) {
+              width = bounds.x + bounds.width - x;
+            }
+            if (y + height > bounds.y + bounds.height) {
+              height = bounds.y + bounds.height - y;
+            }
+
             return {
               ...m,
               x: Math.round(x),
@@ -237,15 +276,34 @@ export function useDragInteractions({
       if (isDraggingRef.current && dragIdRef.current) {
         const vid = toVideoSpace(cx, cy);
         setMasks((prev) =>
-          prev.map((m) =>
-            m.id === dragIdRef.current
-              ? {
-                  ...m,
-                  x: Math.round(vid.x - dragOffsetRef.current.x),
-                  y: Math.round(vid.y - dragOffsetRef.current.y),
-                }
-              : m,
-          ),
+          prev.map((m) => {
+            if (m.id !== dragIdRef.current) return m;
+
+            const limitW = getMediaWidth(playerRef.current);
+            const limitH = getMediaHeight(playerRef.current);
+            const bounds =
+              isCropLocked && cropBox
+                ? cropBox
+                : { x: 0, y: 0, width: limitW, height: limitH };
+
+            let newX = vid.x - dragOffsetRef.current.x;
+            let newY = vid.y - dragOffsetRef.current.y;
+
+            newX = Math.max(
+              bounds.x,
+              Math.min(newX, bounds.x + bounds.width - m.width),
+            );
+            newY = Math.max(
+              bounds.y,
+              Math.min(newY, bounds.y + bounds.height - m.height),
+            );
+
+            return {
+              ...m,
+              x: Math.round(newX),
+              y: Math.round(newY),
+            };
+          }),
         );
       }
     };
@@ -257,13 +315,28 @@ export function useDragInteractions({
         const media = playerRef.current;
         if (media && videoRect) {
           const rect = container.getBoundingClientRect();
+          let minX = 0;
+          let maxX = videoRect.width;
+          let minY = 0;
+          let maxY = videoRect.height;
+
+          if (isCropLocked && cropBox) {
+            const mediaWidth = getMediaWidth(media);
+            const mediaHeight = getMediaHeight(media);
+            minX = (cropBox.x / mediaWidth) * videoRect.width;
+            maxX = ((cropBox.x + cropBox.width) / mediaWidth) * videoRect.width;
+            minY = (cropBox.y / mediaHeight) * videoRect.height;
+            maxY =
+              ((cropBox.y + cropBox.height) / mediaHeight) * videoRect.height;
+          }
+
           const cx = Math.max(
-            0,
-            Math.min(e.clientX - rect.left - videoRect.left, videoRect.width),
+            minX,
+            Math.min(e.clientX - rect.left - videoRect.left, maxX),
           );
           const cy = Math.max(
-            0,
-            Math.min(e.clientY - rect.top - videoRect.top, videoRect.height),
+            minY,
+            Math.min(e.clientY - rect.top - videoRect.top, maxY),
           );
 
           const bx = Math.min(cx, startPosRef.current.x);
@@ -330,6 +403,41 @@ export function useDragInteractions({
         setDrawBox(null);
       }
 
+      if (isCropResizingRef.current) {
+        const currentBox = useEditorStore.getState().cropBox;
+        if (currentBox) {
+          const ratio = currentBox.width / currentBox.height;
+          let matched = "Custom";
+          let bestDiff = 0.05;
+          for (const p of ASPECT_RATIO_PRESETS) {
+            const diff = Math.abs(ratio - p.val);
+            if (diff < bestDiff) {
+              matched = p.name;
+              bestDiff = diff;
+            }
+          }
+          if (playerRef.current) {
+            const mw = getMediaWidth(playerRef.current);
+            const mh = getMediaHeight(playerRef.current);
+            if (mw && mh) {
+              const origRatio = mw / mh;
+              if (Math.abs(ratio - origRatio) < bestDiff) {
+                matched = "Original";
+              }
+              if (
+                Math.abs(currentBox.width - mw) < 5 &&
+                Math.abs(currentBox.height - mh) < 5
+              ) {
+                matched = "Original";
+              }
+            }
+          }
+          if (useEditorStore.getState().aspectRatio !== matched) {
+            setAspectRatio(matched);
+          }
+        }
+      }
+
       isDraggingRef.current = false;
       dragIdRef.current = null;
       isResizingRef.current = false;
@@ -360,6 +468,8 @@ export function useDragInteractions({
     containerRef,
     setDrawBox,
     setSelectedMaskId,
+    isCropLocked,
+    setAspectRatio,
   ]);
 
   const handleMouseDown = useCallback(
@@ -381,6 +491,20 @@ export function useDragInteractions({
       const rect = container.getBoundingClientRect();
       const cx = e.clientX - rect.left - videoRect.left;
       const cy = e.clientY - rect.top - videoRect.top;
+
+      const vidPos = toVideoSpace(cx, cy);
+
+      if (isCropLocked && cropBox) {
+        if (
+          vidPos.x < cropBox.x ||
+          vidPos.x > cropBox.x + cropBox.width ||
+          vidPos.y < cropBox.y ||
+          vidPos.y > cropBox.y + cropBox.height
+        ) {
+          // Click is outside the locked crop area, ignore.
+          return;
+        }
+      }
 
       const hit = hitTest(cx, cy);
       if (hit) {
@@ -408,6 +532,7 @@ export function useDragInteractions({
       containerRef,
       setSelectedMaskId,
       setDrawBox,
+      cropBox,
     ],
   );
 
@@ -431,7 +556,9 @@ export function useDragInteractions({
       e.preventDefault();
       isCropResizingRef.current = true;
       cropResizeTypeRef.current = type;
-      if (aspectRatio === "Original") {
+
+      const isEdgeHandle = ["t", "b", "l", "r"].includes(type);
+      if (aspectRatio === "Original" || isEdgeHandle) {
         setAspectRatio("Custom");
       }
     },

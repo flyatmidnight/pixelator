@@ -306,7 +306,12 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
       .padStart(m > 0 ? 2 : 1, "0");
     const ms = Math.floor((seconds % 1) * 1000);
 
-    // Drop milliseconds if it's .000 and we aren't zoomed in far
+    // Drop milliseconds if the timeline is zoomed out enough that our major interval is >= 1 second
+    if (majorInterval >= 1) {
+      return m > 0 ? `${m}:${s}` : `${s}s`;
+    }
+
+    // Also drop them if they are exactly 0 and zoom is low
     if (ms === 0 && zoom < 5) {
       return m > 0 ? `${m}:${s}` : `${s}s`;
     }
@@ -336,31 +341,60 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
     }
   }
 
-  // Minor interval is typically 1/4th or 1/5th or 1/2 of major interval
-  let minorInterval = majorInterval / 5;
-  if (majorInterval === 0.2) minorInterval = 0.05;
-  if (majorInterval === 0.5) minorInterval = 0.1;
-  if (majorInterval === 1) minorInterval = 0.2;
-  if (majorInterval === 2) minorInterval = 0.5;
-  if (majorInterval === 5) minorInterval = 1;
-  if (majorInterval === 15) minorInterval = 5;
-  if (majorInterval === 30) minorInterval = 10;
-  if (majorInterval === 60) minorInterval = 15;
+  // Dynamically calculate the minor interval to ensure ticks are always spaced nicely on screen.
+  // We want minor ticks to be at least ~10 physical pixels apart to prevent visual crowding.
+  const screenWidth =
+    typeof window !== "undefined" ? window.innerWidth || 1000 : 1000;
+  const timePerPixel = visibleDuration / screenWidth;
+  const minMinorGap = 10 * timePerPixel;
+
+  let minorInterval = majorInterval;
+  const majorIndex = niceIntervals.indexOf(majorInterval);
+
+  if (majorIndex > 0) {
+    // Loop backwards through smaller nice intervals to find the smallest one that fits
+    for (let i = majorIndex - 1; i >= 0; i--) {
+      const candidate = niceIntervals[i];
+      if (candidate >= minMinorGap) {
+        if (
+          Math.abs(majorInterval % candidate) < 0.001 ||
+          Math.abs((majorInterval % candidate) - candidate) < 0.001
+        ) {
+          minorInterval = candidate;
+        }
+      } else {
+        break;
+      }
+    }
+  }
 
   const majorMarkers = [];
   const minorMarkers = [];
   const steps = Math.ceil(duration / minorInterval);
+
+  const textClearanceTime = 60 * timePerPixel;
+  const tickClearanceTime = 4 * timePerPixel;
+
   for (let step = 0; step <= steps; step++) {
     const t = Math.round(step * minorInterval * 10000) / 10000;
     if (t > duration) break;
 
-    // Prevent double ticks by skipping any marks that are exactly at the end
-    // or uncomfortably close to the end. The True End Marker handles the end.
-    if (Math.abs(duration - t) < 0.001 || duration - t < majorInterval * 0.3) {
+    // Prevent drawing a regular tick exactly on top of the True End Marker tick line
+    if (Math.abs(duration - t) < Math.max(0.001, tickClearanceTime)) {
       continue;
     }
 
-    if (Math.abs(Math.round(t / majorInterval) * majorInterval - t) < 0.001) {
+    let isMajor =
+      Math.abs(Math.round(t / majorInterval) * majorInterval - t) < 0.001;
+
+    // To prevent text overlap with the True End Marker text, we downgrade any major marker
+    // that is physically too close on the screen to a minor marker. This keeps the tick line
+    // but removes the text label, avoiding empty gaps while keeping text readable!
+    if (isMajor && duration - t < textClearanceTime) {
+      isMajor = false;
+    }
+
+    if (isMajor) {
       majorMarkers.push(t);
     } else {
       minorMarkers.push(t);
@@ -402,7 +436,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
 
   return (
     <div
-      className={`relative flex shrink-0 select-none flex-col bg-[#1a1b1e] p-2 pt-4 sm:p-4 sm:pt-6 ${!customHeight ? "h-[200px] sm:h-[240px]" : ""}`}
+      className={`relative flex shrink-0 select-none flex-col bg-[#1a1b1e] p-2 pt-6 sm:p-4 sm:pt-8 ${!customHeight ? "h-[200px] sm:h-[240px]" : ""}`}
       style={{ height: customHeight ? `${customHeight}px` : undefined }}
     >
       {/* Draggable Resize Handle */}
@@ -414,15 +448,15 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
       </div>
 
       {/* Header & Zoom Controls */}
-      <div className="mb-6 flex flex-col px-1 sm:px-4">
-        <div className="flex w-full items-center justify-between gap-2 overflow-hidden sm:gap-4">
+      <div className="mb-2 flex flex-col px-2 sm:px-4">
+        <div className="flex w-full items-center justify-between gap-2 overflow-hidden py-2 sm:gap-4 sm:py-3">
           <div className="flex min-w-0 items-center gap-3 sm:gap-6">
             {/* Speed Control */}
-            <div className="flex shrink-0 items-center space-x-1.5 sm:space-x-2">
-              <span className="hidden shrink-0 translate-y-[1px] text-[10px] tabular-nums text-gray-500 sm:inline sm:text-xs">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <span className="hidden shrink-0 text-[10px] tabular-nums text-gray-500 sm:inline sm:text-xs">
                 Speed ({playbackRate}x)
               </span>
-              <span className="shrink-0 translate-y-[3px] text-[10px] tabular-nums text-gray-500 sm:hidden">
+              <span className="shrink-0 text-[10px] tabular-nums text-gray-500 sm:hidden">
                 {playbackRate}x
               </span>
               <div className="w-16 sm:w-24">
@@ -444,11 +478,11 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
             </div>
 
             {/* Zoom Control */}
-            <div className="flex shrink-0 items-center space-x-1.5 sm:space-x-2">
-              <span className="hidden shrink-0 translate-y-[1px] text-[10px] tabular-nums text-gray-500 sm:inline sm:text-xs">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <span className="hidden shrink-0 text-[10px] tabular-nums text-gray-500 sm:inline sm:text-xs">
                 Zoom ({Math.round(zoom * 100)}%)
               </span>
-              <span className="shrink-0 translate-y-[3px] text-[10px] tabular-nums text-gray-500 sm:hidden">
+              <span className="shrink-0 text-[10px] tabular-nums text-gray-500 sm:hidden">
                 {Math.round(zoom * 100)}%
               </span>
               <div className="w-16 sm:w-24">
@@ -466,10 +500,8 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
 
           <div className="flex shrink-0 items-center">
             {/* Cuts Toggle */}
-            <div className="flex items-center space-x-1.5 sm:space-x-2">
-              <span className="translate-y-[2px] text-[10px] text-gray-500 sm:text-xs">
-                Cuts
-              </span>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="text-[10px] text-gray-500 sm:text-xs">Cuts</span>
               <Toggle
                 checked={cutsEnabled}
                 onCheckedChange={() => setCutsEnabled(!cutsEnabled)}
@@ -504,7 +536,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
         {/* Scrollable Area (Timeline & Tracks) */}
         <div
           ref={scrollContainerRef}
-          className={`min-h-0 flex-1 overflow-y-auto overscroll-x-none [&::-webkit-scrollbar-corner]:bg-transparent [&::-webkit-scrollbar]:hidden ${zoom === 1 ? "overflow-x-hidden" : "overflow-x-auto"}`}
+          className={`min-h-0 flex-1 overflow-y-auto overscroll-x-none px-2 sm:px-4 [&::-webkit-scrollbar-corner]:bg-transparent [&::-webkit-scrollbar]:hidden ${zoom === 1 ? "overflow-x-hidden" : "overflow-x-auto"}`}
           onWheel={(e) => {
             if (e.ctrlKey || e.metaKey) {
               e.preventDefault();

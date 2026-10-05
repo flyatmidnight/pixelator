@@ -121,7 +121,7 @@ export const CropOverlay: React.FC<CropOverlayProps> = ({
 
   return (
     <div
-      className={`absolute border border-blue-500 shadow-[0_0_0_9999px_rgba(0,0,0,0.3)] ${!isCropLocked && isPaused ? "cursor-move" : ""}`}
+      className={`absolute border ${isCropLocked ? "border-transparent shadow-[0_0_0_9999px_rgba(0,0,0,0.95)]" : "border-blue-500 shadow-[0_0_0_9999px_rgba(0,0,0,0.6)]"} ${!isCropLocked && isPaused ? "cursor-move" : ""}`}
       style={{
         left: `${(cropBox.x / w) * 100}%`,
         top: `${(cropBox.y / h) * 100}%`,

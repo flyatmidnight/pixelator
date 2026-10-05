@@ -294,7 +294,11 @@ export function useDragInteractions({
                   if (!isVideo) return 0;
                   const ct = getMediaCurrentTime(media);
                   const duration = getMediaDuration(media);
-                  const targetLength = Math.min(5, duration / 3);
+                  const zoom = useEditorStore.getState().zoom || 1;
+                  const targetLength = Math.min(
+                    duration,
+                    (duration * 0.15) / zoom,
+                  );
                   let start = ct;
                   const end = Math.min(duration, ct + targetLength);
                   if (end - start < targetLength * 0.2) {
@@ -306,13 +310,17 @@ export function useDragInteractions({
                   if (!isVideo) return 9999;
                   const ct = getMediaCurrentTime(media);
                   const duration = getMediaDuration(media);
-                  const targetLength = Math.min(5, duration / 3);
+                  const zoom = useEditorStore.getState().zoom || 1;
+                  const targetLength = Math.min(
+                    duration,
+                    (duration * 0.15) / zoom,
+                  );
                   let start = ct;
                   const end = Math.min(duration, ct + targetLength);
                   if (end - start < targetLength * 0.2) {
                     start = Math.max(0, end - targetLength);
                   }
-                  return end;
+                  return Math.min(duration, start + targetLength);
                 })(),
               },
             ]);

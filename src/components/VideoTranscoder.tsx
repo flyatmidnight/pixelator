@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
 import { retry } from "@/utils/async";
+import { useEditorStore } from "@/store/editorStore";
 
 interface VideoTranscoderProps {
   file: File;
@@ -38,9 +39,10 @@ export default function VideoTranscoder({
   file,
   onReady,
 }: VideoTranscoderProps) {
-  const [status, setStatus] = useState<"checking" | "transcoding" | "done">(
-    "checking",
-  );
+  const [status, setStatus] = useState<
+    "checking" | "transcoding" | "done" | "error"
+  >("checking");
+  const [errorMsg, setErrorMsg] = useState("");
   const [progress, setProgress] = useState(0);
   const ffmpegRef = useRef(new FFmpeg());
   const doneRef = useRef(false);
@@ -139,43 +141,55 @@ export default function VideoTranscoder({
         onReady(url);
       } catch (err) {
         console.error("Transcoding failed:", err);
-        setStatus("done");
-        onReady(URL.createObjectURL(file));
+        setErrorMsg(err instanceof Error ? err.message : "Unknown error");
+        setStatus("error");
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (status === "checking") {
-    return (
-      <div className="flex items-center justify-center rounded-xl border border-gray-800 bg-[#0a0a0a] p-8 text-center">
-        <div className="space-y-2">
-          <div className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
-          <p className="text-sm text-gray-400">Checking video compatibility…</p>
-        </div>
-      </div>
-    );
-  }
+  useEffect(() => {
+    const setStore = useEditorStore.getState().set;
+    if (status === "checking") {
+      setStore({
+        globalLoadingState: "Checking video compatibility...",
+        globalLoadingProgress: null,
+      });
+    } else if (status === "transcoding") {
+      setStore({
+        globalLoadingState: "Converting video format...",
+        globalLoadingProgress: progress,
+      });
+    } else {
+      setStore({ globalLoadingState: null, globalLoadingProgress: null });
+    }
+    return () =>
+      setStore({ globalLoadingState: null, globalLoadingProgress: null });
+  }, [status, progress]);
 
-  if (status === "transcoding") {
+  if (status === "error") {
     return (
-      <div className="flex items-center justify-center rounded-xl border border-gray-800 bg-[#0a0a0a] p-8 text-center">
+      <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0a0a0a] p-8 text-center">
         <div className="w-full max-w-xs space-y-3">
-          <div className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
-          <p className="text-sm font-medium text-gray-200">
-            Converting video format…
+          <p className="text-sm font-medium text-red-400">Conversion Failed</p>
+          <p className="text-xs text-red-200/70">
+            We couldn&apos;t convert this video format ({errorMsg}). Please try
+            a different video.
           </p>
-          <p className="text-xs text-gray-500">
-            H.265 is not supported by this browser. Re-encoding to H.264 —
-            original resolution and aspect ratio are preserved.
-          </p>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-800">
-            <div
-              className="h-full rounded-full bg-blue-500 transition-all duration-300"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-          <p className="text-xs text-gray-500">{progress}%</p>
+          <button
+            onClick={() =>
+              useEditorStore.getState().set({
+                videoFile: null,
+                videoUrl: null,
+                transcodedUrl: null,
+                globalLoadingState: null,
+                globalLoadingProgress: null,
+              })
+            }
+            className="mt-4 rounded-md bg-red-900/50 px-4 py-2 text-xs font-medium text-red-200 transition-colors hover:bg-red-900/80"
+          >
+            Go Back
+          </button>
         </div>
       </div>
     );

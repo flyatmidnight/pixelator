@@ -27,8 +27,11 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
     cutsEnabled,
     markers,
     isCropLocked,
+    zoom,
     set: setStore,
   } = useEditorStore();
+
+  const setZoom = useCallback((z: number) => setStore({ zoom: z }), [setStore]);
 
   const setMasks = useCallback(
     (arg: React.SetStateAction<Mask[]>) => {
@@ -65,7 +68,6 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
     },
     [setStore],
   );
-  const [zoom, setZoom] = useState(1);
   const [playbackRate, setPlaybackRate] = useState(1);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -99,6 +101,8 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
   // Playhead syncing loop
   useEffect(() => {
     let lastPx: number | undefined;
+    let lastTime: number | undefined;
+    let exactScrollLeft: number | undefined;
     const tick = () => {
       rafRef.current = requestAnimationFrame(tick);
       if (
@@ -126,15 +130,41 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
 
       // Keep playhead perfectly locked at its current screen position during playback
       if (!playerRef.current.paused && scrollContainerRef.current) {
-        if (lastPx !== undefined) {
+        if (lastPx !== undefined && lastTime !== undefined) {
           const dpx = px - lastPx;
-          // Only apply smooth scrolling for natural playback progression, ignore large jumps (seeking)
-          if (dpx > 0 && dpx < 50) {
-            scrollContainerRef.current.scrollLeft += dpx;
+          const dTime = targetTime - lastTime;
+
+          // Detect manual scroll by checking if actual scrollLeft differs from our tracked float
+          if (
+            exactScrollLeft !== undefined &&
+            Math.abs(scrollContainerRef.current.scrollLeft - exactScrollLeft) >
+              5
+          ) {
+            exactScrollLeft = scrollContainerRef.current.scrollLeft;
+          }
+
+          // Natural playback progression
+          if (dTime > 0 && dTime < 0.5) {
+            if (exactScrollLeft === undefined)
+              exactScrollLeft = scrollContainerRef.current.scrollLeft;
+            exactScrollLeft += dpx;
+            scrollContainerRef.current.scrollLeft = exactScrollLeft;
+          } else if (Math.abs(dTime) >= 0.5) {
+            // Jump or seek
+            const sl = scrollContainerRef.current.scrollLeft;
+            const cw = scrollContainerRef.current.clientWidth;
+            if (px < sl || px > sl + cw) {
+              exactScrollLeft = Math.max(0, px - cw / 2);
+              scrollContainerRef.current.scrollLeft = exactScrollLeft;
+            }
           }
         }
+      } else {
+        exactScrollLeft = undefined;
       }
+
       lastPx = px;
+      lastTime = targetTime;
 
       // Dynamic color snapping indicator
       let alignedCount = 0;
@@ -172,14 +202,81 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
         playheadRef.current.style.backgroundColor =
           alignedCount >= 2 ? "#4ade80" : "#3b82f6";
       }
+
+      // Update custom scrollbar thumb position
+      if (
+        customScrollbarThumbRef.current &&
+        customScrollbarTrackRef.current &&
+        scrollContainerRef.current
+      ) {
+        const sw = scrollContainerRef.current.scrollWidth;
+        const cw = scrollContainerRef.current.clientWidth;
+        const sl = scrollContainerRef.current.scrollLeft;
+
+        // Ensure scrollbar is only visible if zoomed in
+        if (sw > cw) {
+          customScrollbarThumbRef.current.style.display = "block";
+
+          // Match the track width to the client width exactly (no padding)
+          customScrollbarTrackRef.current.style.width = `${cw}px`;
+
+          // Clamp sl to prevent overscroll from pushing the thumb out of bounds
+          const maxSl = Math.max(0, sw - cw);
+          const clampedSl = Math.max(0, Math.min(sl, maxSl));
+
+          const rawWidthPct = (cw / sw) * 100;
+          const widthPct = Math.min(100, Math.max(0.1, rawWidthPct));
+          const maxLeftPct = 100 - widthPct;
+          const leftPct = Math.max(
+            0,
+            Math.min(maxLeftPct, (clampedSl / sw) * 100),
+          );
+
+          customScrollbarThumbRef.current.style.left = `${leftPct}%`;
+          customScrollbarThumbRef.current.style.width = `${widthPct}%`;
+        } else {
+          customScrollbarThumbRef.current.style.display = "none";
+        }
+      }
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [playerRef, duration]);
+  }, [playerRef, duration, zoom]);
 
   const lastScrubTimeRef = useRef<number | undefined>(undefined);
+  const customScrollbarTrackRef = useRef<HTMLDivElement>(null);
+  const customScrollbarThumbRef = useRef<HTMLDivElement>(null);
+
+  const handleScrollbarPointerDown = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (!scrollContainerRef.current) return;
+    const startX = e.clientX;
+    const startScroll = scrollContainerRef.current.scrollLeft;
+    const cw = scrollContainerRef.current.clientWidth;
+    const sw = scrollContainerRef.current.scrollWidth;
+
+    // The track width is cw. The thumb moves inside this track.
+    const multiplier = sw / cw;
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      if (!scrollContainerRef.current) return;
+      const dx = moveEvent.clientX - startX;
+      scrollContainerRef.current.scrollLeft = startScroll + dx * multiplier;
+    };
+
+    const handleUp = () => {
+      document.removeEventListener("pointermove", handleMove);
+      document.removeEventListener("pointerup", handleUp);
+      document.removeEventListener("pointercancel", handleUp);
+    };
+
+    document.addEventListener("pointermove", handleMove);
+    document.addEventListener("pointerup", handleUp);
+    document.addEventListener("pointercancel", handleUp);
+  };
 
   const {
     handleTimelineMouseDown,
@@ -256,7 +353,13 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
   for (let step = 0; step <= steps; step++) {
     const t = Math.round(step * minorInterval * 10000) / 10000;
     if (t > duration) break;
-    // Due to floating point math, use a small epsilon
+
+    // Prevent double ticks by skipping any marks that are exactly at the end
+    // or uncomfortably close to the end. The True End Marker handles the end.
+    if (Math.abs(duration - t) < 0.001 || duration - t < majorInterval * 0.3) {
+      continue;
+    }
+
     if (Math.abs(Math.round(t / majorInterval) * majorInterval - t) < 0.001) {
       majorMarkers.push(t);
     } else {
@@ -384,10 +487,24 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
         </span>
       </div>
       <div className="relative flex min-h-0 flex-1">
+        {/* Custom Horizontal Scrollbar / Minimap Overlay */}
+        <div
+          ref={customScrollbarTrackRef}
+          className={`pointer-events-none absolute left-0 top-[32px] z-[60] transition-all duration-200 ${zoom === 1 ? "h-[1px] bg-gray-700" : "h-2 bg-gray-800/50"}`}
+          style={{ width: "100%" }}
+        >
+          <div
+            ref={customScrollbarThumbRef}
+            className="pointer-events-auto absolute top-0 h-full cursor-grab touch-none rounded-full bg-gray-600 hover:bg-gray-500 active:cursor-grabbing active:bg-gray-500"
+            onPointerDown={handleScrollbarPointerDown}
+            style={{ display: zoom === 1 ? "none" : "block" }}
+          />
+        </div>
+
         {/* Scrollable Area (Timeline & Tracks) */}
         <div
           ref={scrollContainerRef}
-          className={`min-h-0 flex-1 overflow-y-scroll [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-700 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:hidden [&::-webkit-scrollbar]:h-0 [&::-webkit-scrollbar]:w-0 sm:[&::-webkit-scrollbar]:block sm:[&::-webkit-scrollbar]:h-2 sm:[&::-webkit-scrollbar]:w-2 ${zoom === 1 ? "overflow-x-hidden" : "overflow-x-auto"}`}
+          className={`min-h-0 flex-1 overflow-y-auto overscroll-x-none [&::-webkit-scrollbar-corner]:bg-transparent [&::-webkit-scrollbar]:hidden ${zoom === 1 ? "overflow-x-hidden" : "overflow-x-auto"}`}
           onWheel={(e) => {
             if (e.ctrlKey || e.metaKey) {
               e.preventDefault();
@@ -398,40 +515,65 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
         >
           <div
             style={{ width: `${zoom * 100}%`, minWidth: "100%" }}
-            className="relative flex min-h-full flex-col pb-4 pl-4 pr-4"
+            className="relative flex min-h-full flex-col pb-4"
           >
             <div className="relative flex w-full flex-1 flex-col">
-              {/* Ruler */}
-              <div
-                ref={containerRef}
-                className="sticky top-0 z-50 mb-2 h-8 cursor-pointer touch-none border-b border-gray-700 bg-[#141517]"
-                onPointerDown={handleTimelineMouseDown}
-              >
-                {/* Minor ticks */}
-                {minorMarkers.map((m) => (
-                  <div
-                    key={m}
-                    className="absolute top-0 w-px bg-gray-700"
-                    style={{ left: `${(m / duration) * 100}%`, height: "4px" }}
-                  />
-                ))}
-
-                {/* Major ticks with text */}
-                {majorMarkers.map((m) => (
-                  <div
-                    key={m}
-                    className="absolute top-0"
-                    style={{ left: `${(m / duration) * 100}%` }}
-                  >
-                    <div className="h-[12px] w-px bg-gray-500" />
+              {/* Ruler Header (Sticky Background) */}
+              <div className="sticky top-0 z-50 h-12 w-full bg-[#141517]">
+                <div
+                  ref={containerRef}
+                  className="relative h-8 w-full cursor-pointer touch-none"
+                  onPointerDown={handleTimelineMouseDown}
+                >
+                  {/* Minor ticks */}
+                  {minorMarkers.map((m) => (
                     <div
-                      className="absolute top-3 text-[10px] text-gray-500"
-                      style={{ transform: "translateX(-50%)" }}
+                      key={m}
+                      className="absolute top-0 w-px bg-gray-700"
+                      style={{
+                        left: `${(m / duration) * 100}%`,
+                        height: "4px",
+                      }}
+                    />
+                  ))}
+
+                  {/* Major ticks with text */}
+                  {majorMarkers.map((m) => (
+                    <div
+                      key={m}
+                      className="absolute top-0"
+                      style={{ left: `${(m / duration) * 100}%` }}
                     >
-                      {formatTime(m)}
+                      <div className="h-[12px] w-px bg-gray-500" />
+                      <div
+                        className="absolute top-3 text-[10px] text-gray-500"
+                        style={{
+                          transform:
+                            m === 0 ? "translateX(0)" : "translateX(-50%)",
+                        }}
+                      >
+                        {formatTime(m)}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+
+                  {/* True End Marker */}
+                  {duration > 0 && (
+                    <div
+                      key="end-marker"
+                      className="absolute top-0"
+                      style={{ left: "calc(100% - 1px)" }}
+                    >
+                      <div className="h-[12px] w-px bg-gray-600" />
+                      <div
+                        className="absolute top-3 text-[10px] font-medium text-gray-600"
+                        style={{ transform: "translateX(-100%)" }}
+                      >
+                        {formatTime(duration)}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Playhead */}

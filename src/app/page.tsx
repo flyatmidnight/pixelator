@@ -20,6 +20,8 @@ export default function Home() {
     videoUrl,
     transcodedUrl,
     videoId,
+    globalLoadingState,
+    globalLoadingProgress,
     set,
   } = useEditorStore();
 
@@ -76,7 +78,7 @@ export default function Home() {
     }
   }, []);
 
-  const handleVideoUpload = async (file: File) => {
+  const handleVideoUpload = (file: File) => {
     useEditorStore.temporal.getState().pause();
 
     set({
@@ -85,146 +87,67 @@ export default function Home() {
       transcodedUrl: null,
     });
 
-    const handleMediaLoaded = (w: number, h: number) => {
-      if (w > 0 && h > 0) {
-        const ratio = w / h;
-        const presets = [
-          { name: "16:9", val: 16 / 9 },
-          { name: "9:16", val: 9 / 16 },
-          { name: "1:1", val: 1 },
-          { name: "4:3", val: 4 / 3 },
-          { name: "3:4", val: 3 / 4 },
-        ];
-        let matched = "Original";
-        let bestDiff = 0.05;
-        for (const p of presets) {
-          const diff = Math.abs(ratio - p.val);
-          if (diff < bestDiff) {
-            matched = p.name;
-            bestDiff = diff;
-          }
-        }
-        set({ aspectRatio: matched });
+    // Compute hash and load saved state in the background
+    // Delay this slightly so React can flush the state update and render
+    // the loading screen first. On Android, reading a 1MB file chunk can block
+    // the main thread due to IPC with the OS file provider.
+    setTimeout(async () => {
+      try {
+        const metadata = `${file.name}-${file.size}-${file.lastModified}`;
+        const chunk = file.slice(0, Math.min(file.size, 1024 * 1024));
+        const chunkBuffer = await chunk.arrayBuffer();
+        const encoder = new TextEncoder();
+        const metaBuffer = encoder.encode(metadata);
+        const combined = new Uint8Array(
+          metaBuffer.byteLength + chunkBuffer.byteLength,
+        );
+        combined.set(metaBuffer, 0);
+        combined.set(new Uint8Array(chunkBuffer), metaBuffer.byteLength);
 
-        if (matched === "Original") {
-          set({ cropBox: { x: 0, y: 0, width: w, height: h } });
-        } else {
-          const pVal = presets.find((p) => p.name === matched)!.val;
-          let cw = w,
-            ch = h;
-          if (ratio > pVal) {
-            cw = h * pVal;
+        const hashBuffer = await crypto.subtle.digest("SHA-1", combined);
+        const hashHex = Array.from(new Uint8Array(hashBuffer))
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
+
+        set({ videoId: hashHex });
+
+        const savedRaw = localStorage.getItem(`pixelator-masks-${hashHex}`);
+        if (savedRaw) {
+          const parsed = JSON.parse(savedRaw);
+          if (Array.isArray(parsed)) {
+            set({ masks: parsed, cuts: [], cutsEnabled: false, markers: [] });
+          } else if (parsed.expiresAt && Date.now() <= parsed.expiresAt) {
+            const updateObj: Record<string, unknown> = {
+              masks: (parsed.masks || []).filter(
+                (m: { startTime: number; endTime: number }) =>
+                  m.endTime - m.startTime >= 0.01,
+              ),
+              cuts: (parsed.cuts || []).filter(
+                (c: { startTime: number; endTime: number }) =>
+                  c.endTime - c.startTime >= 0.01,
+              ),
+              cutsEnabled: parsed.cuts && parsed.cuts.length > 0 ? true : false,
+              markers: parsed.markers || [],
+            };
+            if (parsed.aspectRatio !== undefined)
+              updateObj.aspectRatio = parsed.aspectRatio;
+            if (parsed.isCropLocked !== undefined)
+              updateObj.isCropLocked = parsed.isCropLocked;
+            if (parsed.cropBox !== undefined)
+              updateObj.cropBox = parsed.cropBox;
+            set(updateObj);
           } else {
-            ch = w / pVal;
+            localStorage.removeItem(`pixelator-masks-${hashHex}`);
+            set({ masks: [], cuts: [], cutsEnabled: false, markers: [] });
           }
-          set({
-            cropBox: {
-              x: (w - cw) / 2,
-              y: (h - ch) / 2,
-              width: cw,
-              height: ch,
-            },
-          });
-        }
-      } else {
-        set({ aspectRatio: "Original", cropBox: null });
-      }
-    };
-
-    await new Promise<void>((resolve) => {
-      if (file.type.startsWith("video/")) {
-        const tempVideo = document.createElement("video");
-        tempVideo.src = URL.createObjectURL(file);
-        tempVideo.onloadedmetadata = () => {
-          handleMediaLoaded(tempVideo.videoWidth, tempVideo.videoHeight);
-          URL.revokeObjectURL(tempVideo.src);
-          resolve();
-        };
-      } else {
-        const tempImg = new window.Image();
-        tempImg.src = URL.createObjectURL(file);
-        tempImg.onload = () => {
-          handleMediaLoaded(tempImg.naturalWidth, tempImg.naturalHeight);
-          URL.revokeObjectURL(tempImg.src);
-          resolve();
-        };
-      }
-    });
-
-    const metadata = `${file.name}-${file.size}-${file.lastModified}`;
-    const chunk = file.slice(0, Math.min(file.size, 1024 * 1024));
-    const chunkBuffer = await chunk.arrayBuffer();
-    const encoder = new TextEncoder();
-    const metaBuffer = encoder.encode(metadata);
-    const combined = new Uint8Array(
-      metaBuffer.byteLength + chunkBuffer.byteLength,
-    );
-    combined.set(metaBuffer, 0);
-    combined.set(new Uint8Array(chunkBuffer), metaBuffer.byteLength);
-
-    const hashBuffer = await crypto.subtle.digest("SHA-1", combined);
-    const hashHex = Array.from(new Uint8Array(hashBuffer))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-
-    set({ videoId: hashHex });
-
-    try {
-      const savedRaw = localStorage.getItem(`pixelator-masks-${hashHex}`);
-      if (savedRaw) {
-        const parsed = JSON.parse(savedRaw);
-        if (Array.isArray(parsed)) {
-          set({
-            masks: parsed,
-            cuts: [],
-            cutsEnabled: false,
-            markers: [],
-          });
-        } else if (parsed.expiresAt && Date.now() <= parsed.expiresAt) {
-          const updateObj: Record<string, unknown> = {
-            masks: (parsed.masks || []).filter(
-              (m: { startTime: number; endTime: number }) =>
-                m.endTime - m.startTime >= 0.01,
-            ),
-            cuts: (parsed.cuts || []).filter(
-              (c: { startTime: number; endTime: number }) =>
-                c.endTime - c.startTime >= 0.01,
-            ),
-            cutsEnabled: parsed.cuts && parsed.cuts.length > 0 ? true : false,
-            markers: parsed.markers || [],
-          };
-          if (parsed.aspectRatio !== undefined)
-            updateObj.aspectRatio = parsed.aspectRatio;
-          if (parsed.isCropLocked !== undefined)
-            updateObj.isCropLocked = parsed.isCropLocked;
-          if (parsed.cropBox !== undefined) updateObj.cropBox = parsed.cropBox;
-          set(updateObj);
         } else {
-          localStorage.removeItem(`pixelator-masks-${hashHex}`);
-          set({
-            masks: [],
-            cuts: [],
-            cutsEnabled: false,
-            markers: [],
-          });
+          set({ masks: [], cuts: [], cutsEnabled: false, markers: [] });
         }
-      } else {
-        set({
-          masks: [],
-          cuts: [],
-          cutsEnabled: false,
-          markers: [],
-        });
+      } catch (e) {
+        console.error("Failed to parse from localStorage", e);
+        set({ masks: [], cuts: [], cutsEnabled: false, markers: [] });
       }
-    } catch (e) {
-      console.error("Failed to parse from localStorage", e);
-      set({
-        masks: [],
-        cuts: [],
-        cutsEnabled: false,
-        markers: [],
-      });
-    }
+    }, 100);
 
     useEditorStore.temporal.getState().clear();
     useEditorStore.temporal.getState().resume();
@@ -232,6 +155,32 @@ export default function Home() {
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0a0a] font-sans text-white">
+      {globalLoadingState && (
+        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0a0a0a]">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <div className="h-10 w-10 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
+            <div>
+              <p className="text-xl font-medium text-gray-200">
+                {globalLoadingState}
+              </p>
+              {globalLoadingProgress !== null && (
+                <div className="mt-4 flex flex-col items-center">
+                  <div className="h-1.5 w-48 overflow-hidden rounded-full bg-gray-800 sm:w-64">
+                    <div
+                      className="h-full rounded-full bg-blue-500 transition-all duration-300"
+                      style={{ width: `${globalLoadingProgress}%` }}
+                    />
+                  </div>
+                  <p className="mt-2 text-xs text-gray-500">
+                    {Math.round(globalLoadingProgress)}%
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {!videoUrl ? (
         <main className="flex flex-1 flex-col items-center justify-start p-4 pt-16 sm:pt-24">
           <div className="mb-12 flex max-w-2xl flex-col items-center text-center">
@@ -242,9 +191,10 @@ export default function Home() {
                 width={64}
                 height={64}
                 className="h-12 w-12 sm:h-14 sm:w-14 lg:h-16 lg:w-16"
-                loading="eager"
+                priority
+                unoptimized
               />
-              <h1 className="bg-gradient-to-br from-sky-400 to-sky-600 bg-clip-text text-4xl font-extrabold leading-none tracking-tight text-transparent sm:text-5xl lg:text-6xl">
+              <h1 className="text-4xl font-extrabold leading-none tracking-tight text-sky-500 sm:text-5xl lg:text-6xl">
                 Pixelator
               </h1>
             </div>

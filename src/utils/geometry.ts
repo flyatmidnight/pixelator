@@ -1,5 +1,13 @@
 import { Mask } from "@/types";
 
+export const ASPECT_RATIO_PRESETS = [
+  { name: "16:9", val: 16 / 9 },
+  { name: "9:16", val: 9 / 16 },
+  { name: "1:1", val: 1 },
+  { name: "4:3", val: 4 / 3 },
+  { name: "3:4", val: 3 / 4 },
+] as const;
+
 export const clampToVideo = (
   clientX: number,
   clientY: number,

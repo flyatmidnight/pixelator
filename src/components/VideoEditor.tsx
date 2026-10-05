@@ -15,6 +15,7 @@ import {
   getMediaHeight,
   getMediaCurrentTime,
 } from "@/utils/media";
+import { ASPECT_RATIO_PRESETS } from "@/utils/geometry";
 
 /** How many video pixels form one mosaic block */
 
@@ -38,7 +39,6 @@ export default function VideoEditor({
     isCropLocked,
   } = useEditorStore();
 
-  // Create backwards compatible setter wrappers
   const setMasks = useCallback(
     (arg: React.SetStateAction<Mask[]>) => {
       if (typeof arg === "function") setStore({ masks: arg(masks) });
@@ -120,6 +120,64 @@ export default function VideoEditor({
   );
 
   const [selectedMaskId, setSelectedMaskId] = useState<string | null>(null);
+  const [mediaLoaded, setMediaLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!mediaLoaded) {
+      setStore({ globalLoadingState: "Loading media..." });
+    } else {
+      setStore({ globalLoadingState: null });
+    }
+    return () => setStore({ globalLoadingState: null });
+  }, [mediaLoaded, setStore]);
+
+  const initializeMediaLayout = useCallback(() => {
+    const media = playerRef.current;
+    if (!media) return;
+    const mediaWidth = getMediaWidth(media);
+    const mediaHeight = getMediaHeight(media);
+    if (!mediaWidth || !mediaHeight) return;
+
+    if (
+      useEditorStore.getState().aspectRatio === "Original" &&
+      useEditorStore.getState().cropBox === null
+    ) {
+      const ratio = mediaWidth / mediaHeight;
+      let matched = "Original";
+      let bestDiff = 0.05;
+      for (const p of ASPECT_RATIO_PRESETS) {
+        const diff = Math.abs(ratio - p.val);
+        if (diff < bestDiff) {
+          matched = p.name;
+          bestDiff = diff;
+        }
+      }
+      useEditorStore.getState().set({ aspectRatio: matched });
+
+      if (matched === "Original") {
+        useEditorStore.getState().set({
+          cropBox: { x: 0, y: 0, width: mediaWidth, height: mediaHeight },
+        });
+      } else {
+        const pVal = ASPECT_RATIO_PRESETS.find((p) => p.name === matched)!.val;
+        let cw = mediaWidth,
+          ch = mediaHeight;
+        if (ratio > pVal) {
+          cw = mediaHeight * pVal;
+        } else {
+          ch = mediaWidth / pVal;
+        }
+        useEditorStore.getState().set({
+          cropBox: {
+            x: (mediaWidth - cw) / 2,
+            y: (mediaHeight - ch) / 2,
+            width: cw,
+            height: ch,
+          },
+        });
+      }
+    }
+  }, []);
 
   const [drawBox, setDrawBox] = useState<{
     x: number;
@@ -699,6 +757,8 @@ export default function VideoEditor({
             onLoadedMetadata={(e) => {
               setDuration(e.currentTarget.duration);
               updateVideoRect();
+              initializeMediaLayout();
+              setMediaLoaded(true);
             }}
           />
         ) : (
@@ -709,6 +769,8 @@ export default function VideoEditor({
             className="absolute inset-0 h-full w-full object-contain"
             onLoad={() => {
               updateVideoRect();
+              initializeMediaLayout();
+              setMediaLoaded(true);
             }}
             alt="Upload preview"
           />

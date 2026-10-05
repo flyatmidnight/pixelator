@@ -21,6 +21,9 @@ export interface EditorStoreState {
   videoUrl: string | null;
   transcodedUrl: string | null;
   videoId: string | null;
+  globalLoadingState: string | null;
+  globalLoadingProgress: number | null;
+  zoom: number;
   set: (partial: Partial<EditorStoreState>) => void;
 }
 
@@ -39,6 +42,9 @@ export const useEditorStore = create<EditorStoreState>()(
       videoUrl: null,
       transcodedUrl: null,
       videoId: null,
+      globalLoadingState: null,
+      globalLoadingProgress: null,
+      zoom: 1,
       set: (partial) => set((state) => ({ ...state, ...partial })),
     }),
     {

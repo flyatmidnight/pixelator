@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Mask, Cut, Marker } from "@/types";
+import { useEditorStore } from "@/store/editorStore";
 interface UseTimelineInteractionsProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
   playerRef: React.RefObject<HTMLVideoElement | HTMLImageElement | null>;
@@ -43,6 +44,10 @@ export function useTimelineInteractions({
   );
   const cutDragStartOffsetRef = useRef<number>(0);
   const cutCreationAnchorRef = useRef<number>(0);
+  const pendingCutTapRef = useRef<{
+    clientX: number;
+    startTime: number;
+  } | null>(null);
 
   // Dragging logic for markers
   const draggingMarkerIdRef = useRef<string | null>(null);
@@ -53,12 +58,8 @@ export function useTimelineInteractions({
       if (e.button !== 0 && e.pointerType === "mouse") return;
       if (!containerRef.current || !playerRef.current || duration <= 0) return;
 
-      if (scrollContainerRef?.current) {
-        rulerPanStartRef.current = {
-          clientX: e.clientX,
-          scrollLeft: scrollContainerRef.current.scrollLeft,
-        };
-      }
+      // Start scrubbing immediately when touching the ruler
+      isScrubbingRef.current = true;
 
       const rect = containerRef.current.getBoundingClientRect();
       const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
@@ -115,14 +116,7 @@ export function useTimelineInteractions({
         (playerRef.current as HTMLVideoElement).currentTime = time;
       }
     },
-    [
-      containerRef,
-      playerRef,
-      duration,
-      lastScrubTimeRef,
-      scrollContainerRef,
-      setMarkers,
-    ],
+    [containerRef, playerRef, duration, lastScrubTimeRef, setMarkers],
   );
 
   const startDrag = useCallback(
@@ -162,11 +156,17 @@ export function useTimelineInteractions({
       // Prevent overlapping with existing cuts dragging
       if (e.target !== e.currentTarget) return;
 
-      // Create cut exactly where the mouse is clicked
       const rect = containerRef.current.getBoundingClientRect();
       const x = Math.max(0, Math.min(e.clientX - rect.left, rect.width));
       const startTime = (x / rect.width) * duration;
 
+      if (e.pointerType === "touch") {
+        // Drag tolerance: Don't create yet, wait for pointer up
+        pendingCutTapRef.current = { clientX: e.clientX, startTime };
+        return;
+      }
+
+      // Mouse: Create cut exactly where the mouse is clicked
       lastScrubTimeRef.current = startTime;
       (playerRef.current as HTMLVideoElement).currentTime = startTime;
 
@@ -223,13 +223,7 @@ export function useTimelineInteractions({
     const onMouseMove = (e: PointerEvent) => {
       currentMouseX = e.clientX;
 
-      // Ruler Panning
-      if (rulerPanStartRef.current && scrollContainerRef?.current) {
-        const deltaX = e.clientX - rulerPanStartRef.current.clientX;
-        scrollContainerRef.current.scrollLeft =
-          rulerPanStartRef.current.scrollLeft - deltaX;
-        return;
-      }
+      // Ruler Panning has been replaced with Scrubbing
 
       if (!containerRef.current || duration <= 0) return;
 
@@ -430,7 +424,24 @@ export function useTimelineInteractions({
       }
     };
 
-    const onMouseUp = () => {
+    const onMouseUp = (e: PointerEvent) => {
+      if (pendingCutTapRef.current) {
+        if (Math.abs(e.clientX - pendingCutTapRef.current.clientX) < 5) {
+          // It was a clean tap! Create the cut!
+          const startTime = pendingCutTapRef.current.startTime;
+          const newCutId = Math.random().toString(36).substring(7);
+          const zoom = useEditorStore.getState().zoom || 1;
+          const targetLength = Math.min(duration, (duration * 0.15) / zoom);
+          const endTime = Math.min(duration, startTime + targetLength);
+          setCuts((prev) => [...prev, { id: newCutId, startTime, endTime }]);
+          lastScrubTimeRef.current = startTime;
+          if (playerRef.current) {
+            (playerRef.current as HTMLVideoElement).currentTime = startTime;
+          }
+        }
+        pendingCutTapRef.current = null;
+      }
+
       // If we were scrubbing, ensure the final video frame perfectly matches the drop location
       if (
         (isScrubbingRef.current ||

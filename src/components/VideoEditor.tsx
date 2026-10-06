@@ -121,6 +121,8 @@ export default function VideoEditor({
 
   const [selectedMaskId, setSelectedMaskId] = useState<string | null>(null);
   const [mediaLoaded, setMediaLoaded] = useState(false);
+  const [hardwareError, setHardwareError] = useState(false);
+  const hardwareErrorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (!mediaLoaded) {
@@ -254,6 +256,16 @@ export default function VideoEditor({
       if (isVideo && media instanceof HTMLVideoElement && media.readyState < 2)
         return;
 
+      // OPTIMIZATION: If there are no masks, do not waste CPU cycles on canvas clearing and drawing.
+      // This prevents starving the browser's video decoder on systems without hardware acceleration.
+      if (masksRef.current.length === 0) {
+        if (canvas.width !== 0) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+        return;
+      }
+
       const cw = canvas.clientWidth;
       const ch = canvas.clientHeight;
       if (!cw || !ch) return;
@@ -349,11 +361,40 @@ export default function VideoEditor({
     const video = playerRef.current;
     if (!video || !(video instanceof HTMLVideoElement)) return;
 
-    const handlePlay = () => setIsPaused(false);
-    const handlePause = () => setIsPaused(true);
+    const handlePlay = () => {
+      setIsPaused(false);
+      if (hardwareErrorTimeoutRef.current)
+        clearTimeout(hardwareErrorTimeoutRef.current);
+    };
+
+    const handlePause = () => {
+      setIsPaused(true);
+    };
+
+    const handleWaiting = () => {
+      // If the video is waiting for more than 2.5 seconds, it's highly likely a hardware decoder deadlock
+      if (hardwareErrorTimeoutRef.current)
+        clearTimeout(hardwareErrorTimeoutRef.current);
+      hardwareErrorTimeoutRef.current = setTimeout(() => {
+        setHardwareError(true);
+      }, 2500);
+    };
+
+    const handlePlaying = () => {
+      if (hardwareErrorTimeoutRef.current)
+        clearTimeout(hardwareErrorTimeoutRef.current);
+    };
+
+    const handleSeeked = () => {
+      if (hardwareErrorTimeoutRef.current)
+        clearTimeout(hardwareErrorTimeoutRef.current);
+    };
 
     video.addEventListener("play", handlePlay);
     video.addEventListener("pause", handlePause);
+    video.addEventListener("waiting", handleWaiting);
+    video.addEventListener("playing", handlePlaying);
+    video.addEventListener("seeked", handleSeeked);
 
     let rafId: number;
     let lastSkippedCutId: string | null = null;
@@ -379,8 +420,8 @@ export default function VideoEditor({
           );
           if (activeCut) {
             if (lastSkippedCutId !== activeCut.id) {
-              // Add 0.01 to ensure we clear the cut boundary in case of exact floating point matches
-              videoElement.currentTime = activeCut.endTime + 0.01;
+              const targetTime = activeCut.endTime + 0.01;
+              videoElement.currentTime = targetTime;
               lastSkippedCutId = activeCut.id;
             }
           } else {
@@ -399,7 +440,10 @@ export default function VideoEditor({
             const expectedDuration = Math.max(0, duration - totalCutTime);
             expectedText = ` (~${formatTime(expectedDuration)})`;
           }
-          timeDisplayRef.current.innerText = `${formatTime(ct)} / ${formatTime(duration)}${expectedText}`;
+          const formatted = `${formatTime(ct)} / ${formatTime(duration)}${expectedText}`;
+          if (timeDisplayRef.current.innerText !== formatted) {
+            timeDisplayRef.current.innerText = formatted;
+          }
         }
 
         // Sync mask visibility based on current time
@@ -408,10 +452,12 @@ export default function VideoEditor({
           masksRef.current.forEach((m, index) => {
             const el = maskElements[index] as HTMLElement;
             if (el) {
-              if (ct >= m.startTime - 0.001 && ct <= m.endTime + 0.001) {
-                el.style.display = "block";
-              } else {
-                el.style.display = "none";
+              const targetDisplay =
+                ct >= m.startTime - 0.001 && ct <= m.endTime + 0.001
+                  ? "block"
+                  : "none";
+              if (el.style.display !== targetDisplay) {
+                el.style.display = targetDisplay;
               }
             }
           });
@@ -419,11 +465,20 @@ export default function VideoEditor({
       }
       rafId = requestAnimationFrame(updateDOM);
     };
+
     rafId = requestAnimationFrame(updateDOM);
 
     return () => {
-      video.removeEventListener("play", handlePlay);
-      video.removeEventListener("pause", handlePause);
+      if (video) {
+        video.removeEventListener("play", handlePlay);
+        video.removeEventListener("pause", handlePause);
+        video.removeEventListener("waiting", handleWaiting);
+        video.removeEventListener("playing", handlePlaying);
+        video.removeEventListener("seeked", handleSeeked);
+      }
+      if (hardwareErrorTimeoutRef.current) {
+        clearTimeout(hardwareErrorTimeoutRef.current);
+      }
       cancelAnimationFrame(rafId);
     };
   }, [duration, masks, cuts, cutsEnabled, isVideo]);
@@ -746,16 +801,53 @@ export default function VideoEditor({
       </div>
       {/* Video/Image Container */}
       <div
-        className="relative w-full overflow-hidden bg-black"
+        className="relative flex w-full items-center justify-center overflow-hidden bg-black"
         ref={containerRef}
         style={{ flex: "1 1 0", minHeight: "150px" }}
         onContextMenu={(e) => e.preventDefault()}
       >
+        {hardwareError && (
+          <div className="absolute inset-0 z-[100] flex flex-col items-center justify-center bg-black/80 p-6 text-center text-white backdrop-blur-md">
+            <svg
+              className="mb-1 h-10 w-10 shrink-0 text-red-500"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+              />
+            </svg>
+            <h2 className="mb-2 text-base font-bold">
+              Hardware Decoder Deadlock
+            </h2>
+            <p className="mb-4 max-w-md text-xs text-gray-300 sm:text-sm">
+              Video seeking failed due to codec incompatibility.
+            </p>
+            <button
+              onClick={() => {
+                setHardwareError(false);
+                if (playerRef.current instanceof HTMLVideoElement) {
+                  playerRef.current.load();
+                }
+              }}
+              className="rounded-md bg-blue-600 px-2 py-1 text-xs font-medium transition-colors hover:bg-blue-700"
+            >
+              Reload Video
+            </button>
+          </div>
+        )}
+
         {isVideo ? (
           <video
             ref={playerRef as React.RefObject<HTMLVideoElement>}
             src={videoUrl}
             className="absolute inset-0 h-full w-full object-contain"
+            preload="auto"
             onPlay={() => setIsPaused(false)}
             onPause={() => setIsPaused(true)}
             onLoadedMetadata={(e) => {

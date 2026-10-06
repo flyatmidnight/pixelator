@@ -100,9 +100,9 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
 
   // Playhead syncing loop
   useEffect(() => {
-    let lastPx: number | undefined;
     let lastTime: number | undefined;
     let exactScrollLeft: number | undefined;
+
     const tick = () => {
       rafRef.current = requestAnimationFrame(tick);
       if (
@@ -113,49 +113,59 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
       )
         return;
 
-      let targetTime = playerRef.current.currentTime;
-      // Native video currentTime lags significantly when seeking repeatedly.
-      // Use the exact mouse calculation for a perfectly smooth UI during drags.
+      // --- Phase 1: Reads ---
+      let targetTime = playerRef.current?.currentTime || 0;
       if (lastScrubTimeRef.current !== undefined) {
         targetTime = lastScrubTimeRef.current;
       }
 
+      const isPaused = playerRef.current ? playerRef.current.paused : true;
       const width = containerRef.current.clientWidth;
+
+      let sl = 0;
+      let cw = 0;
+      let sw = 0;
+      if (scrollContainerRef.current) {
+        sl = scrollContainerRef.current.scrollLeft;
+        cw = scrollContainerRef.current.clientWidth;
+        sw = scrollContainerRef.current.scrollWidth;
+      }
+
+      // --- Phase 2: Compute ---
       const clampedTime = Math.max(0, Math.min(targetTime, duration));
       const px = Math.min(
         (clampedTime / duration) * width,
         Math.max(0, width - 1),
       );
-      playheadRef.current.style.transform = `translateX(${px}px)`;
+
+      let newScrollLeft: number | undefined;
 
       // Keep playhead perfectly locked at its current screen position during playback
-      if (!playerRef.current.paused && scrollContainerRef.current) {
-        if (lastPx !== undefined && lastTime !== undefined) {
-          const dpx = px - lastPx;
+      if (!isPaused && scrollContainerRef.current && sw > cw) {
+        if (lastTime !== undefined) {
           const dTime = targetTime - lastTime;
+          const dpx = (dTime / duration) * width;
 
           // Detect manual scroll by checking if actual scrollLeft differs from our tracked float
           if (
             exactScrollLeft !== undefined &&
-            Math.abs(scrollContainerRef.current.scrollLeft - exactScrollLeft) >
-              5
+            Math.abs(sl - exactScrollLeft) > 5
           ) {
-            exactScrollLeft = scrollContainerRef.current.scrollLeft;
+            exactScrollLeft = sl;
           }
 
           // Natural playback progression
           if (dTime > 0 && dTime < 0.5) {
-            if (exactScrollLeft === undefined)
-              exactScrollLeft = scrollContainerRef.current.scrollLeft;
+            if (exactScrollLeft === undefined) {
+              exactScrollLeft = sl;
+            }
             exactScrollLeft += dpx;
-            scrollContainerRef.current.scrollLeft = exactScrollLeft;
+            newScrollLeft = exactScrollLeft;
           } else if (Math.abs(dTime) >= 0.5) {
             // Jump or seek
-            const sl = scrollContainerRef.current.scrollLeft;
-            const cw = scrollContainerRef.current.clientWidth;
             if (px < sl || px > sl + cw) {
               exactScrollLeft = Math.max(0, px - cw / 2);
-              scrollContainerRef.current.scrollLeft = exactScrollLeft;
+              newScrollLeft = exactScrollLeft;
             }
           }
         }
@@ -163,12 +173,11 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
         exactScrollLeft = undefined;
       }
 
-      lastPx = px;
       lastTime = targetTime;
 
       // Dynamic color snapping indicator
       let alignedCount = 0;
-      const epsilon = 0.001; // 1ms strict mathematical tolerance
+      const epsilon = 0.001;
       for (const m of masksRef.current) {
         if (
           Math.abs(targetTime - m.startTime) < epsilon ||
@@ -179,7 +188,6 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
       }
 
       const deletionThreshold = 0.01;
-
       let isCutDeleting = false;
       for (const c of cutsRef.current) {
         if (Math.abs(c.endTime - c.startTime) <= deletionThreshold) {
@@ -196,46 +204,68 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
         }
       }
 
-      if (isCutDeleting || isMaskDeleting) {
-        playheadRef.current.style.backgroundColor = "#4ade80"; // Green for delete
-      } else {
-        playheadRef.current.style.backgroundColor =
-          alignedCount >= 2 ? "#4ade80" : "#3b82f6";
-      }
+      const playheadColor =
+        isCutDeleting || isMaskDeleting
+          ? "#4ade80"
+          : alignedCount >= 2
+            ? "#4ade80"
+            : "#3b82f6";
 
-      // Update custom scrollbar thumb position
+      // Scrollbar calculations
+      let thumbDisplay = "none";
+      let thumbLeft = "0%";
+      let thumbWidth = "100%";
+
       if (
         customScrollbarThumbRef.current &&
         customScrollbarTrackRef.current &&
-        scrollContainerRef.current
+        cw > 0 &&
+        sw > cw
       ) {
-        const sw = scrollContainerRef.current.scrollWidth;
-        const cw = scrollContainerRef.current.clientWidth;
-        const sl = scrollContainerRef.current.scrollLeft;
+        thumbDisplay = "block";
+        const targetSl = newScrollLeft !== undefined ? newScrollLeft : sl;
+        const maxSl = Math.max(0, sw - cw);
+        const clampedSl = Math.max(0, Math.min(targetSl, maxSl));
 
-        // Ensure scrollbar is only visible if zoomed in
-        if (sw > cw) {
-          customScrollbarThumbRef.current.style.display = "block";
+        const rawWidthPct = (cw / sw) * 100;
+        const widthPct = Math.min(100, Math.max(0.1, rawWidthPct));
+        const maxLeftPct = 100 - widthPct;
+        const leftPct = Math.max(
+          0,
+          Math.min(maxLeftPct, (clampedSl / sw) * 100),
+        );
 
-          // Match the track width to the client width exactly (no padding)
-          customScrollbarTrackRef.current.style.width = `${cw}px`;
+        thumbLeft = `${leftPct}%`;
+        thumbWidth = `${widthPct}%`;
+      }
 
-          // Clamp sl to prevent overscroll from pushing the thumb out of bounds
-          const maxSl = Math.max(0, sw - cw);
-          const clampedSl = Math.max(0, Math.min(sl, maxSl));
+      // --- Phase 3: Writes ---
+      // We only write transform unconditionally as it's GPU accelerated and changes every frame during playback
+      playheadRef.current.style.transform = `translateX(${px}px)`;
 
-          const rawWidthPct = (cw / sw) * 100;
-          const widthPct = Math.min(100, Math.max(0.1, rawWidthPct));
-          const maxLeftPct = 100 - widthPct;
-          const leftPct = Math.max(
-            0,
-            Math.min(maxLeftPct, (clampedSl / sw) * 100),
-          );
+      if (playheadRef.current.style.backgroundColor !== playheadColor) {
+        playheadRef.current.style.backgroundColor = playheadColor;
+      }
 
-          customScrollbarThumbRef.current.style.left = `${leftPct}%`;
-          customScrollbarThumbRef.current.style.width = `${widthPct}%`;
-        } else {
-          customScrollbarThumbRef.current.style.display = "none";
+      if (
+        newScrollLeft !== undefined &&
+        scrollContainerRef.current &&
+        scrollContainerRef.current.scrollLeft !== newScrollLeft
+      ) {
+        scrollContainerRef.current.scrollLeft = newScrollLeft;
+      }
+
+      if (customScrollbarThumbRef.current) {
+        if (customScrollbarThumbRef.current.style.display !== thumbDisplay) {
+          customScrollbarThumbRef.current.style.display = thumbDisplay;
+        }
+        if (thumbDisplay === "block") {
+          if (customScrollbarThumbRef.current.style.left !== thumbLeft) {
+            customScrollbarThumbRef.current.style.left = thumbLeft;
+          }
+          if (customScrollbarThumbRef.current.style.width !== thumbWidth) {
+            customScrollbarThumbRef.current.style.width = thumbWidth;
+          }
         }
       }
     };
@@ -300,24 +330,40 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
   });
 
   const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = Math.floor(seconds % 60)
-      .toString()
-      .padStart(m > 0 ? 2 : 1, "0");
-    const ms = Math.floor((seconds % 1) * 1000);
+    const totalMs = Math.round(seconds * 1000);
 
-    // Drop milliseconds if the timeline is zoomed out enough that our major interval is >= 1 second
-    if (majorInterval >= 1) {
-      return m > 0 ? `${m}:${s}` : `${s}s`;
+    const renderParts = (parts: { val: string; unit: string }[]) => (
+      <span className="flex items-baseline justify-center gap-[2px]">
+        {parts.map((p, i) => (
+          <span key={i} className="flex items-baseline">
+            <span className="font-medium tabular-nums">{p.val}</span>
+            <span className="ml-[1px] text-[8px] font-normal tracking-wide text-gray-500">
+              {p.unit}
+            </span>
+          </span>
+        ))}
+      </span>
+    );
+
+    if (totalMs === 0) return renderParts([{ val: "0", unit: "s" }]);
+
+    const h = Math.floor(totalMs / 3600000);
+    const m = Math.floor((totalMs % 3600000) / 60000);
+    const s = Math.floor((totalMs % 60000) / 1000);
+    const ms = totalMs % 1000;
+
+    const parts = [];
+    if (h > 0) parts.push({ val: h.toString(), unit: "h" });
+    if (m > 0) parts.push({ val: m.toString(), unit: "m" });
+
+    if (ms > 0) {
+      const decStr = parseFloat((s + ms / 1000).toFixed(3)).toString();
+      parts.push({ val: decStr, unit: "s" });
+    } else if (s > 0 || parts.length === 0) {
+      parts.push({ val: s.toString(), unit: "s" });
     }
 
-    // Also drop them if they are exactly 0 and zoom is low
-    if (ms === 0 && zoom < 5) {
-      return m > 0 ? `${m}:${s}` : `${s}s`;
-    }
-
-    const msStr = ms.toString().padStart(3, "0");
-    return m > 0 ? `${m}:${s}.${msStr}` : `${s}.${msStr}`;
+    return renderParts(parts);
   };
 
   // Calculate how many seconds are roughly visible on screen
@@ -372,7 +418,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
   const minorMarkers = [];
   const steps = Math.ceil(duration / minorInterval);
 
-  const textClearanceTime = 60 * timePerPixel;
+  const textClearanceTime = 40 * timePerPixel;
   const tickClearanceTime = 4 * timePerPixel;
 
   for (let step = 0; step <= steps; step++) {
@@ -522,8 +568,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
         {/* Custom Horizontal Scrollbar / Minimap Overlay */}
         <div
           ref={customScrollbarTrackRef}
-          className={`pointer-events-none absolute left-0 top-[32px] z-[60] transition-all duration-200 ${zoom === 1 ? "h-[1px] bg-gray-700" : "h-2 bg-gray-800/50"}`}
-          style={{ width: "100%" }}
+          className={`pointer-events-none absolute left-2 right-2 top-[32px] z-[60] transition-all duration-200 sm:left-4 sm:right-4 ${zoom === 1 ? "h-[1px] bg-gray-700" : "h-2 bg-gray-800/50"}`}
         >
           <div
             ref={customScrollbarThumbRef}
@@ -536,7 +581,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
         {/* Scrollable Area (Timeline & Tracks) */}
         <div
           ref={scrollContainerRef}
-          className={`min-h-0 flex-1 overflow-y-auto overscroll-x-none px-2 sm:px-4 [&::-webkit-scrollbar-corner]:bg-transparent [&::-webkit-scrollbar]:hidden ${zoom === 1 ? "overflow-x-hidden" : "overflow-x-auto"}`}
+          className={`min-h-0 flex-1 overflow-y-auto overscroll-x-none [&::-webkit-scrollbar-corner]:bg-transparent [&::-webkit-scrollbar]:hidden ${zoom === 1 ? "overflow-x-hidden" : "overflow-x-auto"}`}
           onWheel={(e) => {
             if (e.ctrlKey || e.metaKey) {
               e.preventDefault();
@@ -547,7 +592,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
         >
           <div
             style={{ width: `${zoom * 100}%`, minWidth: "100%" }}
-            className="relative flex min-h-full flex-col pb-4"
+            className="relative flex min-h-full flex-col px-2 pb-4 sm:px-4"
           >
             <div className="relative flex w-full flex-1 flex-col">
               {/* Ruler Header (Sticky Background) */}
@@ -579,10 +624,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
                       <div className="h-[12px] w-px bg-gray-500" />
                       <div
                         className="absolute top-3 text-[10px] text-gray-500"
-                        style={{
-                          transform:
-                            m === 0 ? "translateX(0)" : "translateX(-50%)",
-                        }}
+                        style={{ transform: "translateX(-50%)" }}
                       >
                         {formatTime(m)}
                       </div>
@@ -596,10 +638,10 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
                       className="absolute top-0"
                       style={{ left: "calc(100% - 1px)" }}
                     >
-                      <div className="h-[12px] w-px bg-gray-600" />
+                      <div className="h-[12px] w-px bg-gray-500" />
                       <div
-                        className="absolute top-3 text-[10px] font-medium text-gray-600"
-                        style={{ transform: "translateX(-100%)" }}
+                        className="absolute top-3 text-[10px] font-medium text-gray-500"
+                        style={{ transform: "translateX(-50%)" }}
                       >
                         {formatTime(duration)}
                       </div>
@@ -684,39 +726,43 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
 
                 {masks.length === 0 && (
                   <div
-                    className={`flex min-h-10 flex-1 items-center justify-center gap-2 rounded-md border border-dashed text-xs ${
+                    className={`relative flex min-h-10 w-full flex-1 items-center rounded-md border border-dashed text-xs ${
                       !isCropLocked
                         ? "cursor-not-allowed border-gray-600 bg-gray-800/30 text-gray-400"
                         : "border-gray-700 text-gray-500"
                     }`}
                   >
-                    {!isCropLocked ? (
-                      <>
-                        <svg
-                          width="12"
-                          height="12"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <rect
-                            x="3"
-                            y="11"
-                            width="18"
-                            height="11"
-                            rx="2"
-                            ry="2"
-                          />
-                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                        </svg>
-                        Lock crop area for masking
-                      </>
-                    ) : (
-                      "No masks added. Draw on video to add masks."
-                    )}
+                    <div className="sticky left-1/2 h-full w-0">
+                      <div className="absolute top-0 flex h-full w-max -translate-x-1/2 items-center justify-center gap-2">
+                        {!isCropLocked ? (
+                          <>
+                            <svg
+                              width="12"
+                              height="12"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <rect
+                                x="3"
+                                y="11"
+                                width="18"
+                                height="11"
+                                rx="2"
+                                ry="2"
+                              />
+                              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                            </svg>
+                            Lock crop area for masking
+                          </>
+                        ) : (
+                          "No masks added. Draw on video to add masks."
+                        )}
+                      </div>
+                    </div>
                   </div>
                 )}
 

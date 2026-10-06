@@ -37,6 +37,23 @@ export function useTimelineInteractions({
   const dragStartOffsetRef = useRef<number>(0);
   const lastVideoSeekRef = useRef<number>(0);
 
+  // Throttle heavy native video seeks
+  const seekVideo = useCallback(
+    (time: number) => {
+      const video = playerRef.current as HTMLVideoElement | null;
+      if (!video) return;
+
+      if (Math.abs(video.currentTime - time) < 0.001) return;
+
+      const now = performance.now();
+      if (now - lastVideoSeekRef.current > 60) {
+        video.currentTime = time;
+        lastVideoSeekRef.current = now;
+      }
+    },
+    [playerRef],
+  );
+
   // Dragging logic for cuts
   const draggingCutIdRef = useRef<string | null>(null);
   const draggingCutTypeRef = useRef<"start" | "end" | "both" | "create" | null>(
@@ -112,11 +129,16 @@ export function useTimelineInteractions({
       }
 
       lastScrubTimeRef.current = time;
-      if (playerRef.current) {
-        (playerRef.current as HTMLVideoElement).currentTime = time;
-      }
+      seekVideo(time);
     },
-    [containerRef, playerRef, duration, lastScrubTimeRef, setMarkers],
+    [
+      containerRef,
+      playerRef,
+      duration,
+      lastScrubTimeRef,
+      setMarkers,
+      seekVideo,
+    ],
   );
 
   const startDrag = useCallback(
@@ -168,7 +190,7 @@ export function useTimelineInteractions({
 
       // Mouse: Create cut exactly where the mouse is clicked
       lastScrubTimeRef.current = startTime;
-      (playerRef.current as HTMLVideoElement).currentTime = startTime;
+      seekVideo(startTime);
 
       const newCutId = Math.random().toString(36).substring(7);
       setCuts((prev) => [
@@ -182,7 +204,7 @@ export function useTimelineInteractions({
       cutCreationAnchorRef.current = startTime;
       cutDragStartOffsetRef.current = e.clientX;
     },
-    [containerRef, playerRef, duration, setCuts, lastScrubTimeRef],
+    [containerRef, playerRef, duration, setCuts, lastScrubTimeRef, seekVideo],
   );
 
   useEffect(() => {
@@ -251,15 +273,6 @@ export function useTimelineInteractions({
 
         timeAtCursor = snapTime;
       }
-
-      // Throttle heavy native video seeks
-      const seekVideo = (time: number) => {
-        const now = performance.now();
-        if (now - lastVideoSeekRef.current > 60 && playerRef.current) {
-          (playerRef.current as HTMLVideoElement).currentTime = time;
-          lastVideoSeekRef.current = now;
-        }
-      };
 
       // Marker Dragging
       if (draggingMarkerIdRef.current) {
@@ -435,9 +448,7 @@ export function useTimelineInteractions({
           const endTime = Math.min(duration, startTime + targetLength);
           setCuts((prev) => [...prev, { id: newCutId, startTime, endTime }]);
           lastScrubTimeRef.current = startTime;
-          if (playerRef.current) {
-            (playerRef.current as HTMLVideoElement).currentTime = startTime;
-          }
+          seekVideo(startTime);
         }
         pendingCutTapRef.current = null;
       }
@@ -451,8 +462,7 @@ export function useTimelineInteractions({
         lastScrubTimeRef.current !== undefined &&
         playerRef.current
       ) {
-        (playerRef.current as HTMLVideoElement).currentTime =
-          lastScrubTimeRef.current;
+        seekVideo(lastScrubTimeRef.current);
       }
 
       // Cleanup masks and cuts that have been shrunk to 0 (achieved via snapping).
@@ -505,6 +515,7 @@ export function useTimelineInteractions({
     containerRef,
     lastScrubTimeRef,
     scrollContainerRef,
+    seekVideo,
   ]);
 
   return {

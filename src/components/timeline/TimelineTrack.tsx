@@ -24,10 +24,12 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
         onPointerDown={onPointerDown}
       >
         {/* Watermark */}
-        <div className="pointer-events-none sticky left-1/2 flex h-full w-max -translate-x-1/2 items-center justify-center">
-          <span className="text-xs font-bold uppercase tracking-wider text-gray-600/50">
-            {emoji} {label}
-          </span>
+        <div className="pointer-events-none sticky left-1/2 h-full w-0">
+          <div className="absolute top-0 flex h-full w-max -translate-x-1/2 items-center justify-center">
+            <span className="text-xs font-bold uppercase tracking-wider text-gray-600/50">
+              {emoji} {label}
+            </span>
+          </div>
         </div>
 
         {/* Content (Regions) */}

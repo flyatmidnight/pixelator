@@ -1,6 +1,7 @@
 import React from "react";
 import { Mask } from "@/types";
 import { getMediaWidth, getMediaHeight } from "@/utils/media";
+import { ResizeHandles } from "./ResizeHandles";
 
 interface MasksOverlayProps {
   masks: Mask[];
@@ -37,58 +38,12 @@ export const MasksOverlay: React.FC<MasksOverlayProps> = ({
 
   const renderHandles = (maskId: string) => {
     if (selectedMaskId !== maskId || !isCropLocked) return null;
-    const handles = [
-      { type: "tl", cursor: "nwse-resize", top: -1, left: -1 },
-      {
-        type: "t",
-        cursor: "ns-resize",
-        top: -1,
-        left: "50%",
-        transform: "translateX(-50%)",
-      },
-      { type: "tr", cursor: "nesw-resize", top: -1, right: -1 },
-      {
-        type: "l",
-        cursor: "ew-resize",
-        top: "50%",
-        left: -1,
-        transform: "translateY(-50%)",
-      },
-      {
-        type: "r",
-        cursor: "ew-resize",
-        top: "50%",
-        right: -1,
-        transform: "translateY(-50%)",
-      },
-      { type: "bl", cursor: "nesw-resize", bottom: -1, left: -1 },
-      {
-        type: "b",
-        cursor: "ns-resize",
-        bottom: -1,
-        left: "50%",
-        transform: "translateX(-50%)",
-      },
-      { type: "br", cursor: "nwse-resize", bottom: -1, right: -1 },
-    ];
-    return handles.map((h, i) => (
-      <div
-        key={i}
-        className="absolute border border-green-500 bg-white"
-        style={{
-          width: 8,
-          height: 8,
-          top: h.top,
-          left: h.left,
-          right: h.right,
-          bottom: h.bottom,
-          transform: h.transform,
-          cursor: h.cursor,
-          pointerEvents: "auto",
-        }}
-        onPointerDown={(e) => handleResizeStart(e, maskId, h.type)}
+    return (
+      <ResizeHandles
+        color="green"
+        onResizeStart={(e, type) => handleResizeStart(e, maskId, type)}
       />
-    ));
+    );
   };
 
   return (

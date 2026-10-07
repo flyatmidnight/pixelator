@@ -133,6 +133,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
 
       // --- Phase 2: Compute ---
       const clampedTime = Math.max(0, Math.min(targetTime, duration));
+      const pct = duration > 0 ? (clampedTime / duration) * 100 : 0;
       const px = Math.min(
         (clampedTime / duration) * width,
         Math.max(0, width - 1),
@@ -240,8 +241,10 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
       }
 
       // --- Phase 3: Writes ---
-      // We only write transform unconditionally as it's GPU accelerated and changes every frame during playback
-      playheadRef.current.style.transform = `translateX(${px}px)`;
+      if (playheadRef.current.style.left !== `calc(${pct}% - 0.5px)`) {
+        playheadRef.current.style.left = `calc(${pct}% - 0.5px)`;
+        playheadRef.current.style.transform = "none";
+      }
 
       if (playheadRef.current.style.backgroundColor !== playheadColor) {
         playheadRef.current.style.backgroundColor = playheadColor;
@@ -329,7 +332,11 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
     scrollContainerRef,
   });
 
-  const formatTime = (seconds: number) => {
+  const formatTime = (
+    seconds: number,
+    decimals: number = 0,
+    interval: number = majorInterval,
+  ) => {
     const totalMs = Math.round(seconds * 1000);
 
     const renderParts = (parts: { val: string; unit: string }[]) => (
@@ -356,11 +363,19 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
     if (h > 0) parts.push({ val: h.toString(), unit: "h" });
     if (m > 0) parts.push({ val: m.toString(), unit: "m" });
 
-    if (ms > 0) {
-      const decStr = parseFloat((s + ms / 1000).toFixed(3)).toString();
-      parts.push({ val: decStr, unit: "s" });
-    } else if (s > 0 || parts.length === 0) {
-      parts.push({ val: s.toString(), unit: "s" });
+    const secNum = s + ms / 1000;
+    // Only show seconds when:
+    // - no higher unit is shown (pure seconds), OR
+    // - decimals are requested (sub-second zoom), OR
+    // - the grid interval is finer than 60s (ruler is at seconds resolution)
+    const hasHigherUnit = parts.length > 0;
+    const showSeconds = !hasHigherUnit || decimals > 0 || interval < 60;
+    if (showSeconds && (secNum > 0 || !hasHigherUnit || decimals > 0)) {
+      const formattedVal =
+        decimals === 0
+          ? Math.floor(secNum).toString()
+          : secNum.toFixed(decimals);
+      parts.push({ val: formattedVal, unit: "s" });
     }
 
     return renderParts(parts);
@@ -390,9 +405,17 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
   // Dynamically calculate the minor interval to ensure ticks are always spaced nicely on screen.
   // We want minor ticks to be at least ~10 physical pixels apart to prevent visual crowding.
   const screenWidth =
-    typeof window !== "undefined" ? window.innerWidth || 1000 : 1000;
+    scrollContainerRef.current?.clientWidth ||
+    (typeof window !== "undefined" ? window.innerWidth : 1000);
   const timePerPixel = visibleDuration / screenWidth;
   const minMinorGap = 10 * timePerPixel;
+
+  // Mathematically generalized decimal precision based on grid scale
+  let displayDecimals = 0;
+  if (majorInterval < 0.05) displayDecimals = 3;
+  else if (majorInterval < 0.1) displayDecimals = 2;
+  else if (majorInterval < 1) displayDecimals = 1;
+  else displayDecimals = 0;
 
   let minorInterval = majorInterval;
   const majorIndex = niceIntervals.indexOf(majorInterval);
@@ -418,7 +441,6 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
   const minorMarkers = [];
   const steps = Math.ceil(duration / minorInterval);
 
-  const textClearanceTime = 40 * timePerPixel;
   const tickClearanceTime = 4 * timePerPixel;
 
   for (let step = 0; step <= steps; step++) {
@@ -430,15 +452,8 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
       continue;
     }
 
-    let isMajor =
+    const isMajor =
       Math.abs(Math.round(t / majorInterval) * majorInterval - t) < 0.001;
-
-    // To prevent text overlap with the True End Marker text, we downgrade any major marker
-    // that is physically too close on the screen to a minor marker. This keeps the tick line
-    // but removes the text label, avoiding empty gaps while keeping text readable!
-    if (isMajor && duration - t < textClearanceTime) {
-      isMajor = false;
-    }
 
     if (isMajor) {
       majorMarkers.push(t);
@@ -446,6 +461,29 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
       minorMarkers.push(t);
     }
   }
+
+  // ── Label-stride: prevent text overlap on narrow screens ─────────────────
+  // Estimate the pixel width of one label (chars × ~6px for 10px font).
+  // A typical tick label like "1h30m" is ~5 chars → ~30px. Double it for
+  // the full collision zone (half of left label + half of right label).
+  const sampleLabel =
+    majorInterval >= 3600
+      ? "1h30m"
+      : majorInterval >= 60
+        ? "50m"
+        : majorInterval >= 1
+          ? "59s"
+          : "0.9s";
+  const estimatedLabelPx = sampleLabel.length * 6 + 4; // rough px width
+  const pixelsPerMajorTick = majorInterval / timePerPixel;
+  let labelStride = 1;
+  while (
+    pixelsPerMajorTick / labelStride < estimatedLabelPx &&
+    labelStride < 64
+  ) {
+    labelStride *= 2;
+  }
+  // ─────────────────────────────────────────────────────────────────────────
 
   const [customHeight, setCustomHeight] = useState<number | null>(null);
   const dragStartY = useRef<number | null>(null);
@@ -596,7 +634,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
           >
             <div className="relative flex w-full flex-1 flex-col">
               {/* Ruler Header (Sticky Background) */}
-              <div className="sticky top-0 z-50 h-12 w-full bg-[#141517]">
+              <div className="sticky top-0 z-50 h-12 w-full bg-[#1a1b1e]">
                 <div
                   ref={containerRef}
                   className="relative h-8 w-full cursor-pointer touch-none"
@@ -615,21 +653,28 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
                   ))}
 
                   {/* Major ticks with text */}
-                  {majorMarkers.map((m) => (
-                    <div
-                      key={m}
-                      className="absolute top-0"
-                      style={{ left: `${(m / duration) * 100}%` }}
-                    >
-                      <div className="h-[12px] w-px bg-gray-500" />
+                  {majorMarkers.map((m, index) => {
+                    const showLabel = index % labelStride === 0;
+                    return (
                       <div
-                        className="absolute top-3 text-[10px] text-gray-500"
-                        style={{ transform: "translateX(-50%)" }}
+                        key={m}
+                        className="absolute top-0"
+                        style={{ left: `${(m / duration) * 100}%` }}
                       >
-                        {formatTime(m)}
+                        <div className="h-[12px] w-px bg-gray-500" />
+                        {showLabel && (
+                          <div
+                            className="absolute top-3 whitespace-nowrap text-[10px] text-gray-500"
+                            style={{
+                              transform: "translateX(-50%)",
+                            }}
+                          >
+                            {formatTime(m, displayDecimals)}
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
                   {/* True End Marker */}
                   {duration > 0 && (
@@ -639,12 +684,16 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
                       style={{ left: "calc(100% - 1px)" }}
                     >
                       <div className="h-[12px] w-px bg-gray-500" />
-                      <div
-                        className="absolute top-3 text-[10px] font-medium text-gray-500"
-                        style={{ transform: "translateX(-50%)" }}
-                      >
-                        {formatTime(duration)}
-                      </div>
+                      {(!majorMarkers.length ||
+                        duration - majorMarkers[majorMarkers.length - 1] >=
+                          48 * timePerPixel) && (
+                        <div
+                          className="absolute top-3 whitespace-nowrap text-[10px] font-medium text-gray-500"
+                          style={{ transform: "translateX(-50%)" }}
+                        >
+                          {formatTime(duration, displayDecimals)}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -654,7 +703,7 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
               <div
                 ref={playheadRef}
                 className="pointer-events-none absolute bottom-0 top-0 z-50 w-px bg-blue-500 transition-colors"
-                style={{ transform: "translateX(0px)" }}
+                style={{ left: "0%", transform: "none" }}
               />
 
               {/* Markers */}

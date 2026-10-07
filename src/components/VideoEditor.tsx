@@ -228,13 +228,14 @@ export default function VideoEditor({
   }, [updateVideoRect]);
 
   const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60)
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60)
       .toString()
       .padStart(2, "0");
     const s = Math.floor(seconds % 60)
       .toString()
       .padStart(2, "0");
-    return `${m}:${s}`;
+    return h > 0 ? `${h}:${m}:${s}` : `${m}:${s}`;
   };
 
   // ─── Pixelation render loop and time sync ────────────────────────────────
@@ -823,10 +824,12 @@ export default function VideoEditor({
               />
             </svg>
             <h2 className="mb-2 text-base font-bold">
-              Hardware Decoder Deadlock
+              Hardware Decoder Buffer Overflow
             </h2>
             <p className="mb-4 max-w-md text-xs text-gray-300 sm:text-sm">
-              Video seeking failed due to codec incompatibility.
+              Video seeking failed because the video&apos;s bitrate exceeds your
+              GPU&apos;s hardware decoder limits. Please use a lower bitrate
+              video (e.g., &lt; 15 Mbps).
             </p>
             <button
               onClick={() => {

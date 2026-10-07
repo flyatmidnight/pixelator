@@ -31,6 +31,12 @@ export function useTimelineInteractions({
     clientX: number;
     scrollLeft: number;
   } | null>(null);
+
+  const markersRef = useRef(markers);
+  useEffect(() => {
+    markersRef.current = markers;
+  }, [markers]);
+
   const draggingIdRef = useRef<string | null>(null);
   const [draggingMaskId, setDraggingMaskId] = useState<string | null>(null);
   const draggingTypeRef = useRef<"start" | "end" | "both" | null>(null);
@@ -88,7 +94,7 @@ export function useTimelineInteractions({
       let isLongPressCancelled = false;
 
       const longPressTimer = setTimeout(() => {
-        if (!isLongPressCancelled) {
+        if (!isLongPressCancelled && markersRef.current.length > 0) {
           if (window.confirm("Clear all markers?")) {
             setMarkers([]);
           }

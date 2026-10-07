@@ -1,6 +1,7 @@
 import React from "react";
 import { CropBox } from "@/types";
 import { getMediaWidth, getMediaHeight } from "@/utils/media";
+import { ResizeHandles } from "./ResizeHandles";
 
 interface CropOverlayProps {
   cropBox: CropBox | null;
@@ -21,94 +22,7 @@ export const CropOverlay: React.FC<CropOverlayProps> = ({
 }) => {
   if (!cropBox) return null;
 
-  const renderCropHandles = () => {
-    const handleSize = 16;
-    const offset = -8;
-    const handles = [
-      {
-        type: "t",
-        cursor: "ns-resize",
-        top: offset,
-        left: 0,
-        right: 0,
-        height: handleSize,
-      },
-      {
-        type: "b",
-        cursor: "ns-resize",
-        bottom: offset,
-        left: 0,
-        right: 0,
-        height: handleSize,
-      },
-      {
-        type: "l",
-        cursor: "ew-resize",
-        left: offset,
-        top: 0,
-        bottom: 0,
-        width: handleSize,
-      },
-      {
-        type: "r",
-        cursor: "ew-resize",
-        right: offset,
-        top: 0,
-        bottom: 0,
-        width: handleSize,
-      },
-      {
-        type: "tl",
-        cursor: "nwse-resize",
-        top: offset,
-        left: offset,
-        width: handleSize,
-        height: handleSize,
-      },
-      {
-        type: "tr",
-        cursor: "nesw-resize",
-        top: offset,
-        right: offset,
-        width: handleSize,
-        height: handleSize,
-      },
-      {
-        type: "bl",
-        cursor: "nesw-resize",
-        bottom: offset,
-        left: offset,
-        width: handleSize,
-        height: handleSize,
-      },
-      {
-        type: "br",
-        cursor: "nwse-resize",
-        bottom: offset,
-        right: offset,
-        width: handleSize,
-        height: handleSize,
-      },
-    ];
-
-    return handles.map((h, i) => (
-      <div
-        key={i}
-        className="absolute z-10"
-        style={{
-          top: h.top,
-          left: h.left,
-          right: h.right,
-          bottom: h.bottom,
-          width: h.width,
-          height: h.height,
-          cursor: h.cursor,
-          pointerEvents: "auto",
-        }}
-        onPointerDown={(e) => handleCropResizeStart(e, h.type)}
-      />
-    ));
-  };
+  // The handles are now rendered by the shared ResizeHandles component
 
   const getMediaSize = () => {
     return {
@@ -131,7 +45,9 @@ export const CropOverlay: React.FC<CropOverlayProps> = ({
       }}
       onPointerDown={handleCropMouseDown}
     >
-      {!isCropLocked && isPaused && renderCropHandles()}
+      {!isCropLocked && isPaused && (
+        <ResizeHandles color="blue" onResizeStart={handleCropResizeStart} />
+      )}
     </div>
   );
 };

@@ -17,9 +17,12 @@ interface TimelineRegionProps {
   isHoveredOrDragging?: boolean;
 
   // Event Handlers
-  onDragBoth: (e: React.PointerEvent, id: string) => void;
-  onDragStartHandle: (e: React.PointerEvent, id: string) => void;
-  onDragEndHandle: (e: React.PointerEvent, id: string) => void;
+  onDragBoth: (e: React.PointerEvent<HTMLDivElement>, id: string) => void;
+  onDragStartHandle: (
+    e: React.PointerEvent<HTMLDivElement>,
+    id: string,
+  ) => void;
+  onDragEndHandle: (e: React.PointerEvent<HTMLDivElement>, id: string) => void;
   onDoubleClick: (e: React.MouseEvent, id: string) => void;
 }
 

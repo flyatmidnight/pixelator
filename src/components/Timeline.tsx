@@ -1,5 +1,9 @@
 "use client";
 
+import { CutTrackRow } from "@/components/timeline/CutTrackRow";
+import { MaskTrackRow } from "@/components/timeline/MaskTrackRow";
+import { TimelineRuler } from "@/components/timeline/TimelineRuler";
+import { TimelinePlayHead } from "@/components/timeline/TimelinePlayHead";
 import { useEditorStore } from "@/store/editorStore";
 import { Mask, Cut, Marker } from "@/types";
 import {
@@ -10,8 +14,6 @@ import {
   useLayoutEffect,
 } from "react";
 import { useTimelineInteractions } from "@/hooks/useTimelineInteractions";
-import { TimelineTrack } from "./timeline/TimelineTrack";
-import { TimelineRegion } from "./timeline/TimelineRegion";
 import { Toggle } from "@/components/ui/Toggle";
 import { Slider } from "@/components/ui/Slider";
 
@@ -332,159 +334,6 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
     scrollContainerRef,
   });
 
-  const formatTime = (
-    seconds: number,
-    decimals: number = 0,
-    interval: number = majorInterval,
-  ) => {
-    const totalMs = Math.round(seconds * 1000);
-
-    const renderParts = (parts: { val: string; unit: string }[]) => (
-      <span className="flex items-baseline justify-center gap-[2px]">
-        {parts.map((p, i) => (
-          <span key={i} className="flex items-baseline">
-            <span className="font-medium tabular-nums">{p.val}</span>
-            <span className="ml-[1px] text-[8px] font-normal tracking-wide text-gray-500">
-              {p.unit}
-            </span>
-          </span>
-        ))}
-      </span>
-    );
-
-    if (totalMs === 0) return renderParts([{ val: "0", unit: "s" }]);
-
-    const h = Math.floor(totalMs / 3600000);
-    const m = Math.floor((totalMs % 3600000) / 60000);
-    const s = Math.floor((totalMs % 60000) / 1000);
-    const ms = totalMs % 1000;
-
-    const parts = [];
-    if (h > 0) parts.push({ val: h.toString(), unit: "h" });
-    if (m > 0) parts.push({ val: m.toString(), unit: "m" });
-
-    const secNum = s + ms / 1000;
-    // Only show seconds when:
-    // - no higher unit is shown (pure seconds), OR
-    // - decimals are requested (sub-second zoom), OR
-    // - the grid interval is finer than 60s (ruler is at seconds resolution)
-    const hasHigherUnit = parts.length > 0;
-    const showSeconds = !hasHigherUnit || decimals > 0 || interval < 60;
-    if (showSeconds && (secNum > 0 || !hasHigherUnit || decimals > 0)) {
-      const formattedVal =
-        decimals === 0
-          ? Math.floor(secNum).toString()
-          : secNum.toFixed(decimals);
-      parts.push({ val: formattedVal, unit: "s" });
-    }
-
-    return renderParts(parts);
-  };
-
-  // Calculate how many seconds are roughly visible on screen
-  // (Assuming a standard screen width, zoom = 1 means full duration is visible)
-  const visibleDuration = duration / zoom;
-
-  // We want roughly 5 major markers visible on mobile, and 10 on desktop.
-  const maxMarkersVisible =
-    typeof window !== "undefined" && window.innerWidth < 640 ? 5 : 10;
-  const targetMajor = Math.max(0.1, visibleDuration / maxMarkersVisible);
-
-  // Standard "nice" time intervals in seconds
-  const niceIntervals = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
-  let majorInterval = niceIntervals[niceIntervals.length - 1];
-
-  for (const interval of niceIntervals) {
-    // If the target interval is smaller than or close to this nice interval, pick it
-    if (targetMajor <= interval * 1.5) {
-      majorInterval = interval;
-      break;
-    }
-  }
-
-  // Dynamically calculate the minor interval to ensure ticks are always spaced nicely on screen.
-  // We want minor ticks to be at least ~10 physical pixels apart to prevent visual crowding.
-  const screenWidth =
-    scrollContainerRef.current?.clientWidth ||
-    (typeof window !== "undefined" ? window.innerWidth : 1000);
-  const timePerPixel = visibleDuration / screenWidth;
-  const minMinorGap = 10 * timePerPixel;
-
-  // Mathematically generalized decimal precision based on grid scale
-  let displayDecimals = 0;
-  if (majorInterval < 0.05) displayDecimals = 3;
-  else if (majorInterval < 0.1) displayDecimals = 2;
-  else if (majorInterval < 1) displayDecimals = 1;
-  else displayDecimals = 0;
-
-  let minorInterval = majorInterval;
-  const majorIndex = niceIntervals.indexOf(majorInterval);
-
-  if (majorIndex > 0) {
-    // Loop backwards through smaller nice intervals to find the smallest one that fits
-    for (let i = majorIndex - 1; i >= 0; i--) {
-      const candidate = niceIntervals[i];
-      if (candidate >= minMinorGap) {
-        if (
-          Math.abs(majorInterval % candidate) < 0.001 ||
-          Math.abs((majorInterval % candidate) - candidate) < 0.001
-        ) {
-          minorInterval = candidate;
-        }
-      } else {
-        break;
-      }
-    }
-  }
-
-  const majorMarkers = [];
-  const minorMarkers = [];
-  const steps = Math.ceil(duration / minorInterval);
-
-  const tickClearanceTime = 4 * timePerPixel;
-
-  for (let step = 0; step <= steps; step++) {
-    const t = Math.round(step * minorInterval * 10000) / 10000;
-    if (t > duration) break;
-
-    // Prevent drawing a regular tick exactly on top of the True End Marker tick line
-    if (Math.abs(duration - t) < Math.max(0.001, tickClearanceTime)) {
-      continue;
-    }
-
-    const isMajor =
-      Math.abs(Math.round(t / majorInterval) * majorInterval - t) < 0.001;
-
-    if (isMajor) {
-      majorMarkers.push(t);
-    } else {
-      minorMarkers.push(t);
-    }
-  }
-
-  // ── Label-stride: prevent text overlap on narrow screens ─────────────────
-  // Estimate the pixel width of one label (chars × ~6px for 10px font).
-  // A typical tick label like "1h30m" is ~5 chars → ~30px. Double it for
-  // the full collision zone (half of left label + half of right label).
-  const sampleLabel =
-    majorInterval >= 3600
-      ? "1h30m"
-      : majorInterval >= 60
-        ? "50m"
-        : majorInterval >= 1
-          ? "59s"
-          : "0.9s";
-  const estimatedLabelPx = sampleLabel.length * 6 + 4; // rough px width
-  const pixelsPerMajorTick = majorInterval / timePerPixel;
-  let labelStride = 1;
-  while (
-    pixelsPerMajorTick / labelStride < estimatedLabelPx &&
-    labelStride < 64
-  ) {
-    labelStride *= 2;
-  }
-  // ─────────────────────────────────────────────────────────────────────────
-
   const [customHeight, setCustomHeight] = useState<number | null>(null);
   const dragStartY = useRef<number | null>(null);
   const startHeight = useRef<number>(0);
@@ -633,78 +482,14 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
             className="relative flex min-h-full flex-col px-2 pb-4 sm:px-4"
           >
             <div className="relative flex w-full flex-1 flex-col">
-              {/* Ruler Header (Sticky Background) */}
-              <div className="sticky top-0 z-50 h-12 w-full bg-[#1a1b1e]">
-                <div
-                  ref={containerRef}
-                  className="relative h-8 w-full cursor-pointer touch-none"
-                  onPointerDown={handleTimelineMouseDown}
-                >
-                  {/* Minor ticks */}
-                  {minorMarkers.map((m) => (
-                    <div
-                      key={m}
-                      className="absolute top-0 w-px bg-gray-700"
-                      style={{
-                        left: `${(m / duration) * 100}%`,
-                        height: "4px",
-                      }}
-                    />
-                  ))}
-
-                  {/* Major ticks with text */}
-                  {majorMarkers.map((m, index) => {
-                    const showLabel = index % labelStride === 0;
-                    return (
-                      <div
-                        key={m}
-                        className="absolute top-0"
-                        style={{ left: `${(m / duration) * 100}%` }}
-                      >
-                        <div className="h-[12px] w-px bg-gray-500" />
-                        {showLabel && (
-                          <div
-                            className="absolute top-3 whitespace-nowrap text-[10px] text-gray-500"
-                            style={{
-                              transform: "translateX(-50%)",
-                            }}
-                          >
-                            {formatTime(m, displayDecimals)}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-
-                  {/* True End Marker */}
-                  {duration > 0 && (
-                    <div
-                      key="end-marker"
-                      className="absolute top-0"
-                      style={{ left: "calc(100% - 1px)" }}
-                    >
-                      <div className="h-[12px] w-px bg-gray-500" />
-                      {(!majorMarkers.length ||
-                        duration - majorMarkers[majorMarkers.length - 1] >=
-                          48 * timePerPixel) && (
-                        <div
-                          className="absolute top-3 whitespace-nowrap text-[10px] font-medium text-gray-500"
-                          style={{ transform: "translateX(-50%)" }}
-                        >
-                          {formatTime(duration, displayDecimals)}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Playhead */}
-              <div
-                ref={playheadRef}
-                className="pointer-events-none absolute bottom-0 top-0 z-50 w-px bg-blue-500 transition-colors"
-                style={{ left: "0%", transform: "none" }}
+              <TimelineRuler
+                duration={duration}
+                zoom={zoom}
+                scrollContainerRef={scrollContainerRef}
+                containerRef={containerRef}
+                handleTimelineMouseDown={handleTimelineMouseDown}
               />
+              <TimelinePlayHead playheadRef={playheadRef} />
 
               {/* Markers */}
               {markers.map((m) => {
@@ -737,41 +522,14 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
 
               {/* Tracks */}
               <div className="space-y-2">
-                {/* Cuts Track Accordion */}
-                {/* Cuts Track Accordion */}
-                <TimelineTrack
-                  label="Cuts"
-                  emoji="✂️"
-                  isVisible={cutsEnabled}
-                  onPointerDown={handleCutsTrackMouseDown}
-                >
-                  {cuts.map((cut) => {
-                    const leftPct = (cut.startTime / duration) * 100;
-                    const widthPct =
-                      ((cut.endTime - cut.startTime) / duration) * 100;
-
-                    return (
-                      <TimelineRegion
-                        key={cut.id}
-                        id={cut.id}
-                        leftPct={leftPct}
-                        widthPct={widthPct}
-                        colorClass="bg-red-500/20"
-                        hoverColorClass="hover:bg-red-500/30"
-                        borderColorClass="border-red-500/50"
-                        onDragBoth={(e, id) => startCutDrag(e, id, "both")}
-                        onDragStartHandle={(e, id) =>
-                          startCutDrag(e, id, "start")
-                        }
-                        onDragEndHandle={(e, id) => startCutDrag(e, id, "end")}
-                        onDoubleClick={(e, id) => {
-                          e.stopPropagation();
-                          setCuts((prev) => prev.filter((c) => c.id !== id));
-                        }}
-                      />
-                    );
-                  })}
-                </TimelineTrack>
+                <CutTrackRow
+                  cutsEnabled={cutsEnabled}
+                  cuts={cuts}
+                  duration={duration}
+                  handleCutsTrackMouseDown={handleCutsTrackMouseDown}
+                  startCutDrag={startCutDrag}
+                  setCuts={setCuts}
+                />
 
                 {masks.length === 0 && (
                   <div
@@ -815,64 +573,18 @@ export default function Timeline({ playerRef, duration }: TimelineProps) {
                   </div>
                 )}
 
-                {masks.map((mask, index) => {
-                  const leftPct = (mask.startTime / duration) * 100;
-                  const widthPct =
-                    ((mask.endTime - mask.startTime) / duration) * 100;
-
-                  const isHoveredOrDragging = draggingMaskId === mask.id;
-
-                  const visualThreshold = Math.max(0.05, duration * 0.01);
-
-                  const leftOverlaps = masks.some(
-                    (m) =>
-                      m.id !== mask.id &&
-                      (Math.abs(m.startTime - mask.startTime) <=
-                        visualThreshold ||
-                        Math.abs(m.endTime - mask.startTime) <=
-                          visualThreshold),
-                  );
-                  const rightOverlaps = masks.some(
-                    (m) =>
-                      m.id !== mask.id &&
-                      (Math.abs(m.startTime - mask.endTime) <=
-                        visualThreshold ||
-                        Math.abs(m.endTime - mask.endTime) <= visualThreshold),
-                  );
-
-                  return (
-                    <TimelineTrack
-                      key={mask.id}
-                      label={`Mask ${index + 1}`}
-                      emoji="🎭"
-                      isVisible={true}
-                    >
-                      <TimelineRegion
-                        id={mask.id}
-                        leftPct={leftPct}
-                        widthPct={widthPct}
-                        colorClass="bg-white/20"
-                        hoverColorClass="hover:bg-white/30"
-                        borderColorClass="border-white/50"
-                        showGuides={true}
-                        guideLeftColorClass={
-                          leftOverlaps ? "border-green-400" : "border-white/60"
-                        }
-                        guideRightColorClass={
-                          rightOverlaps ? "border-green-400" : "border-white/60"
-                        }
-                        isHoveredOrDragging={isHoveredOrDragging}
-                        onDragBoth={(e, id) => startDrag(e, id, "both")}
-                        onDragStartHandle={(e, id) => startDrag(e, id, "start")}
-                        onDragEndHandle={(e, id) => startDrag(e, id, "end")}
-                        onDoubleClick={(e, id) => {
-                          e.stopPropagation();
-                          setMasks((prev) => prev.filter((m) => m.id !== id));
-                        }}
-                      />
-                    </TimelineTrack>
-                  );
-                })}
+                {masks.map((mask, index) => (
+                  <MaskTrackRow
+                    key={mask.id}
+                    mask={mask}
+                    index={index}
+                    duration={duration}
+                    draggingMaskId={draggingMaskId}
+                    masks={masks}
+                    startDrag={startDrag}
+                    setMasks={setMasks}
+                  />
+                ))}
               </div>
             </div>
           </div>

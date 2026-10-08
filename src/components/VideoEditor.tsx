@@ -6,16 +6,16 @@ import { Mask, Marker, CropBox } from "@/types";
 import Timeline from "@/components/Timeline";
 import { useProcessor } from "@/hooks/useProcessor";
 import { ControlBar } from "@/components/editor/ControlBar";
-import { SettingsOverlay } from "@/components/editor/SettingsOverlay";
-import { CropOverlay } from "@/components/editor/CropOverlay";
-import { MasksOverlay } from "@/components/editor/MasksOverlay";
 import { useDragInteractions } from "@/hooks/useDragInteractions";
 import {
   getMediaWidth,
   getMediaHeight,
   getMediaCurrentTime,
+  getDynamicSeekTime,
 } from "@/utils/media";
 import { ASPECT_RATIO_PRESETS } from "@/utils/geometry";
+import { TopMenuBar } from "@/components/editor/TopMenuBar";
+import { WorkspaceArea } from "@/components/editor/WorkspaceArea";
 
 /** How many video pixels form one mosaic block */
 
@@ -123,6 +123,45 @@ export default function VideoEditor({
   const [mediaLoaded, setMediaLoaded] = useState(false);
   const [hardwareError, setHardwareError] = useState(false);
   const hardwareErrorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const editorRootRef = useRef<HTMLDivElement>(null);
+
+  const toggleFullscreen = useCallback(async () => {
+    if (!document.fullscreenElement) {
+      if (editorRootRef.current?.requestFullscreen) {
+        await editorRootRef.current
+          .requestFullscreen()
+          .catch(() => setIsFullscreen(true));
+      } else {
+        setIsFullscreen(true);
+      }
+      try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        await screen.orientation.lock("landscape");
+      } catch {
+        /* ok */
+      }
+    } else {
+      if (document.exitFullscreen) {
+        await document.exitFullscreen().catch(() => setIsFullscreen(false));
+      } else {
+        setIsFullscreen(false);
+      }
+      try {
+        screen.orientation.unlock();
+      } catch {
+        /* ok */
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const handler = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", handler);
+    return () => document.removeEventListener("fullscreenchange", handler);
+  }, []);
 
   useEffect(() => {
     if (!mediaLoaded) {
@@ -613,345 +652,109 @@ export default function VideoEditor({
             { id: Math.random().toString(36).substring(7), time },
           ]);
         }
+      } else if (e.code === "KeyF") {
+        e.preventDefault();
+        toggleFullscreen();
+      } else if (e.code === "ArrowLeft") {
+        e.preventDefault();
+        if (
+          playerRef.current &&
+          playerRef.current instanceof HTMLVideoElement
+        ) {
+          const seekAmt = getDynamicSeekTime(duration);
+          playerRef.current.currentTime = Math.max(
+            0,
+            playerRef.current.currentTime - seekAmt,
+          );
+        }
+      } else if (e.code === "ArrowRight") {
+        e.preventDefault();
+        if (
+          playerRef.current &&
+          playerRef.current instanceof HTMLVideoElement
+        ) {
+          const seekAmt = getDynamicSeekTime(duration);
+          playerRef.current.currentTime = Math.min(
+            duration,
+            playerRef.current.currentTime + seekAmt,
+          );
+        }
       }
     };
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [togglePlay, isVideo, setMarkers]);
+  }, [togglePlay, isVideo, setMarkers, toggleFullscreen, duration]);
 
   return (
-    <div className="relative flex flex-1 select-none flex-col overflow-hidden bg-[#0a0a0a]">
+    <div
+      ref={editorRootRef}
+      className={`relative flex flex-1 select-none flex-col overflow-hidden bg-[#0a0a0a] ${isFullscreen ? "fixed inset-0 z-[9999]" : ""}`}
+    >
       {/* Top Menu Bar */}
-      <div className="relative shrink-0 flex-col border-b border-gray-800 bg-[#1a1b1e]">
-        {/* Button row */}
-        <div className="flex min-h-11 items-center justify-between px-2 py-1 sm:px-4 sm:py-0">
-          {/* Left: Crop Controls */}
-          <div className="flex flex-1 items-center gap-2 text-xs font-medium text-gray-200">
-            <div className="flex items-center gap-2 border-r border-gray-700 pr-2">
-              <button
-                onClick={() => setStore({ isCropLocked: !isCropLocked })}
-                className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
-                  isCropLocked
-                    ? "bg-blue-600/20 text-blue-400 hover:bg-blue-600/30"
-                    : "text-gray-400 hover:bg-[#25262b] hover:text-white"
-                }`}
-                title={
-                  isCropLocked
-                    ? "Unlock and choose screen size"
-                    : "Lock to Add/Edit Masks"
-                }
-              >
-                {isCropLocked ? (
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect
-                      x="3"
-                      y="11"
-                      width="18"
-                      height="11"
-                      rx="2"
-                      ry="2"
-                    ></rect>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                  </svg>
-                ) : (
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect
-                      x="3"
-                      y="11"
-                      width="18"
-                      height="11"
-                      rx="2"
-                      ry="2"
-                    ></rect>
-                    <path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
-                  </svg>
-                )}
-              </button>
-
-              {isCropLocked && (
-                <span className="hidden pl-1 pr-1 text-gray-400 sm:inline">
-                  {!isVideo
-                    ? "🖼️ Draw to mask"
-                    : isPaused
-                      ? "⏸ Draw to mask"
-                      : "▶ Preview active"}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Center: Filename */}
-          <div className="pointer-events-none mx-2 flex flex-1 items-center justify-center overflow-hidden text-[10px] font-medium text-gray-400 sm:text-xs">
-            <svg
-              className="mr-1 h-3 w-3 shrink-0 opacity-50 sm:mr-2 sm:h-4 sm:w-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"
-              />
-            </svg>
-            <span className="min-w-0 truncate">
-              {videoFile?.name || (isVideo ? "video.mp4" : "image.jpg")}
-            </span>
-            {mediaRes && (
-              <span className="ml-1 shrink-0 whitespace-nowrap">
-                ({mediaRes.w}x{mediaRes.h})
-              </span>
-            )}
-          </div>
-
-          {/* Right: Actions */}
-          <div className="flex flex-1 items-center justify-end gap-2">
-            {!isCropLocked ? (
-              <select
-                value={aspectRatio}
-                onChange={(e) => {
-                  const ratio = e.target.value;
-                  setStore({ aspectRatio: ratio });
-                  if (ratio === "Original" && playerRef.current) {
-                    const w = getMediaWidth(playerRef.current);
-                    const h = getMediaHeight(playerRef.current);
-                    setStore({
-                      cropBox: { x: 0, y: 0, width: w, height: h },
-                    });
-                  } else if (
-                    ratio !== "Original" &&
-                    ratio !== "Custom" &&
-                    playerRef.current
-                  ) {
-                    const w = getMediaWidth(playerRef.current);
-                    const h = getMediaHeight(playerRef.current);
-                    const [num, den] = ratio.split(":").map(Number);
-                    const r = num / den;
-
-                    let cw = w;
-                    let ch = Math.round(cw / r);
-
-                    if (ch > h) {
-                      ch = h;
-                      cw = Math.round(ch * r);
-                    }
-
-                    const cx = Math.round((w - cw) / 2);
-                    const cy = Math.round((h - ch) / 2);
-
-                    setStore({
-                      cropBox: { x: cx, y: cy, width: cw, height: ch },
-                    });
-                  }
-                }}
-                className="cursor-pointer appearance-none rounded-md border border-gray-700 bg-transparent px-2 py-1 text-xs font-medium text-gray-200 outline-none transition-colors hover:bg-[#25262b] focus:border-blue-500"
-              >
-                {[
-                  "Original",
-                  "1:1",
-                  "16:9",
-                  "9:16",
-                  "4:3",
-                  "3:4",
-                  "Custom",
-                ].map((ratio) => (
-                  <option key={ratio} className="bg-[#1a1b1e]" value={ratio}>
-                    {ratio}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <>
-                <div className="hidden sm:block">
-                  <SettingsOverlay
-                    selectedMaskId={selectedMaskId}
-                    setSelectedMaskId={setSelectedMaskId}
-                  />
-                </div>
-                <div className="sm:hidden">
-                  <SettingsOverlay
-                    selectedMaskId={selectedMaskId}
-                    setSelectedMaskId={setSelectedMaskId}
-                    inline
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-      {/* Video/Image Container */}
-      <div
-        className="relative flex w-full items-center justify-center overflow-hidden bg-black"
-        ref={containerRef}
-        style={{ flex: "1 1 0", minHeight: "150px" }}
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        {hardwareError && (
-          <div className="absolute inset-0 z-[100] flex flex-col items-center justify-center bg-black/80 p-6 text-center text-white backdrop-blur-md">
-            <svg
-              className="mb-1 h-10 w-10 shrink-0 text-red-500"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-              />
-            </svg>
-            <h2 className="mb-2 text-base font-bold">
-              Hardware Decoder Buffer Overflow
-            </h2>
-            <p className="mb-4 max-w-md text-xs text-gray-300 sm:text-sm">
-              Video seeking failed because the video&apos;s bitrate exceeds your
-              GPU&apos;s hardware decoder limits. Please use a lower bitrate
-              video (e.g., &lt; 15 Mbps).
-            </p>
-            <button
-              onClick={() => {
-                setHardwareError(false);
-                if (playerRef.current instanceof HTMLVideoElement) {
-                  playerRef.current.load();
-                }
-              }}
-              className="rounded-md bg-blue-600 px-2 py-1 text-xs font-medium transition-colors hover:bg-blue-700"
-            >
-              Reload Video
-            </button>
-          </div>
-        )}
-
-        {isVideo ? (
-          <video
-            ref={playerRef as React.RefObject<HTMLVideoElement>}
-            src={videoUrl}
-            className="absolute inset-0 h-full w-full object-contain"
-            preload="auto"
-            onPlay={() => setIsPaused(false)}
-            onPause={() => setIsPaused(true)}
-            onLoadedMetadata={(e) => {
-              setDuration(e.currentTarget.duration);
-              updateVideoRect();
-              initializeMediaLayout();
-              setMediaLoaded(true);
-            }}
-          />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            ref={playerRef as React.RefObject<HTMLImageElement>}
-            src={videoUrl}
-            className="absolute inset-0 h-full w-full object-contain"
-            onLoad={() => {
-              updateVideoRect();
-              initializeMediaLayout();
-              setMediaLoaded(true);
-            }}
-            alt="Upload preview"
-          />
-        )}
-
-        {/* Overlay & Canvas strictly bounded to the actual letterboxed video */}
-        {videoRect && (
-          <div
-            className="absolute z-20"
-            style={{
-              left: videoRect.left,
-              top: videoRect.top,
-              width: videoRect.width,
-              height: videoRect.height,
-              cursor: isPaused ? "crosshair" : "default",
-              pointerEvents: isPaused ? "auto" : "none",
-              touchAction: "none",
-            }}
-            onPointerDown={handleMouseDown}
-          >
-            {/* Crop Box Overlay */}
-            <CropOverlay
-              cropBox={cropBox}
-              playerRef={playerRef}
-              isCropLocked={isCropLocked}
-              isPaused={isPaused}
-              handleCropMouseDown={handleCropMouseDown}
-              handleCropResizeStart={handleCropResizeStart}
-            />
-            {/* Pixelation canvas */}
-            <canvas
-              ref={canvasRef}
-              className="pointer-events-none absolute inset-0"
-              style={{ width: "100%", height: "100%" }}
-            />
-
-            {/* Drawing rectangle */}
-            {drawBox && drawBox.w > 0 && (
-              <div
-                className="pointer-events-none absolute border border-gray-400 bg-blue-500/10"
-                style={{
-                  left: drawBox.x,
-                  top: drawBox.y,
-                  width: drawBox.w,
-                  height: drawBox.h,
-                }}
-              />
-            )}
-
-            {/* Mask Overlays */}
-            <MasksOverlay
-              masks={masks}
-              masksContainerRef={masksContainerRef}
-              playerRef={playerRef}
-              videoRect={videoRect}
-              isPaused={isPaused}
-              isCropLocked={isCropLocked}
-              selectedMaskId={selectedMaskId}
-              setSelectedMaskId={setSelectedMaskId}
-              setMasks={setMasks}
-              handleMouseDown={handleMouseDown}
-              handleResizeStart={handleResizeStart}
-            />
-          </div>
-        )}
-
-        {/* Overlay Controls removed, moved to Top Menu Bar */}
-      </div>
-
-      <ControlBar
+      <TopMenuBar
+        isFullscreen={isFullscreen}
         isVideo={isVideo}
-        togglePlay={togglePlay}
         isPaused={isPaused}
-        timeDisplayRef={timeDisplayRef as React.RefObject<HTMLDivElement>}
-        processing={processing}
-        progress={progress}
-        outputUrl={outputUrl}
-        handleProcess={handleProcess}
+        mediaRes={mediaRes}
+        playerRef={
+          playerRef as React.RefObject<
+            HTMLVideoElement | HTMLImageElement | null
+          >
+        }
+        selectedMaskId={selectedMaskId}
+        setSelectedMaskId={setSelectedMaskId}
       />
+      {/* Video/Image Container */}
+      <WorkspaceArea
+        containerRef={containerRef}
+        hardwareError={hardwareError}
+        setHardwareError={setHardwareError}
+        playerRef={playerRef}
+        isVideo={isVideo}
+        videoUrl={videoUrl}
+        isPaused={isPaused}
+        setIsPaused={setIsPaused}
+        setDuration={setDuration}
+        updateVideoRect={updateVideoRect}
+        initializeMediaLayout={initializeMediaLayout}
+        setMediaLoaded={setMediaLoaded}
+        videoRect={videoRect}
+        handleMouseDown={handleMouseDown}
+        cropBox={cropBox}
+        isCropLocked={isCropLocked}
+        handleCropMouseDown={handleCropMouseDown}
+        handleCropResizeStart={handleCropResizeStart}
+        canvasRef={canvasRef}
+        drawBox={drawBox}
+        masks={masks}
+        masksContainerRef={masksContainerRef}
+        selectedMaskId={selectedMaskId}
+        setSelectedMaskId={setSelectedMaskId}
+        setMasks={setMasks}
+        handleResizeStart={handleResizeStart}
+        isFullscreen={isFullscreen}
+        togglePlay={togglePlay}
+        duration={duration}
+        toggleFullscreen={toggleFullscreen}
+      />
+      {!isFullscreen && (
+        <ControlBar
+          isVideo={isVideo}
+          togglePlay={togglePlay}
+          isPaused={isPaused}
+          timeDisplayRef={timeDisplayRef as React.RefObject<HTMLDivElement>}
+          processing={processing}
+          progress={progress}
+          outputUrl={outputUrl}
+          handleProcess={handleProcess}
+          isFullscreen={isFullscreen}
+          onFullscreen={toggleFullscreen}
+        />
+      )}
 
       {/* Timeline Editor (Video Only) */}
-      {isVideo && (
+      {isVideo && !isFullscreen && (
         <Timeline
           playerRef={
             playerRef as React.MutableRefObject<HTMLVideoElement | null>

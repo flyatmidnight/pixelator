@@ -131,12 +131,14 @@ export const MasksOverlay: React.FC<MasksOverlayProps> = ({
                 </div>
                 {isCropLocked && selectedMaskId === mask.id && (
                   <button
-                    className="pointer-events-auto absolute -right-2 -top-2 z-50 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white opacity-100 shadow-sm transition-opacity hover:bg-red-400"
-                    onPointerDown={(e) => {
+                    className="pointer-events-auto absolute -right-2 -top-2 z-[70] flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white opacity-100 shadow-sm transition-opacity hover:bg-red-400"
+                    onClick={(e) => {
+                      e.preventDefault();
                       e.stopPropagation();
                       setMasks((prev) => prev.filter((m) => m.id !== mask.id));
                       if (selectedMaskId === mask.id) setSelectedMaskId(null);
                     }}
+                    onPointerDown={(e) => e.stopPropagation()}
                   >
                     <svg
                       width="12"

@@ -40,8 +40,6 @@ export function useProcessor({
 
     ffmpeg.on("log", ({ message }) => {
       // Only match frame progress lines: "frame= 123 ... time=HH:MM:SS.ms ..."
-      // The broad /\d+:\d+:\d+/ regex also matched "Duration: 00:00:10.21" at startup,
-      // briefly setting progress to 99% before encoding even started.
       const timeMatch = message.match(/\btime=(\d+):(\d+):(\d+\.\d+)/);
       if (timeMatch && videoDurationRef.current > 0) {
         const h = parseInt(timeMatch[1]);
@@ -199,10 +197,7 @@ export function useProcessor({
 
       await ffmpeg.writeFile(inputName, await fetchFile(videoFile));
 
-      // Detect audio tracks and get precise duration using the browser's
-      // native media APIs. We MUST NOT use `ffmpeg.exec(["-i", ...])` for
-      // probing because FFmpeg-WASM treats a non-zero exit code as abort(),
-      // which permanently crashes the WASM worker before the encode even starts.
+      // Detect audio tracks and get precise duration using the browser's native media APIs.
       let hasAudio = false;
       const probeVideo = document.createElement("video");
       probeVideo.src = URL.createObjectURL(videoFile);
@@ -263,12 +258,6 @@ export function useProcessor({
       let chainInput = "0:v";
 
       // Use select+setpts instead of trim+concat for multi-segment cuts.
-      // The concat filter uses pthread semaphores/mutexes internally to signal segment
-      // transitions. In this FFmpeg WASM build (-sUSE_PTHREADS), those inter-thread
-      // signals deadlock in the browser's SharedArrayBuffer threading model after the
-      // first frame is encoded. The select filter is a single-input filter with zero
-      // inter-thread synchronization: it picks frames by time expression and
-      // N/FRAME_RATE/TB assigns continuous output timestamps.
       if (keepSegments.length > 1) {
         const selectExpr = keepSegments
           .map((seg) => `between(t,${seg.start},${seg.end})`)
@@ -362,8 +351,6 @@ export function useProcessor({
         const remappedEnd = m.endTime - computeOffset(m.endTime);
 
         // ── Color mask (no roundness): use drawbox — single-input, no overlay/PNG needed.
-        // This avoids the FFmpeg WASM deadlock where a looping PNG overlay combined with
-        // concat (multi-segment cuts) hangs indefinitely in single-threaded mode.
         if (isColor && !hasRoundness) {
           const ffmpegColor = (m.color || "#ffffff").replace("#", "0x");
           filterParts.push(
@@ -516,8 +503,7 @@ export function useProcessor({
             `[0:a]atrim=start=${seg.start}:end=${seg.end},asetpts=PTS-STARTPTS[outa]`,
           );
         } else {
-          // Use aselect+asetpts instead of atrim+aconcat — same reason as video:
-          // aconcat uses pthread synchronization that deadlocks in FFmpeg WASM.
+          // Use aselect+asetpts instead of atrim+aconcat
           const audioSelectExpr = keepSegments
             .map((seg) => `between(t,${seg.start},${seg.end})`)
             .join("+");
@@ -568,8 +554,7 @@ export function useProcessor({
       }
       execArgs.push(outputName);
 
-      // Watchdog: WASM H.264 encoding runs at ~0.2x speed.
-      // A 10-minute video would take ~50 minutes — set timeout generously.
+      // Watchdog timeout
       let execDone = false;
       const watchdogTimer = setTimeout(
         () => {

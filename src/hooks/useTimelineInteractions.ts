@@ -95,6 +95,12 @@ export function useTimelineInteractions({
 
       const longPressTimer = setTimeout(() => {
         if (!isLongPressCancelled && markersRef.current.length > 0) {
+          isScrubbingRef.current = false;
+          lastScrubTimeRef.current = undefined;
+          document.removeEventListener("pointerup", cancelLongPress);
+          document.removeEventListener("pointercancel", cancelLongPress);
+          document.removeEventListener("pointermove", handleMove);
+
           if (window.confirm("Clear all markers?")) {
             setMarkers([]);
           }
@@ -471,8 +477,6 @@ export function useTimelineInteractions({
         seekVideo(lastScrubTimeRef.current);
       }
 
-      // Cleanup masks and cuts that have been shrunk to 0 (achieved via snapping).
-      // We require cuts/masks to be at least 5 pixels wide to prevent accidental creation when scrolling vertically on mobile.
       let threshold = 0.01;
       if (containerRef.current && duration > 0) {
         threshold =

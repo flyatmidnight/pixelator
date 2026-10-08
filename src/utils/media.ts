@@ -3,10 +3,10 @@ export function getMediaWidth(
 ): number {
   if (!media) return 1;
   if (media instanceof HTMLVideoElement) {
-    return media.videoWidth ?? 1;
+    return media.videoWidth || 1;
   }
   if (media instanceof HTMLImageElement) {
-    return media.naturalWidth ?? 1;
+    return media.naturalWidth || 1;
   }
   return 1;
 }
@@ -16,10 +16,10 @@ export function getMediaHeight(
 ): number {
   if (!media) return 1;
   if (media instanceof HTMLVideoElement) {
-    return media.videoHeight ?? 1;
+    return media.videoHeight || 1;
   }
   if (media instanceof HTMLImageElement) {
-    return media.naturalHeight ?? 1;
+    return media.naturalHeight || 1;
   }
   return 1;
 }
@@ -42,6 +42,11 @@ export function getMediaDuration(
     return media.duration ?? 0;
   }
   return 0;
+}
+
+export function getDynamicSeekTime(duration: number): number {
+  const d = Math.max(duration, 0) || 100;
+  return Math.max(1, Math.min(10, Math.round(d / 10)));
 }
 
 export function getMediaPaused(

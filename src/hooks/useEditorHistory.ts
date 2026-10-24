@@ -1,11 +1,18 @@
 import { useEffect } from "react";
+import { useStore } from "zustand";
 import { useEditorStore } from "@/store/editorStore";
 
 export function useEditorHistory() {
-  const undo = useEditorStore.temporal.getState().undo;
-  const redo = useEditorStore.temporal.getState().redo;
-  const pastStates = useEditorStore.temporal.getState().pastStates;
-  const futureStates = useEditorStore.temporal.getState().futureStates;
+  const undo = useStore(useEditorStore.temporal, (state) => state.undo);
+  const redo = useStore(useEditorStore.temporal, (state) => state.redo);
+  const pastStates = useStore(
+    useEditorStore.temporal,
+    (state) => state.pastStates,
+  );
+  const futureStates = useStore(
+    useEditorStore.temporal,
+    (state) => state.futureStates,
+  );
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

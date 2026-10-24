@@ -1,29 +1,17 @@
-import React from "react";
-import { TimelineTrack } from "./TimelineTrack";
-import { TimelineRegion } from "./TimelineRegion";
-import { Cut } from "@/types";
+import { memo } from "react";
+import { TimelineTrack } from "@/components/timeline/TimelineTrack";
+import { TimelineRegion } from "@/components/timeline/TimelineRegion";
+import { CutTrackRowProps } from "@/utils/types";
+import { calculateRegionPercentage } from "@/utils/timeline";
 
-interface CutTrackRowProps {
-  cutsEnabled: boolean;
-  cuts: Cut[];
-  duration: number;
-  handleCutsTrackMouseDown: (e: React.PointerEvent<HTMLDivElement>) => void;
-  startCutDrag: (
-    e: React.PointerEvent<HTMLDivElement>,
-    id: string,
-    type: "start" | "end" | "both",
-  ) => void;
-  setCuts: React.Dispatch<React.SetStateAction<Cut[]>>;
-}
-
-export const CutTrackRow: React.FC<CutTrackRowProps> = ({
+export const CutTrackRow = memo(function CutTrackRow({
   cutsEnabled,
   cuts,
   duration,
   handleCutsTrackMouseDown,
   startCutDrag,
   setCuts,
-}) => {
+}: CutTrackRowProps) {
   return (
     <TimelineTrack
       label="Cuts"
@@ -32,8 +20,11 @@ export const CutTrackRow: React.FC<CutTrackRowProps> = ({
       onPointerDown={handleCutsTrackMouseDown}
     >
       {cuts.map((cut) => {
-        const leftPct = (cut.startTime / duration) * 100;
-        const widthPct = ((cut.endTime - cut.startTime) / duration) * 100;
+        const { leftPct, widthPct } = calculateRegionPercentage(
+          cut.startTime,
+          cut.endTime,
+          duration,
+        );
 
         return (
           <TimelineRegion
@@ -43,7 +34,7 @@ export const CutTrackRow: React.FC<CutTrackRowProps> = ({
             widthPct={widthPct}
             colorClass="bg-red-500/20"
             hoverColorClass="hover:bg-red-500/30"
-            borderColorClass="border-red-500/50"
+            borderColor="rgba(239,68,68,0.5)"
             onDragBoth={(e, id) => startCutDrag(e, id, "both")}
             onDragStartHandle={(e, id) => startCutDrag(e, id, "start")}
             onDragEndHandle={(e, id) => startCutDrag(e, id, "end")}
@@ -56,4 +47,4 @@ export const CutTrackRow: React.FC<CutTrackRowProps> = ({
       })}
     </TimelineTrack>
   );
-};
+});

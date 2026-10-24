@@ -1,38 +1,13 @@
-import React from "react";
+import { memo, useRef, PointerEvent } from "react";
+import { TimelineRegionProps } from "@/utils/types";
 
-interface TimelineRegionProps {
-  id: string;
-  leftPct: number;
-  widthPct: number;
-
-  // Styling
-  colorClass: string; // e.g. "bg-white/20"
-  hoverColorClass: string; // e.g. "hover:bg-white/30"
-  borderColorClass: string; // e.g. "border-white"
-
-  // Snap Guides (for Masks)
-  showGuides?: boolean;
-  guideLeftColorClass?: string;
-  guideRightColorClass?: string;
-  isHoveredOrDragging?: boolean;
-
-  // Event Handlers
-  onDragBoth: (e: React.PointerEvent<HTMLDivElement>, id: string) => void;
-  onDragStartHandle: (
-    e: React.PointerEvent<HTMLDivElement>,
-    id: string,
-  ) => void;
-  onDragEndHandle: (e: React.PointerEvent<HTMLDivElement>, id: string) => void;
-  onDoubleClick: (e: React.MouseEvent, id: string) => void;
-}
-
-export const TimelineRegion: React.FC<TimelineRegionProps> = ({
+export const TimelineRegion = memo(function TimelineRegion({
   id,
   leftPct,
   widthPct,
   colorClass,
   hoverColorClass,
-  borderColorClass,
+  borderColor,
   showGuides = false,
   guideLeftColorClass = "",
   guideRightColorClass = "",
@@ -41,20 +16,20 @@ export const TimelineRegion: React.FC<TimelineRegionProps> = ({
   onDragStartHandle,
   onDragEndHandle,
   onDoubleClick,
-}) => {
+}: TimelineRegionProps) {
   const guideVisibility = isHoveredOrDragging
     ? "opacity-100"
     : "opacity-0 group-hover/region:opacity-100";
 
-  const lastTapRef = React.useRef<number>(0);
+  const lastTapRef = useRef<number>(0);
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     const now = Date.now();
     const DOUBLE_TAP_DELAY = 300;
     if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
       // Double tap!
       lastTapRef.current = 0;
-      onDoubleClick(e as unknown as React.MouseEvent, id);
+      onDoubleClick(e, id);
     } else {
       lastTapRef.current = now;
       onDragBoth(e, id);
@@ -63,10 +38,15 @@ export const TimelineRegion: React.FC<TimelineRegionProps> = ({
 
   return (
     <div
-      className={`group/region pointer-events-auto absolute bottom-0 top-0 flex cursor-grab touch-pan-y items-center rounded-sm border-x transition-colors active:cursor-grabbing ${colorClass} ${hoverColorClass} ${borderColorClass}`}
+      className={`group/region pointer-events-auto absolute bottom-0 top-0 flex cursor-grab touch-pan-y items-center transition-colors active:cursor-grabbing ${colorClass} ${hoverColorClass}`}
       style={{
         left: `${leftPct}%`,
         width: `${widthPct}%`,
+        // Inset box-shadow draws the left/right "border" INSIDE the element's
+        // box. Unlike CSS border-x, this never adds physical pixels between
+        // two adjacent regions, so touching cuts have zero visual gap at any
+        // zoom level.
+        boxShadow: `inset 1px 0 0 0 ${borderColor}, inset -1px 0 0 0 ${borderColor}`,
       }}
       onPointerDown={handlePointerDown}
       // Native onDoubleClick kept as a fallback for desktop, though handlePointerDown will often catch it first.
@@ -96,4 +76,4 @@ export const TimelineRegion: React.FC<TimelineRegionProps> = ({
       />
     </div>
   );
-};
+});

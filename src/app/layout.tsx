@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -10,11 +11,16 @@ export const metadata: Metadata = {
 export default function RootLayout({
   children,
 }: Readonly<{
-  children: React.ReactNode;
+  children: ReactNode;
 }>) {
   return (
-    <html lang="en" style={{ colorScheme: "dark" }}>
-      <body className="bg-[#0a0a0a] text-white antialiased">{children}</body>
+    <html lang="en" style={{ colorScheme: "dark" }} suppressHydrationWarning>
+      <body
+        className="bg-[#0a0a0a] text-white antialiased"
+        suppressHydrationWarning
+      >
+        {children}
+      </body>
     </html>
   );
 }

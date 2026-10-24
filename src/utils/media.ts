@@ -1,3 +1,7 @@
+/**
+ * Media extraction and capability utilities.
+ */
+
 export function getMediaWidth(
   media: HTMLVideoElement | HTMLImageElement | null | undefined,
 ): number {
@@ -57,4 +61,56 @@ export function getMediaPaused(
     return media.paused ?? true;
   }
   return true;
+}
+
+/**
+ * Normalizes file MIME type based on extension for mobile browsers that drop MIME types.
+ */
+export function resolveMediaFile(file: File): File {
+  if (file.type.startsWith("video/") || file.type.startsWith("image/")) {
+    return file;
+  }
+
+  if (/\.(mp4|webm|mov|avi|mkv|m4v|3gp)$/i.test(file.name)) {
+    Object.defineProperty(file, "type", {
+      value: "video/mp4",
+      writable: false,
+    });
+    return file;
+  }
+  if (/\.(jpg|jpeg|png|gif|webp|heic|heif|bmp|tiff|avif)$/i.test(file.name)) {
+    Object.defineProperty(file, "type", {
+      value: "image/jpeg",
+      writable: false,
+    });
+    return file;
+  }
+  return file;
+}
+
+/**
+ * Checks whether the browser's native media pipeline can decode and play the file directly.
+ */
+export async function canBrowserPlay(file: File): Promise<boolean> {
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    const url = URL.createObjectURL(file);
+    const cleanup = () => URL.revokeObjectURL(url);
+    const timeout = setTimeout(() => {
+      cleanup();
+      resolve(false);
+    }, 3000);
+    video.onloadedmetadata = () => {
+      clearTimeout(timeout);
+      cleanup();
+      resolve(true);
+    };
+    video.onerror = () => {
+      clearTimeout(timeout);
+      cleanup();
+      resolve(false);
+    };
+    video.src = url;
+    video.load();
+  });
 }

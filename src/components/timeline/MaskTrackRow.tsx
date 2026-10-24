@@ -1,23 +1,13 @@
-import React from "react";
-import { TimelineTrack } from "./TimelineTrack";
-import { TimelineRegion } from "./TimelineRegion";
-import { Mask } from "@/types";
+import { memo } from "react";
+import { TimelineTrack } from "@/components/timeline/TimelineTrack";
+import { TimelineRegion } from "@/components/timeline/TimelineRegion";
+import { MaskTrackRowProps } from "@/utils/types";
+import {
+  calculateRegionPercentage,
+  detectRegionOverlaps,
+} from "@/utils/timeline";
 
-interface MaskTrackRowProps {
-  mask: Mask;
-  index: number;
-  duration: number;
-  draggingMaskId: string | null;
-  masks: Mask[];
-  startDrag: (
-    e: React.PointerEvent<HTMLDivElement>,
-    id: string,
-    type: "start" | "end" | "both",
-  ) => void;
-  setMasks: React.Dispatch<React.SetStateAction<Mask[]>>;
-}
-
-export const MaskTrackRow: React.FC<MaskTrackRowProps> = ({
+export const MaskTrackRow = memo(function MaskTrackRow({
   mask,
   index,
   duration,
@@ -25,52 +15,71 @@ export const MaskTrackRow: React.FC<MaskTrackRowProps> = ({
   masks,
   startDrag,
   setMasks,
-}) => {
-  const leftPct = (mask.startTime / duration) * 100;
-  const widthPct = ((mask.endTime - mask.startTime) / duration) * 100;
+  isSelected,
+  onSelect,
+}: MaskTrackRowProps) {
+  const { leftPct, widthPct } = calculateRegionPercentage(
+    mask.startTime,
+    mask.endTime,
+    duration,
+  );
 
   const isHoveredOrDragging = draggingMaskId === mask.id;
-
   const visualThreshold = Math.max(0.05, duration * 0.01);
-
-  const leftOverlaps = masks.some(
-    (m) =>
-      m.id !== mask.id &&
-      (Math.abs(m.startTime - mask.startTime) <= visualThreshold ||
-        Math.abs(m.endTime - mask.startTime) <= visualThreshold),
-  );
-  const rightOverlaps = masks.some(
-    (m) =>
-      m.id !== mask.id &&
-      (Math.abs(m.startTime - mask.endTime) <= visualThreshold ||
-        Math.abs(m.endTime - mask.endTime) <= visualThreshold),
+  const { leftOverlaps, rightOverlaps } = detectRegionOverlaps(
+    masks,
+    mask,
+    visualThreshold,
   );
 
   return (
-    <TimelineTrack label={`Mask ${index + 1}`} emoji="🎭" isVisible={true}>
-      <TimelineRegion
-        id={mask.id}
-        leftPct={leftPct}
-        widthPct={widthPct}
-        colorClass="bg-white/20"
-        hoverColorClass="hover:bg-white/30"
-        borderColorClass="border-white/50"
-        showGuides={true}
-        guideLeftColorClass={
-          leftOverlaps ? "border-green-400" : "border-white/60"
-        }
-        guideRightColorClass={
-          rightOverlaps ? "border-green-400" : "border-white/60"
-        }
-        isHoveredOrDragging={isHoveredOrDragging}
-        onDragBoth={(e, id) => startDrag(e, id, "both")}
-        onDragStartHandle={(e, id) => startDrag(e, id, "start")}
-        onDragEndHandle={(e, id) => startDrag(e, id, "end")}
-        onDoubleClick={(e, id) => {
+    <div data-mask-track className="contents">
+      <TimelineTrack
+        label={`Mask ${index + 1}`}
+        emoji="🎭"
+        isVisible={true}
+        onPointerDown={(e) => {
           e.stopPropagation();
-          setMasks((prev) => prev.filter((m) => m.id !== id));
+          onSelect?.(mask.id);
         }}
-      />
-    </TimelineTrack>
+      >
+        <TimelineRegion
+          id={mask.id}
+          leftPct={leftPct}
+          widthPct={widthPct}
+          colorClass={isSelected ? "bg-blue-500/25" : "bg-white/20"}
+          hoverColorClass={
+            isSelected ? "hover:bg-blue-500/35" : "hover:bg-white/30"
+          }
+          borderColor={
+            isSelected ? "rgba(59,130,246,0.9)" : "rgba(255,255,255,0.5)"
+          }
+          showGuides={true}
+          guideLeftColorClass={
+            leftOverlaps ? "border-green-400" : "border-white/60"
+          }
+          guideRightColorClass={
+            rightOverlaps ? "border-green-400" : "border-white/60"
+          }
+          isHoveredOrDragging={isHoveredOrDragging}
+          onDragBoth={(e, id) => {
+            onSelect?.(id);
+            startDrag(e, id, "both");
+          }}
+          onDragStartHandle={(e, id) => {
+            onSelect?.(id);
+            startDrag(e, id, "start");
+          }}
+          onDragEndHandle={(e, id) => {
+            onSelect?.(id);
+            startDrag(e, id, "end");
+          }}
+          onDoubleClick={(e, id) => {
+            e.stopPropagation();
+            setMasks((prev) => prev.filter((m) => m.id !== id));
+          }}
+        />
+      </TimelineTrack>
+    </div>
   );
-};
+});

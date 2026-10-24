@@ -1,27 +1,11 @@
-import React from "react";
-import { Mask } from "@/types";
+import { FC } from "react";
+import { Lock, X } from "lucide-react";
+import { ResizeHandles } from "@/components/crop/ResizeHandles";
 import { getMediaWidth, getMediaHeight } from "@/utils/media";
-import { ResizeHandles } from "./ResizeHandles";
+import { calculateMaskRadius } from "@/utils/processor";
+import { MasksOverlayProps } from "@/utils/types";
 
-interface MasksOverlayProps {
-  masks: Mask[];
-  masksContainerRef: React.RefObject<HTMLDivElement>;
-  playerRef: React.RefObject<HTMLVideoElement | HTMLImageElement | null>;
-  videoRect: { width: number; height: number } | null;
-  isPaused: boolean;
-  isCropLocked: boolean;
-  selectedMaskId: string | null;
-  setSelectedMaskId: (id: string | null) => void;
-  setMasks: React.Dispatch<React.SetStateAction<Mask[]>>;
-  handleMouseDown: (e: React.PointerEvent) => void;
-  handleResizeStart: (
-    e: React.PointerEvent,
-    maskId: string,
-    type: string,
-  ) => void;
-}
-
-export const MasksOverlay: React.FC<MasksOverlayProps> = ({
+export const MasksOverlay: FC<MasksOverlayProps> = ({
   masks,
   masksContainerRef,
   playerRef,
@@ -36,27 +20,19 @@ export const MasksOverlay: React.FC<MasksOverlayProps> = ({
 }) => {
   if (!videoRect) return null;
 
-  const renderHandles = (maskId: string) => {
-    if (selectedMaskId !== maskId || !isCropLocked) return null;
-    return (
-      <ResizeHandles
-        color="green"
-        onResizeStart={(e, type) => handleResizeStart(e, maskId, type)}
-      />
-    );
-  };
+  const media = playerRef.current;
+  if (!media) return null;
+
+  const mediaWidth = getMediaWidth(media);
+  const mediaHeight = getMediaHeight(media);
+  if (!mediaWidth || !mediaHeight) return null;
+
+  const sx = videoRect.width / mediaWidth;
+  const sy = videoRect.height / mediaHeight;
 
   return (
     <div ref={masksContainerRef}>
       {masks.map((mask, index) => {
-        const media = playerRef.current;
-        if (!media) return null;
-
-        const mediaWidth = getMediaWidth(media);
-        const mediaHeight = getMediaHeight(media);
-
-        const sx = videoRect.width / mediaWidth;
-        const sy = videoRect.height / mediaHeight;
         const dl = mask.x * sx;
         const dt = mask.y * sy;
         const dw = mask.width * sx;
@@ -69,7 +45,7 @@ export const MasksOverlay: React.FC<MasksOverlayProps> = ({
               isPaused
                 ? isCropLocked
                   ? selectedMaskId === mask.id
-                    ? "z-10 cursor-move border-green-500 shadow-[0_0_0_1px_rgba(34,197,94,1)]"
+                    ? "z-10 cursor-move border-blue-500"
                     : "cursor-move border-gray-500/60"
                   : "cursor-not-allowed border-gray-500/60"
                 : "border-transparent"
@@ -79,12 +55,9 @@ export const MasksOverlay: React.FC<MasksOverlayProps> = ({
               top: dt,
               width: dw,
               height: dh,
-              borderRadius: mask.radius
-                ? `${(mask.radius / 100) * (Math.min(dw, dh) / 2)}px`
-                : 0,
+              borderRadius: `${calculateMaskRadius(dw, dh, mask.radius)}px`,
               pointerEvents: isPaused ? "auto" : "none",
             }}
-
             onPointerDown={(e) => {
               if (!isCropLocked) {
                 e.stopPropagation();
@@ -92,7 +65,7 @@ export const MasksOverlay: React.FC<MasksOverlayProps> = ({
                 return;
               }
               e.stopPropagation();
-              handleMouseDown(e);
+              handleMouseDown(e, mask);
             }}
           >
             {isPaused && !isCropLocked && (
@@ -101,26 +74,7 @@ export const MasksOverlay: React.FC<MasksOverlayProps> = ({
                 style={{ borderRadius: "inherit" }}
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-900/90 text-white shadow-lg">
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect
-                      x="3"
-                      y="11"
-                      width="18"
-                      height="11"
-                      rx="2"
-                      ry="2"
-                    ></rect>
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                  </svg>
+                  <Lock className="h-4 w-4" />
                 </div>
               </div>
             )}
@@ -140,22 +94,17 @@ export const MasksOverlay: React.FC<MasksOverlayProps> = ({
                     }}
                     onPointerDown={(e) => e.stopPropagation()}
                   >
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <line x1="18" y1="6" x2="6" y2="18"></line>
-                      <line x1="6" y1="6" x2="18" y2="18"></line>
-                    </svg>
+                    <X className="h-3 w-3" />
                   </button>
                 )}
-                {renderHandles(mask.id)}
+                {isCropLocked && selectedMaskId === mask.id && (
+                  <ResizeHandles
+                    color="blue"
+                    onResizeStart={(e, type) =>
+                      handleResizeStart(e, mask.id, type)
+                    }
+                  />
+                )}
               </>
             )}
           </div>

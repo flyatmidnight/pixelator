@@ -1,21 +1,18 @@
-import React from "react";
-import { cx } from "@/utils/cx";
+import { ElementType } from "react";
+import { ButtonProps } from "@/utils/types";
 
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "outline" | "ghost" | "danger";
-  size?: "sm" | "md" | "lg" | "icon";
-}
-
-export function Button({
+export function Button<E extends ElementType = "button">({
+  as,
   className = "",
   variant = "primary",
   size = "md",
   children,
   disabled,
   ...props
-}: ButtonProps) {
+}: ButtonProps<E>) {
+  const Component = as ?? "button";
   const baseStyles =
-    "inline-flex items-center justify-center rounded transition-colors font-medium focus:outline-none";
+    "inline-flex items-center justify-center rounded transition-colors font-medium focus:outline-none leading-none";
 
   const variants = {
     primary:
@@ -28,6 +25,7 @@ export function Button({
       "bg-transparent text-gray-400 hover:bg-bg-secondary hover:text-white",
     danger:
       "bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/50",
+    none: "",
   };
 
   const sizes = {
@@ -35,21 +33,16 @@ export function Button({
     md: "px-4 py-2 text-sm",
     lg: "px-6 py-3 text-base",
     icon: "p-2", // square for icons
+    none: "",
   };
 
   return (
-    <button
-      className={cx(
-        baseStyles,
-        variants[variant],
-        sizes[size],
-        disabled && "cursor-not-allowed opacity-60",
-        className,
-      )}
+    <Component
+      className={`${baseStyles} ${variants[variant] ?? ""} ${sizes[size] ?? ""} ${disabled ? "cursor-not-allowed opacity-60" : ""} ${className}`}
       disabled={disabled}
       {...props}
     >
       {children}
-    </button>
+    </Component>
   );
 }

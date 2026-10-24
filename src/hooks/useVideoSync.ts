@@ -1,0 +1,170 @@
+import { useEffect, useRef } from "react";
+import { formatDuration } from "@/utils/formatters";
+import { UseVideoSyncProps } from "@/utils/types";
+
+export function useVideoSync({
+  playerRef,
+  isVideo,
+  duration,
+  setDuration,
+  cuts,
+  cutsEnabled,
+  masksRef,
+  masksContainerRef,
+  timeDisplayRef,
+  setIsPaused,
+  setHardwareError,
+  lastScrubTimeRef,
+}: UseVideoSyncProps) {
+  const hardwareErrorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    if (!isVideo) {
+      setIsPaused(true);
+      return;
+    }
+
+    const video = playerRef.current;
+    if (!video || !(video instanceof HTMLVideoElement)) return;
+
+    const handlePlay = () => {
+      setIsPaused(false);
+      if (hardwareErrorTimeoutRef.current)
+        clearTimeout(hardwareErrorTimeoutRef.current);
+    };
+
+    const handlePause = () => {
+      setIsPaused(true);
+    };
+
+    const handleWaiting = () => {
+      // If the video is waiting for more than 2.5 seconds, it's highly likely a hardware decoder deadlock
+      if (hardwareErrorTimeoutRef.current)
+        clearTimeout(hardwareErrorTimeoutRef.current);
+      hardwareErrorTimeoutRef.current = setTimeout(() => {
+        setHardwareError(true);
+      }, 2500);
+    };
+
+    const handlePlaying = () => {
+      if (hardwareErrorTimeoutRef.current)
+        clearTimeout(hardwareErrorTimeoutRef.current);
+    };
+
+    const handleSeeked = () => {
+      if (hardwareErrorTimeoutRef.current)
+        clearTimeout(hardwareErrorTimeoutRef.current);
+    };
+
+    video.addEventListener("play", handlePlay);
+    video.addEventListener("pause", handlePause);
+    video.addEventListener("waiting", handleWaiting);
+    video.addEventListener("playing", handlePlaying);
+    video.addEventListener("seeked", handleSeeked);
+
+    let rafId: number;
+    let lastSkippedCutId: string | null = null;
+
+    const updateDOM = () => {
+      if (playerRef.current && isVideo) {
+        const videoElement = playerRef.current;
+        if (!(videoElement instanceof HTMLVideoElement)) return;
+        if (!videoElement.paused && lastScrubTimeRef?.current !== undefined) {
+          lastScrubTimeRef.current = undefined;
+        }
+        const ct =
+          lastScrubTimeRef?.current !== undefined
+            ? lastScrubTimeRef.current
+            : videoElement.currentTime;
+
+        // Active skip logic for cuts
+        if (
+          videoElement.duration &&
+          Number.isFinite(videoElement.duration) &&
+          Math.abs(videoElement.duration - duration) > 0.001
+        ) {
+          setDuration(videoElement.duration);
+        }
+
+        if (cutsEnabled && !videoElement.paused) {
+          const activeCut = cuts.find(
+            (c) => ct >= c.startTime && ct < c.endTime,
+          );
+          if (activeCut) {
+            if (lastSkippedCutId !== activeCut.id) {
+              const targetTime = activeCut.endTime + 0.01;
+              videoElement.currentTime = targetTime;
+              lastSkippedCutId = activeCut.id;
+            }
+          } else {
+            lastSkippedCutId = null;
+          }
+        }
+
+        // Sync time display instantly
+        if (timeDisplayRef.current) {
+          let expectedText = "";
+          if (cutsEnabled && cuts.length > 0) {
+            let totalCutTime = 0;
+            cuts.forEach((c) => {
+              totalCutTime += Math.abs(c.endTime - c.startTime);
+            });
+            const expectedDuration = Math.max(0, duration - totalCutTime);
+            expectedText = ` (~${formatDuration(expectedDuration, duration)})`;
+          }
+          const formatted = `${formatDuration(ct, duration)} / ${formatDuration(duration, duration)}${expectedText}`;
+          if (timeDisplayRef.current.innerText !== formatted) {
+            timeDisplayRef.current.innerText = formatted;
+          }
+        }
+
+        // Sync mask visibility based on current time
+        if (masksContainerRef.current) {
+          const maskElements = masksContainerRef.current.children;
+          masksRef.current.forEach((m, index) => {
+            const el = maskElements[index] as HTMLElement;
+            if (el) {
+              const targetDisplay =
+                ct >= m.startTime - 0.001 && ct <= m.endTime + 0.001
+                  ? "block"
+                  : "none";
+              if (el.style.display !== targetDisplay) {
+                el.style.display = targetDisplay;
+              }
+            }
+          });
+        }
+      }
+      rafId = requestAnimationFrame(updateDOM);
+    };
+
+    rafId = requestAnimationFrame(updateDOM);
+
+    return () => {
+      if (video) {
+        video.removeEventListener("play", handlePlay);
+        video.removeEventListener("pause", handlePause);
+        video.removeEventListener("waiting", handleWaiting);
+        video.removeEventListener("playing", handlePlaying);
+        video.removeEventListener("seeked", handleSeeked);
+      }
+      if (hardwareErrorTimeoutRef.current) {
+        clearTimeout(hardwareErrorTimeoutRef.current);
+      }
+      cancelAnimationFrame(rafId);
+    };
+  }, [
+    duration,
+    cuts,
+    cutsEnabled,
+    isVideo,
+    playerRef,
+    setDuration,
+    setIsPaused,
+    setHardwareError,
+    masksRef,
+    masksContainerRef,
+    timeDisplayRef,
+    lastScrubTimeRef,
+  ]);
+}

@@ -1,26 +1,25 @@
-import React from "react";
+import { memo } from "react";
+import { TimelineTrackProps } from "@/utils/types";
 
-interface TimelineTrackProps {
-  label: string;
-  emoji: string;
-  isVisible: boolean;
-  onPointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
-  children: React.ReactNode;
-}
-
-export const TimelineTrack: React.FC<TimelineTrackProps> = ({
+export const TimelineTrack = memo(function TimelineTrack({
   label,
   emoji,
   isVisible,
   onPointerDown,
   children,
-}) => {
+}: TimelineTrackProps) {
   return (
     <div
-      className={`overflow-clip transition-all duration-300 ease-in-out ${isVisible ? "max-h-[60px] opacity-100" : "max-h-0 opacity-0"}`}
+      data-timeline-track
+      data-visible={isVisible ? "true" : "false"}
+      className={`overflow-clip transition-all duration-300 ease-in-out ${
+        isVisible
+          ? "max-h-12 opacity-100"
+          : "pointer-events-none invisible -mt-2 max-h-0 opacity-0"
+      }`}
     >
       <div
-        className="group relative flex h-10 cursor-pointer touch-pan-y items-center rounded-md border border-gray-800 bg-[#25262b]"
+        className="group relative flex h-10 cursor-pointer touch-pan-y items-center rounded-md border border-gray-700/60 bg-[#25262b]"
         onPointerDown={onPointerDown}
       >
         {/* Watermark */}
@@ -39,4 +38,4 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
       </div>
     </div>
   );
-};
+});

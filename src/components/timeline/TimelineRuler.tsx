@@ -1,214 +1,238 @@
-import React from "react";
+import { memo, useState, useLayoutEffect } from "react";
+import { TimelineRulerProps } from "@/utils/types";
+import {
+  getDynamicInterval,
+  getMinorInterval,
+  calculateRulerTicks,
+  calculateLabelStride,
+} from "@/utils/timeline";
+import {
+  formatTimeParts,
+  formatTimePlain,
+  getDecimals,
+} from "@/utils/formatters";
+import { measureTextWidth } from "@/utils/libs";
 
-interface TimelineRulerProps {
-  duration: number;
-  zoom: number;
-  scrollContainerRef: React.RefObject<HTMLDivElement>;
-  containerRef: React.RefObject<HTMLDivElement>;
-  handleTimelineMouseDown: (e: React.PointerEvent<HTMLDivElement>) => void;
-}
-
-export const TimelineRuler: React.FC<TimelineRulerProps> = ({
+export const TimelineRuler = memo(function TimelineRuler({
   duration,
   zoom,
   scrollContainerRef,
   containerRef,
   handleTimelineMouseDown,
-}) => {
-  const formatTime = (
-    seconds: number,
-    decimals: number = 0,
-    interval: number = 1,
-  ) => {
-    const totalMs = Math.round(seconds * 1000);
+}: TimelineRulerProps) {
+  const [scrollLeft, setScrollLeft] = useState(0);
+  const [clientWidth, setClientWidth] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1000,
+  );
 
-    const renderParts = (parts: { val: string; unit: string }[]) => (
-      <span className="flex items-baseline justify-center gap-[2px]">
-        {parts.map((p, i) => (
-          <span key={i} className="flex items-baseline">
-            <span className="font-medium tabular-nums">{p.val}</span>
-            <span className="ml-[1px] text-[8px] font-normal tracking-wide text-gray-500">
-              {p.unit}
-            </span>
-          </span>
-        ))}
-      </span>
-    );
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const updateScroll = () => {
+      setScrollLeft(el.scrollLeft);
+      setClientWidth(el.getBoundingClientRect().width);
+    };
+    updateScroll();
+    el.addEventListener("scroll", updateScroll, { passive: true });
+    window.addEventListener("resize", updateScroll);
 
-    if (totalMs === 0) return renderParts([{ val: "0", unit: "s" }]);
-
-    const h = Math.floor(totalMs / 3600000);
-    const m = Math.floor((totalMs % 3600000) / 60000);
-    const s = Math.floor((totalMs % 60000) / 1000);
-    const ms = totalMs % 1000;
-
-    const parts = [];
-    if (h > 0) parts.push({ val: h.toString(), unit: "h" });
-    if (m > 0) parts.push({ val: m.toString(), unit: "m" });
-
-    const secNum = s + ms / 1000;
-    const hasHigherUnit = parts.length > 0;
-    const showSeconds = !hasHigherUnit || decimals > 0 || interval < 60;
-    if (showSeconds && (secNum > 0 || !hasHigherUnit || decimals > 0)) {
-      const formattedVal =
-        decimals === 0
-          ? Math.floor(secNum).toString()
-          : secNum.toFixed(decimals);
-      parts.push({ val: formattedVal, unit: "s" });
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => updateScroll());
+      resizeObserver.observe(el);
     }
 
-    return renderParts(parts);
-  };
+    return () => {
+      el.removeEventListener("scroll", updateScroll);
+      window.removeEventListener("resize", updateScroll);
+      resizeObserver?.disconnect();
+    };
+  }, [scrollContainerRef, zoom]);
 
   const visibleDuration = duration / zoom;
   const maxMarkersVisible =
     typeof window !== "undefined" && window.innerWidth < 640 ? 5 : 10;
-  const targetMajor = Math.max(0.1, visibleDuration / maxMarkersVisible);
-
-  const niceIntervals = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
-  let majorInterval = niceIntervals[niceIntervals.length - 1];
-
-  for (const interval of niceIntervals) {
-    if (targetMajor <= interval * 1.5) {
-      majorInterval = interval;
-      break;
-    }
-  }
+  const targetMajor = Math.max(0.000001, visibleDuration / maxMarkersVisible);
+  const majorInterval = getDynamicInterval(targetMajor);
 
   const screenWidth =
-    scrollContainerRef.current?.clientWidth ||
+    scrollContainerRef.current?.getBoundingClientRect().width ||
+    clientWidth ||
     (typeof window !== "undefined" ? window.innerWidth : 1000);
   const timePerPixel = visibleDuration / screenWidth;
-  const minMinorGap = 10 * timePerPixel;
+  const minMinorGap = 8 * timePerPixel; // 8px minimum physical spacing between minor ticks
 
-  let displayDecimals = 0;
-  if (majorInterval < 0.05) displayDecimals = 3;
-  else if (majorInterval < 0.1) displayDecimals = 2;
-  else if (majorInterval < 1) displayDecimals = 1;
-  else displayDecimals = 0;
+  const displayDecimals = getDecimals(majorInterval);
+  const minorInterval = getMinorInterval(majorInterval, minMinorGap);
 
-  let minorInterval = majorInterval;
-  const majorIndex = niceIntervals.indexOf(majorInterval);
+  // Viewport virtualization: only generate ticks for the visible window + 20% buffer.
+  // 1. When zoom <= 1.05, the entire duration is in view, so virtualization is disabled
+  //    to guarantee all ticks from 0s to duration are completely rendered.
+  // 2. When zoom > 1.05, content width is calculated mathematically as `screenWidth * zoom`
+  //    rather than reading stale DOM `scrollWidth` during render, which causes truncated ticks.
+  const isVirtual = zoom > 1.05;
+  const timelineContentWidth = screenWidth * zoom;
+  const currentScrollLeft = Math.max(
+    0,
+    Math.min(scrollLeft, Math.max(0, timelineContentWidth - screenWidth)),
+  );
 
-  if (majorIndex > 0) {
-    for (let i = majorIndex - 1; i >= 0; i--) {
-      const candidate = niceIntervals[i];
-      if (candidate >= minMinorGap) {
-        if (
-          Math.abs(majorInterval % candidate) < 0.001 ||
-          Math.abs((majorInterval % candidate) - candidate) < 0.001
-        ) {
-          minorInterval = candidate;
-        }
-      } else {
-        break;
-      }
-    }
-  }
+  const visibleStartTime = isVirtual
+    ? Math.max(
+        0,
+        (currentScrollLeft / timelineContentWidth) * duration -
+          visibleDuration * 0.2,
+      )
+    : 0;
 
-  const majorMarkers = [];
-  const minorMarkers = [];
-  const steps = Math.ceil(duration / minorInterval);
-  const tickClearanceTime = 4 * timePerPixel;
+  const visibleEndTime = isVirtual
+    ? Math.min(
+        duration,
+        ((currentScrollLeft + screenWidth) / timelineContentWidth) * duration +
+          visibleDuration * 0.2,
+      )
+    : duration;
 
-  for (let step = 0; step <= steps; step++) {
-    const t = Math.round(step * minorInterval * 10000) / 10000;
-    if (t > duration) break;
+  const startStep = Math.max(0, Math.floor(visibleStartTime / minorInterval));
+  const endStep = Math.min(
+    Math.ceil(duration / minorInterval),
+    Math.ceil(visibleEndTime / minorInterval),
+  );
 
-    if (Math.abs(duration - t) < Math.max(0.001, tickClearanceTime)) {
-      continue;
-    }
+  const { majorMarkers, minorMarkers } = calculateRulerTicks({
+    duration,
+    majorInterval,
+    minorInterval,
+    startStep,
+    endStep,
+    timePerPixel,
+  });
 
-    const isMajor =
-      Math.abs(Math.round(t / majorInterval) * majorInterval - t) < 0.001;
-
-    if (isMajor) {
-      majorMarkers.push(t);
-    } else {
-      minorMarkers.push(t);
-    }
-  }
-
-  const sampleLabel =
-    majorInterval >= 3600
-      ? "1h30m"
-      : majorInterval >= 60
-        ? "50m"
-        : majorInterval >= 1
-          ? "59s"
-          : "0.9s";
-  const estimatedLabelPx = sampleLabel.length * 6 + 4;
+  const sampleLabel = formatTimePlain(
+    visibleEndTime,
+    displayDecimals,
+    majorInterval,
+  );
+  const estimatedLabelPx =
+    measureTextWidth(sampleLabel, "500 10px sans-serif") + 12;
   const pixelsPerMajorTick = majorInterval / timePerPixel;
-  let labelStride = 1;
-  while (
-    pixelsPerMajorTick / labelStride < estimatedLabelPx &&
-    labelStride < 64
-  ) {
-    labelStride *= 2;
-  }
+  const labelStride = calculateLabelStride(
+    pixelsPerMajorTick,
+    estimatedLabelPx,
+  );
+
+  const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+  const contentWidth = timelineContentWidth;
 
   return (
-    <div className="sticky top-0 z-50 h-12 w-full bg-[#1a1b1e]">
+    <div
+      data-timeline-ruler
+      className="sticky top-0 z-50 h-8 w-full bg-[#1a1b1e]"
+    >
       <div
         ref={containerRef}
-        className="relative h-8 w-full cursor-pointer touch-none"
+        className="relative h-7 w-full cursor-pointer touch-none"
         onPointerDown={handleTimelineMouseDown}
       >
         {/* Minor ticks */}
-        {minorMarkers.map((m) => (
-          <div
-            key={m}
-            className="absolute top-0 w-px bg-gray-700"
-            style={{
-              left: `${(m / duration) * 100}%`,
-              height: "4px",
-            }}
-          />
-        ))}
+        {minorMarkers.map((m) => {
+          const rawPx = duration > 0 ? (m / duration) * contentWidth : 0;
+          const tickPx = Math.round(rawPx * dpr) / dpr;
+          return (
+            <div
+              key={m}
+              className="absolute top-0 w-px -translate-x-1/2 bg-gray-700"
+              style={{
+                left: `${tickPx}px`,
+                height: "4px",
+              }}
+            />
+          );
+        })}
 
         {/* Major ticks with text */}
-        {majorMarkers.map((m, index) => {
-          const showLabel = index % labelStride === 0;
+        {majorMarkers.map((m) => {
+          const absoluteIndex = Math.round(m / majorInterval);
+          const showLabel = absoluteIndex % labelStride === 0;
+          const isAtStart = m === 0;
+          const isAtEnd = duration > 0 && (duration - m) / duration < 0.01;
+          const labelTransform = isAtStart
+            ? "translateX(0)"
+            : isAtEnd
+              ? "translateX(-100%)"
+              : "translateX(-50%)";
+
+          const rawPx = duration > 0 ? (m / duration) * contentWidth : 0;
+          const tickPx = Math.round(rawPx * dpr) / dpr;
+
           return (
             <div
               key={m}
               className="absolute top-0"
-              style={{ left: `${(m / duration) * 100}%` }}
+              style={{ left: `${tickPx}px` }}
             >
-              <div className="h-[12px] w-px bg-gray-500" />
+              <div className="h-2 w-px -translate-x-1/2 bg-gray-500" />
               {showLabel && (
                 <div
-                  className="absolute top-3 whitespace-nowrap text-[10px] text-gray-500"
-                  style={{ transform: "translateX(-50%)" }}
+                  className="absolute top-2.5 whitespace-nowrap text-[10px] font-medium text-gray-400"
+                  style={{ transform: labelTransform }}
                 >
-                  {formatTime(m, displayDecimals, majorInterval)}
+                  <span className="flex items-baseline justify-center gap-[2px]">
+                    {formatTimeParts(m, displayDecimals, majorInterval).map(
+                      (p, i) => (
+                        <span key={i} className="flex items-baseline">
+                          <span className="font-medium tabular-nums">
+                            {p.val}
+                          </span>
+                          <span className="ml-[1px] text-[8px] font-normal tracking-wide text-gray-500">
+                            {p.unit}
+                          </span>
+                        </span>
+                      ),
+                    )}
+                  </span>
                 </div>
               )}
             </div>
           );
         })}
 
-        {/* True End Marker */}
+        {/* Ending duration marker */}
         {duration > 0 && (
           <div
-            key="end-marker"
-            className="absolute top-0"
-            style={{ left: "calc(100% - 1px)" }}
+            className="absolute top-0 z-10"
+            style={{ left: "100%", transform: "translateX(-1px)" }}
           >
-            <div className="h-[12px] w-px bg-gray-500" />
-            {(!majorMarkers.length ||
-              duration - majorMarkers[majorMarkers.length - 1] >=
-                48 * timePerPixel) && (
-              <div
-                className="absolute top-3 whitespace-nowrap text-[10px] font-medium text-gray-500"
-                style={{ transform: "translateX(-50%)" }}
-              >
-                {formatTime(duration, displayDecimals, majorInterval)}
-              </div>
-            )}
+            <div className="h-2.5 w-px bg-gray-400" />
+            {majorMarkers.length > 0 &&
+              (duration - majorMarkers[majorMarkers.length - 1]) /
+                majorInterval >
+                0.2 && (
+                <div
+                  className="absolute top-2.5 whitespace-nowrap text-[10px] font-medium text-gray-500"
+                  style={{ transform: "translateX(-100%)" }}
+                >
+                  <span className="flex items-baseline justify-center gap-[2px]">
+                    {formatTimeParts(
+                      duration,
+                      displayDecimals,
+                      majorInterval,
+                    ).map((p, i) => (
+                      <span key={i} className="flex items-baseline">
+                        <span className="font-medium tabular-nums">
+                          {p.val}
+                        </span>
+                        <span className="ml-[1px] text-[8px] font-normal tracking-wide text-gray-500">
+                          {p.unit}
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              )}
           </div>
         )}
       </div>
     </div>
   );
-};
+});

@@ -1,5 +1,10 @@
-import { useEffect, useRef, useCallback } from "react";
-import { Mask, CropBox } from "@/types";
+import {
+  useEffect,
+  useRef,
+  useCallback,
+  PointerEvent as ReactPointerEvent,
+} from "react";
+import { Mask, UseDragInteractionsProps } from "@/utils/types";
 import { useEditorStore } from "@/store/editorStore";
 import {
   getMediaWidth,
@@ -8,31 +13,12 @@ import {
   getMediaDuration,
   getMediaPaused,
 } from "@/utils/media";
-import { ASPECT_RATIO_PRESETS } from "@/utils/geometry";
-
-interface UseDragInteractionsProps {
-  containerRef: React.RefObject<HTMLDivElement | null>;
-  playerRef: React.RefObject<HTMLVideoElement | HTMLImageElement | null>;
-  videoRect: {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  } | null;
-  isVideo: boolean;
-  cropBox: CropBox | null;
-  setCropBox: (arg: React.SetStateAction<CropBox | null>) => void;
-  aspectRatio: string;
-  setAspectRatio: (arg: React.SetStateAction<string>) => void;
-  setMasks: (arg: React.SetStateAction<Mask[]>) => void;
-  setSelectedMaskId: (id: string | null) => void;
-  setDrawBox: (
-    box: { x: number; y: number; w: number; h: number } | null,
-  ) => void;
-  isCropLocked: boolean;
-  toVideoSpace: (px: number, py: number) => { x: number; y: number };
-  hitTest: (px: number, py: number) => Mask | null;
-}
+import {
+  ASPECT_RATIO_PRESETS,
+  clampBoxPosition,
+  calculateDrawingBox,
+} from "@/utils/geometry";
+import { openMaskSettings } from "@/hooks/useSettingsState";
 
 export function useDragInteractions({
   containerRef,
@@ -185,28 +171,22 @@ export function useDragInteractions({
           const limitW = getMediaWidth(playerRef.current);
           const limitH = getMediaHeight(playerRef.current);
 
-          const newX = Math.max(
-            0,
-            Math.min(vid.x - cropDragOffsetRef.current.x, limitW - prev.width),
-          );
-          const newY = Math.max(
-            0,
-            Math.min(vid.y - cropDragOffsetRef.current.y, limitH - prev.height),
+          const clamped = clampBoxPosition(
+            vid.x - cropDragOffsetRef.current.x,
+            vid.y - cropDragOffsetRef.current.y,
+            prev.width,
+            prev.height,
+            { x: 0, y: 0, width: limitW, height: limitH },
           );
 
-          return { ...prev, x: Math.round(newX), y: Math.round(newY) };
+          return { ...prev, x: clamped.x, y: clamped.y };
         });
         return;
       }
 
       // Drawing new mask
       if (isDrawingRef.current) {
-        setDrawBox({
-          x: Math.min(cx, startPosRef.current.x),
-          y: Math.min(cy, startPosRef.current.y),
-          w: Math.abs(cx - startPosRef.current.x),
-          h: Math.abs(cy - startPosRef.current.y),
-        });
+        setDrawBox(calculateDrawingBox(startPosRef.current, { x: cx, y: cy }));
         return;
       }
 
@@ -286,22 +266,18 @@ export function useDragInteractions({
                 ? cropBox
                 : { x: 0, y: 0, width: limitW, height: limitH };
 
-            let newX = vid.x - dragOffsetRef.current.x;
-            let newY = vid.y - dragOffsetRef.current.y;
-
-            newX = Math.max(
-              bounds.x,
-              Math.min(newX, bounds.x + bounds.width - m.width),
-            );
-            newY = Math.max(
-              bounds.y,
-              Math.min(newY, bounds.y + bounds.height - m.height),
+            const clamped = clampBoxPosition(
+              vid.x - dragOffsetRef.current.x,
+              vid.y - dragOffsetRef.current.y,
+              m.width,
+              m.height,
+              bounds,
             );
 
             return {
               ...m,
-              x: Math.round(newX),
-              y: Math.round(newY),
+              x: clamped.x,
+              y: clamped.y,
             };
           }),
         );
@@ -359,10 +335,10 @@ export function useDragInteractions({
                 y: Math.round(by * sy),
                 width: Math.round(bw * sx),
                 height: Math.round(bh * sy),
-                type: useEditorStore.getState().maskSettings.type,
-                color: useEditorStore.getState().maskSettings.color,
-                radius: useEditorStore.getState().maskSettings.radius,
-                pixelSize: useEditorStore.getState().maskSettings.pixelSize,
+                type: "pixelate",
+                color: undefined,
+                radius: 0,
+                pixelSize: 10,
                 startTime: (() => {
                   if (!isVideo) return 0;
                   const ct = getMediaCurrentTime(media);
@@ -473,7 +449,7 @@ export function useDragInteractions({
   ]);
 
   const handleMouseDown = useCallback(
-    (e: React.PointerEvent) => {
+    (e: ReactPointerEvent, directMask?: Mask) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       if (
         !isCropLocked ||
@@ -506,13 +482,14 @@ export function useDragInteractions({
         }
       }
 
-      const hit = hitTest(cx, cy);
+      const hit = directMask ?? hitTest(cx, cy);
       if (hit) {
         setSelectedMaskId(hit.id);
         const vidPos = toVideoSpace(cx, cy);
         dragOffsetRef.current = { x: vidPos.x - hit.x, y: vidPos.y - hit.y };
         isDraggingRef.current = true;
         dragIdRef.current = hit.id;
+        openMaskSettings();
         return;
       } else {
         setSelectedMaskId(null);
@@ -537,7 +514,7 @@ export function useDragInteractions({
   );
 
   const handleResizeStart = useCallback(
-    (e: React.PointerEvent, maskId: string, type: string) => {
+    (e: ReactPointerEvent, maskId: string, type: string) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       e.stopPropagation();
       e.preventDefault();
@@ -545,12 +522,13 @@ export function useDragInteractions({
       isResizingRef.current = true;
       resizeIdRef.current = maskId;
       resizeTypeRef.current = type;
+      openMaskSettings();
     },
     [setSelectedMaskId],
   );
 
   const handleCropResizeStart = useCallback(
-    (e: React.PointerEvent, type: string) => {
+    (e: ReactPointerEvent, type: string) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       e.stopPropagation();
       e.preventDefault();
@@ -566,7 +544,7 @@ export function useDragInteractions({
   );
 
   const handleCropMouseDown = useCallback(
-    (e: React.PointerEvent) => {
+    (e: ReactPointerEvent) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       if (isCropLocked || !playerRef.current || !videoRect || !cropBox) return;
       e.stopPropagation();

@@ -1,43 +1,10 @@
-import React from "react";
-import { CropBox, Mask } from "@/types";
-import { CropOverlay } from "./CropOverlay";
-import { MasksOverlay } from "./MasksOverlay";
-import { FullscreenOverlay } from "./FullscreenOverlay";
+import { FC, RefObject } from "react";
+import { AlertTriangle } from "lucide-react";
+import { CropOverlay } from "@/components/crop/CropOverlay";
+import { MasksOverlay } from "@/components/mask/MasksOverlay";
+import { WorkspaceAreaProps } from "@/utils/types";
 
-interface WorkspaceAreaProps {
-  containerRef: React.RefObject<HTMLDivElement>;
-  hardwareError: boolean;
-  setHardwareError: (val: boolean) => void;
-  playerRef: React.RefObject<HTMLVideoElement | HTMLImageElement | null>;
-  isVideo: boolean;
-  videoUrl: string;
-  isPaused: boolean;
-  setIsPaused: (val: boolean) => void;
-  setDuration: (val: number) => void;
-  updateVideoRect: () => void;
-  initializeMediaLayout: () => void;
-  setMediaLoaded: (val: boolean) => void;
-  videoRect: DOMRect | null;
-  handleMouseDown: (e: React.PointerEvent) => void;
-  cropBox: CropBox | null;
-  isCropLocked: boolean;
-  handleCropMouseDown: (e: React.PointerEvent) => void;
-  handleCropResizeStart: (e: React.PointerEvent, type: string) => void;
-  canvasRef: React.RefObject<HTMLCanvasElement>;
-  drawBox: { x: number; y: number; w: number; h: number } | null;
-  masks: Mask[];
-  masksContainerRef: React.RefObject<HTMLDivElement>;
-  selectedMaskId: string | null;
-  setSelectedMaskId: (id: string | null) => void;
-  setMasks: (arg: React.SetStateAction<Mask[]>) => void;
-  handleResizeStart: (e: React.PointerEvent, id: string, type: string) => void;
-  isFullscreen: boolean;
-  togglePlay: () => void;
-  duration: number;
-  toggleFullscreen: () => void;
-}
-
-export const WorkspaceArea: React.FC<WorkspaceAreaProps> = ({
+export const WorkspaceArea: FC<WorkspaceAreaProps> = ({
   containerRef,
   hardwareError,
   setHardwareError,
@@ -64,10 +31,7 @@ export const WorkspaceArea: React.FC<WorkspaceAreaProps> = ({
   setSelectedMaskId,
   setMasks,
   handleResizeStart,
-  isFullscreen,
-  togglePlay,
-  duration,
-  toggleFullscreen,
+  isCinema,
 }) => {
   return (
     <div
@@ -78,20 +42,7 @@ export const WorkspaceArea: React.FC<WorkspaceAreaProps> = ({
     >
       {hardwareError && (
         <div className="absolute inset-0 z-[100] flex flex-col items-center justify-center bg-black/80 p-6 text-center text-white backdrop-blur-md">
-          <svg
-            className="mb-1 h-10 w-10 shrink-0 text-red-500"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-            />
-          </svg>
+          <AlertTriangle className="mb-1 h-10 w-10 shrink-0 text-red-500" />
           <h2 className="mb-2 text-base font-bold">
             Hardware Decoder Buffer Overflow
           </h2>
@@ -116,7 +67,7 @@ export const WorkspaceArea: React.FC<WorkspaceAreaProps> = ({
 
       {isVideo ? (
         <video
-          ref={playerRef as React.RefObject<HTMLVideoElement>}
+          ref={playerRef as RefObject<HTMLVideoElement>}
           src={videoUrl}
           className="absolute inset-0 h-full w-full object-contain"
           preload="auto"
@@ -128,11 +79,14 @@ export const WorkspaceArea: React.FC<WorkspaceAreaProps> = ({
             initializeMediaLayout();
             setMediaLoaded(true);
           }}
+          controls={isCinema}
+          controlsList="nodownload nofullscreen"
+          disablePictureInPicture
         />
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          ref={playerRef as React.RefObject<HTMLImageElement>}
+          ref={playerRef as RefObject<HTMLImageElement>}
           src={videoUrl}
           className="absolute inset-0 h-full w-full object-contain"
           onLoad={() => {
@@ -153,21 +107,23 @@ export const WorkspaceArea: React.FC<WorkspaceAreaProps> = ({
             top: videoRect.top,
             width: videoRect.width,
             height: videoRect.height,
-            cursor: isPaused ? "crosshair" : "default",
-            pointerEvents: isPaused ? "auto" : "none",
+            cursor: isPaused && !isCinema ? "crosshair" : "default",
+            pointerEvents: isPaused && !isCinema ? "auto" : "none",
             touchAction: "none",
           }}
           onPointerDown={handleMouseDown}
         >
           {/* Crop Box Overlay */}
-          <CropOverlay
-            cropBox={cropBox}
-            playerRef={playerRef}
-            isCropLocked={isCropLocked}
-            isPaused={isPaused}
-            handleCropMouseDown={handleCropMouseDown}
-            handleCropResizeStart={handleCropResizeStart}
-          />
+          {!isCinema && (
+            <CropOverlay
+              cropBox={cropBox}
+              playerRef={playerRef}
+              isCropLocked={isCropLocked}
+              isPaused={isPaused}
+              handleCropMouseDown={handleCropMouseDown}
+              handleCropResizeStart={handleCropResizeStart}
+            />
+          )}
           {/* Pixelation canvas */}
           <canvas
             ref={canvasRef}
@@ -189,27 +145,21 @@ export const WorkspaceArea: React.FC<WorkspaceAreaProps> = ({
           )}
 
           {/* Mask Overlays */}
-          <MasksOverlay
-            masks={masks}
-            masksContainerRef={masksContainerRef}
-            playerRef={playerRef}
-            videoRect={videoRect}
-            isPaused={isPaused}
-            isCropLocked={isCropLocked}
-            selectedMaskId={selectedMaskId}
-            setSelectedMaskId={setSelectedMaskId}
-            setMasks={setMasks}
-            handleMouseDown={handleMouseDown}
-            handleResizeStart={handleResizeStart}
-          />
-          <FullscreenOverlay
-            isFullscreen={isFullscreen}
-            isPaused={isPaused}
-            togglePlay={togglePlay}
-            playerRef={playerRef}
-            duration={duration}
-            onExitFullscreen={toggleFullscreen}
-          />
+          {!isCinema && (
+            <MasksOverlay
+              masks={masks}
+              masksContainerRef={masksContainerRef}
+              playerRef={playerRef}
+              videoRect={videoRect}
+              isPaused={isPaused}
+              isCropLocked={isCropLocked}
+              selectedMaskId={selectedMaskId}
+              setSelectedMaskId={setSelectedMaskId}
+              setMasks={setMasks}
+              handleMouseDown={handleMouseDown}
+              handleResizeStart={handleResizeStart}
+            />
+          )}
         </div>
       )}
     </div>

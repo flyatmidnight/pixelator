@@ -1,12 +1,88 @@
-export const formatTime = (seconds: number): string => {
-  const m = Math.floor(seconds / 60)
-    .toString()
-    .padStart(2, "0");
-  const s = Math.floor(seconds % 60)
-    .toString()
-    .padStart(2, "0");
-  const ms = Math.floor((seconds % 1) * 1000)
-    .toString()
-    .padStart(3, "0");
-  return `${m}:${s}.${ms}`;
+/**
+ * Formatter utilities for time, durations, dimensions, and decimals.
+ */
+
+export const formatDuration = (
+  totalSeconds: number,
+  totalDuration?: number,
+): string => {
+  const safeSeconds = Math.max(
+    0,
+    Number.isFinite(totalSeconds) ? totalSeconds : 0,
+  );
+  const refDuration = totalDuration !== undefined ? totalDuration : safeSeconds;
+  const pad = (n: number) => n.toString().padStart(2, "0");
+
+  // Dynamic precision standard:
+  // Short videos under 60 seconds (e.g. 8s clip): show sub-second precision (MM:SS.s e.g. 00:06.0 / 00:08.0)
+  if (refDuration < 60) {
+    const mins = Math.floor(safeSeconds / 60);
+    const secsWithinMin = safeSeconds % 60;
+    // Round to nearest tenth (0.1s) for standard sub-second display
+    const totalTenths = Math.round(secsWithinMin * 10);
+    const wholeSec = Math.floor(totalTenths / 10);
+    const tenth = totalTenths % 10;
+    if (wholeSec >= 60) {
+      return `${pad(mins + 1)}:00.0`;
+    }
+    return `${pad(mins)}:${pad(wholeSec)}.${tenth}`;
+  }
+
+  // Videos >= 60 seconds: standard MM:SS or HH:MM:SS with downward flooring
+  const floorTotal = Math.floor(safeSeconds + 1e-4);
+  const hrs = Math.floor(floorTotal / 3600);
+  const mins = Math.floor((floorTotal % 3600) / 60);
+  const secs = Math.floor(floorTotal % 60);
+
+  return hrs > 0
+    ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}`
+    : `${pad(mins)}:${pad(secs)}`;
 };
+
+export function getDecimals(val: number): number {
+  if (val >= 1) return 0;
+  const exp = Math.floor(Math.log10(val));
+  return exp < 0 ? Math.abs(exp) : 0;
+}
+
+export function formatTimeParts(
+  seconds: number,
+  decimals: number = 0,
+  interval: number = 1,
+): { val: string; unit: string }[] {
+  if (seconds <= 0) {
+    return [{ val: decimals === 0 ? "0" : (0).toFixed(decimals), unit: "s" }];
+  }
+
+  const roundedSeconds = Number(seconds.toFixed(decimals));
+  const h = Math.floor(roundedSeconds / 3600);
+  const m = Math.floor((roundedSeconds % 3600) / 60);
+  const secNum = roundedSeconds % 60;
+
+  const parts: { val: string; unit: string }[] = [];
+  if (h > 0) parts.push({ val: h.toString(), unit: "h" });
+  if (m > 0) parts.push({ val: m.toString(), unit: "m" });
+
+  const hasHigherUnit = parts.length > 0;
+  const showSeconds = !hasHigherUnit || decimals > 0 || interval < 60;
+  if (showSeconds && (secNum > 0 || !hasHigherUnit || decimals > 0)) {
+    const formattedVal =
+      decimals === 0 ? Math.floor(secNum).toString() : secNum.toFixed(decimals);
+    parts.push({ val: formattedVal, unit: "s" });
+  }
+
+  return parts;
+}
+
+export function formatTimePlain(
+  seconds: number,
+  decimals: number = 0,
+  interval: number = 1,
+): string {
+  const parts = formatTimeParts(seconds, decimals, interval);
+  return parts.map((p) => `${p.val}${p.unit}`).join(" ");
+}
+
+export function formatResolution(width: number, height: number): string {
+  return `${Math.round(width)}x${Math.round(height)}`;
+}

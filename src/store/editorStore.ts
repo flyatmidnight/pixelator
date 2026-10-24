@@ -1,33 +1,10 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
+import { useShallow } from "zustand/react/shallow";
 
-import { Mask, CropBox, Cut, Marker } from "@/types";
+import { EditorStoreState } from "@/utils/types";
 
-export interface EditorStoreState {
-  masks: Mask[];
-  cuts: Cut[];
-  cutsEnabled: boolean;
-  markers: Marker[];
-  cropBox: CropBox | null;
-  aspectRatio: string;
-  isCropLocked: boolean;
-  maskSettings: {
-    type: "pixelate" | "color";
-    color?: string;
-    radius?: number;
-    pixelSize?: number;
-  };
-  videoFile: File | null;
-  videoUrl: string | null;
-  transcodedUrl: string | null;
-  videoId: string | null;
-  globalLoadingState: string | null;
-  globalLoadingProgress: number | null;
-  zoom: number;
-  set: (partial: Partial<EditorStoreState>) => void;
-}
-
-export const useEditorStore = create<EditorStoreState>()(
+const useBaseEditorStore = create<EditorStoreState>()(
   temporal(
     (set) => ({
       masks: [],
@@ -46,6 +23,36 @@ export const useEditorStore = create<EditorStoreState>()(
       globalLoadingProgress: null,
       zoom: 1,
       set: (partial) => set((state) => ({ ...state, ...partial })),
+      setMasks: (arg) =>
+        set((state) => ({
+          masks: typeof arg === "function" ? arg(state.masks) : arg,
+        })),
+      setCuts: (arg) =>
+        set((state) => ({
+          cuts: typeof arg === "function" ? arg(state.cuts) : arg,
+        })),
+      setCutsEnabled: (arg) =>
+        set((state) => ({
+          cutsEnabled: typeof arg === "function" ? arg(state.cutsEnabled) : arg,
+        })),
+      setMarkers: (arg) =>
+        set((state) => ({
+          markers: typeof arg === "function" ? arg(state.markers) : arg,
+        })),
+      setCropBox: (arg) =>
+        set((state) => ({
+          cropBox: typeof arg === "function" ? arg(state.cropBox) : arg,
+        })),
+      setAspectRatio: (arg) =>
+        set((state) => ({
+          aspectRatio: typeof arg === "function" ? arg(state.aspectRatio) : arg,
+        })),
+      setIsCropLocked: (arg) =>
+        set((state) => ({
+          isCropLocked:
+            typeof arg === "function" ? arg(state.isCropLocked) : arg,
+        })),
+      setZoom: (zoom) => set({ zoom }),
     }),
     {
       partialize: (state) => {
@@ -75,3 +82,34 @@ export const useEditorStore = create<EditorStoreState>()(
     },
   ),
 );
+
+export function useEditorStore(): EditorStoreState;
+export function useEditorStore<K extends keyof EditorStoreState>(
+  ...keys: [K, ...K[]]
+): Pick<EditorStoreState, K>;
+export function useEditorStore<T>(selector: (state: EditorStoreState) => T): T;
+export function useEditorStore<T, K extends keyof EditorStoreState>(
+  ...args: [K, ...K[]] | [(state: EditorStoreState) => T] | []
+): unknown {
+  const selector = (state: EditorStoreState) => {
+    if (args.length === 0) return state;
+    const first = args[0];
+    if (typeof first === "function") {
+      return (first as (s: EditorStoreState) => T)(state);
+    }
+    const picked = {} as Pick<EditorStoreState, K>;
+    for (let i = 0; i < args.length; i++) {
+      const k = args[i] as K;
+      picked[k] = state[k];
+    }
+    return picked;
+  };
+
+  return useBaseEditorStore(useShallow(selector));
+}
+
+// Preserve static Zustand and Zundo temporal store APIs
+useEditorStore.getState = useBaseEditorStore.getState;
+useEditorStore.setState = useBaseEditorStore.setState;
+useEditorStore.subscribe = useBaseEditorStore.subscribe;
+useEditorStore.temporal = useBaseEditorStore.temporal;

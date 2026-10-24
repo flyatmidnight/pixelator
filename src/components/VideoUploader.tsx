@@ -1,34 +1,10 @@
 "use client";
 
-import { useRef, useCallback, useEffect, useState } from "react";
+import { useRef, useCallback, useEffect, useState, DragEvent } from "react";
 import { FolderOpen } from "lucide-react";
 
-interface VideoUploaderProps {
-  onUpload: (file: File) => void;
-}
-
-function resolveFile(file: File): File {
-  if (file.type.startsWith("video/") || file.type.startsWith("image/"))
-    return file;
-
-  // Mobile optimization: Use Object.defineProperty to instantly fix types
-  // without using new File(), which freezes the browser on large videos.
-  if (/\.(mp4|webm|mov|avi|mkv|m4v|3gp)$/i.test(file.name)) {
-    Object.defineProperty(file, "type", {
-      value: "video/mp4",
-      writable: false,
-    });
-    return file;
-  }
-  if (/\.(jpg|jpeg|png|gif|webp|heic|heif|bmp|tiff|avif)$/i.test(file.name)) {
-    Object.defineProperty(file, "type", {
-      value: "image/jpeg",
-      writable: false,
-    });
-    return file;
-  }
-  return file;
-}
+import { VideoUploaderProps } from "@/utils/types";
+import { resolveMediaFile } from "@/utils/media";
 
 export default function VideoUploader({ onUpload }: VideoUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -48,7 +24,7 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
       lastFileKey.current = "";
     }, 2000);
 
-    const resolved = resolveFile(file);
+    const resolved = resolveMediaFile(file);
     if (
       resolved.type.startsWith("video/") ||
       resolved.type.startsWith("image/")
@@ -126,7 +102,7 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
   }, [processFile]);
 
   const handleDrop = useCallback(
-    (e: React.DragEvent<HTMLLabelElement>) => {
+    (e: DragEvent<HTMLDivElement>) => {
       e.preventDefault();
       processFile(e.dataTransfer.files[0]);
     },
@@ -135,7 +111,7 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
 
   return (
     <div
-      onDrop={handleDrop as unknown as React.DragEventHandler<HTMLDivElement>}
+      onDrop={handleDrop}
       onDragOver={(e) => e.preventDefault()}
       className="group relative block w-full max-w-2xl cursor-pointer rounded-xl border-2 border-dashed border-gray-600 p-8 text-center transition-colors active:border-blue-500 active:bg-gray-800/50 sm:p-12 sm:hover:border-blue-500 sm:hover:bg-gray-800/50"
     >

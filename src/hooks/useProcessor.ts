@@ -1,17 +1,14 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
-import { Mask, Cut, CropBox } from "@/types";
-import { retry } from "@/utils/async";
-
-interface UseProcessorProps {
-  videoFile: File | null;
-  masks: Mask[];
-  cuts?: Cut[];
-  cutsEnabled?: boolean;
-  cropBox?: CropBox | null;
-  isVideo?: boolean;
-}
+import { UseProcessorProps } from "@/utils/types";
+import { retry } from "@/utils/libs";
+import {
+  computeCutOffset,
+  calculateEvenBounds,
+  calculatePixelateScale,
+  calculateMaskRadius,
+} from "@/utils/processor";
 
 export function useProcessor({
   videoFile,
@@ -25,14 +22,25 @@ export function useProcessor({
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
-  const ffmpegRef = useRef(new FFmpeg());
+  const ffmpegRef = useRef<FFmpeg | null>(null);
+  const getFFmpeg = () => (ffmpegRef.current ??= new FFmpeg());
   const videoDurationRef = useRef(0);
   const videoWidthRef = useRef(0);
   const videoHeightRef = useRef(0);
+  const outputUrlRef = useRef<string | null>(null);
+  outputUrlRef.current = outputUrl;
 
-  const loadFFmpeg = async () => {
+  useEffect(() => {
+    return () => {
+      if (outputUrlRef.current?.startsWith("blob:")) {
+        URL.revokeObjectURL(outputUrlRef.current);
+      }
+    };
+  }, []);
+
+  const loadFFmpeg = useCallback(async () => {
     const baseURL = `${window.location.origin}/ffmpeg`;
-    const ffmpeg = ffmpegRef.current;
+    const ffmpeg = getFFmpeg();
 
     ffmpeg.on("progress", ({ progress }) => {
       setProgress(progress * 100);
@@ -76,11 +84,11 @@ export function useProcessor({
       },
     );
     setLoaded(true);
-  };
+  }, []);
 
   useEffect(() => {
     loadFFmpeg();
-  }, []);
+  }, [loadFFmpeg]);
 
   useEffect(() => {
     if (!processing) return;
@@ -99,26 +107,43 @@ export function useProcessor({
     }
     setProcessing(true);
     setProgress(0);
-    setOutputUrl(null);
+    setOutputUrl((prev) => {
+      if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return null;
+    });
 
     await new Promise<void>((resolve) => {
       const tmpVideo = document.createElement("video");
-      tmpVideo.src = URL.createObjectURL(videoFile);
+      const videoBlobUrl = URL.createObjectURL(videoFile);
+      tmpVideo.src = videoBlobUrl;
+      const cleanup = () => {
+        URL.revokeObjectURL(videoBlobUrl);
+        resolve();
+      };
       tmpVideo.onloadedmetadata = () => {
         videoDurationRef.current = tmpVideo.duration;
         videoWidthRef.current = tmpVideo.videoWidth;
         videoHeightRef.current = tmpVideo.videoHeight;
-        URL.revokeObjectURL(tmpVideo.src);
-        resolve();
+        cleanup();
       };
-      tmpVideo.onerror = () => resolve();
+      tmpVideo.onerror = cleanup;
     });
 
     if (!isVideo) {
       try {
         const img = new Image();
-        img.src = URL.createObjectURL(videoFile);
-        await new Promise((resolve) => (img.onload = resolve));
+        const imgBlobUrl = URL.createObjectURL(videoFile);
+        img.src = imgBlobUrl;
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => {
+            URL.revokeObjectURL(imgBlobUrl);
+            resolve();
+          };
+          img.onerror = (err) => {
+            URL.revokeObjectURL(imgBlobUrl);
+            reject(err);
+          };
+        });
 
         const canvas = document.createElement("canvas");
         canvas.width = img.naturalWidth;
@@ -131,20 +156,22 @@ export function useProcessor({
 
         masks.forEach((m) => {
           ctx.save();
+          const r = calculateMaskRadius(m.width, m.height, m.radius);
           if (m.type === "color") {
             ctx.fillStyle = m.color || "#ffffff";
-            if (m.radius && m.radius > 0) {
+            if (r > 0) {
               ctx.beginPath();
-              const r = (m.radius / 100) * (Math.min(m.width, m.height) / 2);
               ctx.roundRect(m.x, m.y, m.width, m.height, r);
               ctx.fill();
             } else {
               ctx.fillRect(m.x, m.y, m.width, m.height);
             }
           } else {
-            const pSize = m.pixelSize || 10;
-            const sx = Math.max(1, Math.round(m.width / pSize));
-            const sy = Math.max(1, Math.round(m.height / pSize));
+            const { sw: sx, sh: sy } = calculatePixelateScale(
+              m.width,
+              m.height,
+              m.pixelSize,
+            );
 
             const offscreen = document.createElement("canvas");
             offscreen.width = sx;
@@ -157,9 +184,8 @@ export function useProcessor({
 
             offCtx.drawImage(img, m.x, m.y, m.width, m.height, 0, 0, sx, sy);
 
-            if (m.radius && m.radius > 0) {
+            if (r > 0) {
               ctx.beginPath();
-              const r = (m.radius / 100) * (Math.min(m.width, m.height) / 2);
               ctx.roundRect(m.x, m.y, m.width, m.height, r);
               ctx.clip();
             }
@@ -191,7 +217,7 @@ export function useProcessor({
     }
 
     try {
-      const ffmpeg = ffmpegRef.current;
+      const ffmpeg = getFFmpeg();
       const inputName = "input.mp4";
       const outputName = "output.mp4";
 
@@ -274,20 +300,6 @@ export function useProcessor({
         chainInput = "trimv";
       }
 
-      const computeOffset = (originalTime: number): number => {
-        if (!cutsEnabled || cuts.length === 0) return 0;
-        const sortedCuts = [...cuts].sort((a, b) => a.startTime - b.startTime);
-        let cutSoFar = 0;
-        for (const cut of sortedCuts) {
-          if (cut.endTime <= originalTime) {
-            cutSoFar += cut.endTime - cut.startTime;
-          } else if (cut.startTime < originalTime) {
-            cutSoFar += originalTime - cut.startTime;
-          }
-        }
-        return cutSoFar;
-      };
-
       const extraInputs: string[] = [];
       // Mask image inputs start after input 0 (single video input — select replaces concat)
       let inputIndexCounter = 1;
@@ -296,59 +308,28 @@ export function useProcessor({
 
       for (let idx = 0; idx < masks.length; idx++) {
         const m = masks[idx];
-        let mx = m.x;
-        let my = m.y;
-        let mw = m.width;
-        let mh = m.height;
-
         const vw = videoWidthRef.current;
         const vh = videoHeightRef.current;
 
-        if (vw > 0 && vh > 0) {
-          if (mx < 0) {
-            mw += mx;
-            mx = 0;
-          }
-          if (my < 0) {
-            mh += my;
-            my = 0;
-          }
-          if (mx + mw > vw) {
-            mw = vw - mx;
-          }
-          if (my + mh > vh) {
-            mh = vh - my;
-          }
-        }
-
-        if (mw < 2 || mh < 2) continue;
+        const { x, y, w, h } = calculateEvenBounds(
+          m.x,
+          m.y,
+          m.width,
+          m.height,
+          vw,
+          vh,
+        );
+        if (w < 2 || h < 2) continue;
 
         const chainOut = `ov${idx}`;
-        let w = Math.max(2, Math.round(mw / 2) * 2);
-        let h = Math.max(2, Math.round(mh / 2) * 2);
-        let x = Math.max(0, Math.round(mx / 2) * 2);
-        let y = Math.max(0, Math.round(my / 2) * 2);
-
-        if (vw > 0 && vh > 0) {
-          if (x + w > vw) {
-            w = Math.max(2, Math.floor((vw - x) / 2) * 2);
-            if (x + w > vw) x = Math.max(0, Math.floor((vw - w) / 2) * 2);
-          }
-          if (y + h > vh) {
-            h = Math.max(2, Math.floor((vh - y) / 2) * 2);
-            if (y + h > vh) y = Math.max(0, Math.floor((vh - h) / 2) * 2);
-          }
-        }
-
-        const pSize = m.pixelSize || 10;
-        const sw = Math.max(2, Math.round(w / pSize / 2) * 2);
-        const sh = Math.max(2, Math.round(h / pSize / 2) * 2);
-
-        const radius = m.radius ? (m.radius / 100) * (Math.min(w, h) / 2) : 0;
+        const { sw, sh } = calculatePixelateScale(w, h, m.pixelSize);
+        const radius = calculateMaskRadius(w, h, m.radius);
         const hasRoundness = radius > 0;
         const isColor = m.type === "color";
-        const remappedStart = m.startTime - computeOffset(m.startTime);
-        const remappedEnd = m.endTime - computeOffset(m.endTime);
+        const activeCuts = cutsEnabled ? cuts : [];
+        const remappedStart =
+          m.startTime - computeCutOffset(m.startTime, activeCuts);
+        const remappedEnd = m.endTime - computeCutOffset(m.endTime, activeCuts);
 
         // ── Color mask (no roundness): use drawbox — single-input, no overlay/PNG needed.
         if (isColor && !hasRoundness) {
@@ -582,18 +563,23 @@ export function useProcessor({
       const url = URL.createObjectURL(
         new Blob([data as unknown as BlobPart], { type: "video/mp4" }),
       );
-      setOutputUrl(url);
+      setOutputUrl((prev) => {
+        if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
+        return url;
+      });
     } catch (e) {
       console.error(e);
       alert("Error processing video.");
     } finally {
       setProcessing(false);
       try {
-        const ffmpeg = ffmpegRef.current;
-        await ffmpeg.deleteFile("input.mp4");
-        await ffmpeg.deleteFile("output.mp4");
-        for (let i = 0; i < masks.length; i++) {
-          await ffmpeg.deleteFile(`mask_${i}.png`).catch(() => {});
+        if (ffmpegRef.current) {
+          const ffmpeg = ffmpegRef.current;
+          await ffmpeg.deleteFile("input.mp4");
+          await ffmpeg.deleteFile("output.mp4");
+          for (let i = 0; i < masks.length; i++) {
+            await ffmpeg.deleteFile(`mask_${i}.png`).catch(() => {});
+          }
         }
       } catch {}
     }

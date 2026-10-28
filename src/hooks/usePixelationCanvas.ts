@@ -1,9 +1,5 @@
 import { useEffect, useRef } from "react";
-import {
-  getMediaWidth,
-  getMediaHeight,
-  getMediaCurrentTime,
-} from "@/utils/media";
+import { getMediaDimensions, getMediaCurrentTime } from "@/utils/media";
 import { UsePixelationCanvasProps } from "@/utils/types";
 
 export function usePixelationCanvas({
@@ -25,15 +21,14 @@ export function usePixelationCanvas({
 
       if (!media) return;
 
-      const mediaWidth = getMediaWidth(media);
-      const mediaHeight = getMediaHeight(media);
+      const { width: mediaWidth, height: mediaHeight } =
+        getMediaDimensions(media);
 
       if (!canvas || !mediaWidth) return;
       if (isVideo && media instanceof HTMLVideoElement && media.readyState < 2)
         return;
 
-      // OPTIMIZATION: If there are no masks, do not waste CPU cycles on canvas clearing and drawing.
-      // This prevents starving the browser's video decoder on systems without hardware acceleration.
+      // Skip rendering if no masks exist
       if (masksRef.current.length === 0) {
         if (canvas.width !== 0) {
           canvas.width = 0;
@@ -59,8 +54,6 @@ export function usePixelationCanvas({
       const scaleY = ch / mediaHeight;
 
       masksRef.current.forEach((mask) => {
-        // Show mask pixelation only if active at the current time
-        // We use a strict 1ms tolerance to fix floating point math equality without causing visual bleed
         if (now < mask.startTime - 0.001 || now > mask.endTime + 0.001) return;
 
         const dx = mask.x * scaleX;

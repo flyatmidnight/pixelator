@@ -16,7 +16,7 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
   const processFile = useCallback((file: File | null | undefined) => {
     if (!file) return;
 
-    // Deduplicate rapid successive events (e.g., from visibility fallback)
+    // Deduplicate rapid successive events
     const key = `${file.name}-${file.size}-${file.lastModified}`;
     if (lastFileKey.current === key) return;
     lastFileKey.current = key;
@@ -31,9 +31,6 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
     ) {
       setIsLoading(true);
 
-      // Direct DOM mutation for instant feedback on slow mobile CPUs.
-      // This bypasses React's render queue, guaranteeing the loader paints
-      // before heavy synchronous work (like URL.createObjectURL) blocks the thread.
       const def = document.getElementById("pixelator-ui-default");
       const load = document.getElementById("pixelator-ui-loading");
       if (def && load) {
@@ -41,7 +38,6 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
         load.style.display = "flex";
       }
 
-      // Delay the actual upload logic to ensure the browser paints the DOM changes.
       setTimeout(() => {
         onUploadRef.current(resolved);
       }, 50);
@@ -54,40 +50,31 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
     const input = inputRef.current;
     if (!input) return;
 
-    // Handle the "hydration gap" on slow mobile connections:
-    // If the user tapped the native HTML file input and selected a file
-    // BEFORE React finished hydrating, the inline script caught it.
+    // Handle files selected prior to hydration
+    const resetInput = (target: HTMLInputElement | null) => {
+      if (target) target.value = "";
+    };
+
     const pending =
-      (window as Window & { __pixelatorPending?: File | null })
-        .__pixelatorPending ||
+      window.__pixelatorPending ||
       (input.files && input.files.length > 0 ? input.files[0] : null);
+
     if (pending) {
       processFile(pending);
-      setTimeout(() => {
-        try {
-          input.value = "";
-        } catch {}
-      }, 0);
-      (
-        window as Window & { __pixelatorPending?: File | null }
-      ).__pixelatorPending = null;
+      resetInput(input);
+      window.__pixelatorPending = null;
     }
 
     const captureFromInput = () => {
       if (input.files?.[0]) {
         processFile(input.files[0]);
-        setTimeout(() => {
-          try {
-            input.value = "";
-          } catch {}
-        }, 0);
+        resetInput(input);
       }
     };
 
-    // Native change listener (more reliable than React's synthetic onChange on Android)
     input.addEventListener("change", captureFromInput);
 
-    // Fallback for Android: some browsers swallow the change event when refocusing
+    // Fallback for browsers swallowing change event on refocus
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         setTimeout(captureFromInput, 200);
@@ -145,11 +132,7 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
         onChange={(e) => {
           if (e.target.files?.[0]) {
             processFile(e.target.files[0]);
-            setTimeout(() => {
-              try {
-                e.target.value = "";
-              } catch {}
-            }, 0);
+            e.target.value = "";
           }
         }}
       />

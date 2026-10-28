@@ -1,7 +1,7 @@
 import { FC } from "react";
 import { Lock, X } from "lucide-react";
 import { ResizeHandles } from "@/components/crop/ResizeHandles";
-import { getMediaWidth, getMediaHeight } from "@/utils/media";
+import { getMediaDimensions } from "@/utils/media";
 import { calculateMaskRadius } from "@/utils/processor";
 import { MasksOverlayProps } from "@/utils/types";
 
@@ -23,8 +23,7 @@ export const MasksOverlay: FC<MasksOverlayProps> = ({
   const media = playerRef.current;
   if (!media) return null;
 
-  const mediaWidth = getMediaWidth(media);
-  const mediaHeight = getMediaHeight(media);
+  const { width: mediaWidth, height: mediaHeight } = getMediaDimensions(media);
   if (!mediaWidth || !mediaHeight) return null;
 
   const sx = videoRect.width / mediaWidth;

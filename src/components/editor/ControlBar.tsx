@@ -2,7 +2,7 @@
 
 import { useState, useRef, PointerEvent } from "react";
 import { useEditorStore } from "@/store/editorStore";
-import { Info, Play, Pause } from "lucide-react";
+import { Info, Play, Pause, Download } from "lucide-react";
 import { ControlBarProps } from "@/utils/types";
 
 export function ControlBar({
@@ -17,15 +17,15 @@ export function ControlBar({
   isCinema,
   onEnterCinema,
   onExitCinema,
+  loaded = true,
+  hasEdits = false,
 }: ControlBarProps) {
   const { videoFile, isCropLocked } = useEditorStore(
     "videoFile",
     "isCropLocked",
   );
 
-  // ── Drag handle logic ──────────────────────────────────────
-  // Swipe the bottom pill DOWN → enter cinema (threshold 48px down)
-  // In cinema mode, swipe the pill UP → exit cinema (threshold 48px up)
+  // Cinema swipe drag logic
   const dragStartY = useRef<number | null>(null);
   const [isExitDragging, setIsExitDragging] = useState(false);
   const [exitReady, setExitReady] = useState(false);
@@ -77,6 +77,20 @@ export function ControlBar({
     setExitElasticOffset(0);
   };
 
+  const handleDownload = () => {
+    if (!outputUrl) return;
+    const a = document.createElement("a");
+    a.href = outputUrl;
+    a.download = videoFile
+      ? `edited_${videoFile.name}`
+      : isVideo
+        ? "edited_video.mp4"
+        : "edited_image.jpg";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
   return (
     <div className="relative flex shrink-0 flex-col">
       {/* Drag pill to exit cinema (only visible in cinema mode) */}
@@ -125,15 +139,20 @@ export function ControlBar({
             : "max-h-24 opacity-100"
         }`}
       >
-        <div className="flex items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-8">
+        <div className="relative flex h-11 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-8">
           {/* LEFT: Time / hint */}
-          <div className="flex flex-1 items-center justify-start">
+          <div className="mt-1 flex min-w-0 max-w-[calc(50%-18px)] flex-1 items-center justify-start">
             {isVideo && (
               <div
                 ref={timeDisplayRef}
-                className="translate-y-[1.5px] whitespace-nowrap font-mono text-[10px] tracking-tight text-gray-300 sm:text-xs sm:tracking-normal"
+                className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[10px] leading-tight text-gray-300 sm:text-xs"
               >
-                00:00 / 00:00
+                <span className="whitespace-nowrap">
+                  <span className="current-time">00:00</span>
+                  <span className="mx-0.5">/</span>
+                  <span className="total-time">00:00</span>
+                </span>
+                <span className="expected-time whitespace-nowrap text-[9px] text-gray-400 empty:hidden sm:text-[11px]" />
               </div>
             )}
             {!isVideo && (
@@ -148,8 +167,8 @@ export function ControlBar({
             )}
           </div>
 
-          {/* CENTER: Play */}
-          <div className="flex shrink-0 items-center justify-center">
+          {/* CENTER: Play - Absolutely centered to guarantee it never gets pushed by time text */}
+          <div className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center">
             {isVideo && (
               <button
                 type="button"
@@ -157,7 +176,7 @@ export function ControlBar({
                   togglePlay();
                   e.currentTarget.blur();
                 }}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-md transition-colors hover:bg-blue-500"
+                className="pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-md transition-colors hover:bg-blue-500"
               >
                 {isPaused ? (
                   <Play className="h-2 w-2 translate-x-[1px] fill-current" />
@@ -168,33 +187,45 @@ export function ControlBar({
             )}
           </div>
 
-          {/* RIGHT: Generate */}
-          <div className="flex flex-1 shrink-0 items-center justify-end">
-            {outputUrl ? (
-              <a
-                href={outputUrl}
-                download={
-                  videoFile
-                    ? `edited_${videoFile.name}`
-                    : isVideo
-                      ? "edited_video.mp4"
-                      : "edited_image.jpg"
-                }
-                className="flex h-5 w-[80px] items-center justify-center whitespace-nowrap rounded bg-green-600 text-[10px] font-bold uppercase tracking-wider text-white shadow-md transition-colors hover:bg-green-500 sm:h-6 sm:w-[96px] sm:text-[11px]"
-              >
-                <span className="translate-y-[1px]">Download</span>
-              </a>
-            ) : (
-              <button
-                disabled={processing}
-                onClick={handleProcess}
-                className={`flex h-5 w-[80px] items-center justify-center whitespace-nowrap rounded text-[10px] font-bold uppercase tracking-wider text-white shadow-md transition-colors sm:h-6 sm:w-[96px] sm:text-[11px] ${processing ? "cursor-not-allowed bg-blue-800" : "bg-blue-600 hover:bg-blue-500"}`}
-              >
-                <span className="translate-y-[1px]">
+          {/* RIGHT: Generate / Download */}
+          <div className="flex flex-1 shrink-0 items-center justify-end pl-6">
+            <button
+              type="button"
+              disabled={
+                !outputUrl && (processing || (isVideo && !loaded) || !hasEdits)
+              }
+              title={
+                !outputUrl && !hasEdits && !processing
+                  ? "Add a cut, mask, or crop to generate"
+                  : undefined
+              }
+              onClick={outputUrl ? handleDownload : handleProcess}
+              className={`flex h-5 w-[70px] items-center overflow-hidden whitespace-nowrap rounded text-white shadow-md transition-colors sm:h-6 sm:w-[80px] ${
+                outputUrl
+                  ? "justify-start bg-green-800 hover:bg-green-700"
+                  : processing || (isVideo && !loaded) || !hasEdits
+                    ? "cursor-not-allowed justify-center bg-blue-800 text-[9px] font-bold uppercase tracking-wider opacity-60 sm:text-[10px]"
+                    : "justify-center bg-blue-600 text-[9px] font-bold uppercase tracking-wider hover:bg-blue-500 sm:text-[10px]"
+              }`}
+            >
+              {outputUrl ? (
+                <div className="flex h-full w-full items-center px-1 sm:px-1.5">
+                  <div className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] bg-white/20 sm:h-4 sm:w-4 sm:rounded">
+                    <Download
+                      className="h-2.5 w-2.5 text-white sm:h-2.5 sm:w-2.5"
+                      strokeWidth={2.5}
+                    />
+                  </div>
+                  <span className="flex-1 pl-[1px] pt-0.5 text-center text-[7.5px] font-black uppercase tracking-tight text-white sm:text-[9px] sm:tracking-normal">
+                    Download
+                  </span>
+                </div>
+              ) : (
+                <span className="translate-y-[0.5px]">
                   {processing ? `Gen... ${Math.round(progress)}%` : "Generate"}
                 </span>
-              </button>
-            )}
+              )}
+            </button>
           </div>
         </div>
       </div>

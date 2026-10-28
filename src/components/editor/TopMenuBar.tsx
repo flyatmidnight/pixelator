@@ -60,7 +60,7 @@ export const TopMenuBar: FC<TopMenuBarProps> = ({
               (
               {isCropLocked && cropBox
                 ? formatResolution(cropBox.width, cropBox.height)
-                : formatResolution(mediaRes.w, mediaRes.h)}
+                : formatResolution(mediaRes.width, mediaRes.height)}
               {aspectRatio ? ` · ${aspectRatio}` : ""})
             </span>
           )}
@@ -71,7 +71,7 @@ export const TopMenuBar: FC<TopMenuBarProps> = ({
           )}
         </div>
 
-        {/* Right: Actions - Fixed 56px slot: Settings when a mask is selected, otherwise Aspect Ratio selection (disabled when locked) */}
+        {/* Right: Actions - Fixed 56px slot on mobile to match AspectRatioSelect and prevent layout jumping */}
         <div className="z-10 flex w-14 shrink-0 items-center justify-end self-stretch sm:w-auto">
           {isCropLocked && selectedMaskId && masks.length > 0 ? (
             <SettingsOverlay selectedMaskId={selectedMaskId} />

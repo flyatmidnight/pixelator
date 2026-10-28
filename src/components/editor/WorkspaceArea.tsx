@@ -35,9 +35,9 @@ export const WorkspaceArea: FC<WorkspaceAreaProps> = ({
 }) => {
   return (
     <div
-      className="relative flex w-full items-center justify-center overflow-hidden bg-black"
+      className="relative flex min-h-[70px] w-full items-center justify-center overflow-hidden bg-black sm:min-h-[120px]"
       ref={containerRef}
-      style={{ flex: "1 1 0", minHeight: "150px" }}
+      style={{ flex: "1 1 0" }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {hardwareError && (

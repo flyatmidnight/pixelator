@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { getMediaCurrentTime, getMediaPaused } from "@/utils/media";
 import { UseTimelineSyncProps } from "@/utils/types";
 
 export function useTimelineSync({
@@ -35,7 +36,7 @@ export function useTimelineSync({
     const currentTime =
       lastScrubTimeRef.current !== undefined
         ? lastScrubTimeRef.current
-        : player.currentTime || 0;
+        : getMediaCurrentTime(player);
     const playheadPct = Math.max(0, Math.min(1, currentTime / duration));
     const cw = scrollContainer.getBoundingClientRect().width;
     if (cw <= 0) return;
@@ -45,25 +46,21 @@ export function useTimelineSync({
         const dpr =
           typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
         const snappedPx = Math.round(playheadPct * cw * dpr) / dpr;
-        const px = Math.min(snappedPx, Math.max(0, cw));
-        playheadRef.current.style.left = `${px}px`;
-        playheadRef.current.style.transform = "translateX(-50%)";
+        const px = Math.max(0.5, Math.min(snappedPx, Math.max(0.5, cw - 0.5)));
+        playheadRef.current.style.transform = `translate3d(${px}px, 0, 0) translateX(-50%)`;
       }
       scrollContainer.scrollLeft = 0;
       return;
     }
 
-    // Exact mathematical content width (cw * zoom)
-    // Synchronously update playhead position so its previous pixel position (e.g. from 1500% zoom)
-    // does not physically stretch scrollContainer.scrollWidth and cause browser scroll clamping.
+    // Synchronously update playhead to prevent scroll clamping
     const sw = cw * zoom;
     if (playheadRef.current) {
       const dpr =
         typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
       const snappedPx = Math.round(playheadPct * sw * dpr) / dpr;
-      const px = Math.min(snappedPx, Math.max(0, sw));
-      playheadRef.current.style.left = `${px}px`;
-      playheadRef.current.style.transform = "translateX(-50%)";
+      const px = Math.max(0.5, Math.min(snappedPx, Math.max(0.5, sw - 0.5)));
+      playheadRef.current.style.transform = `translate3d(${px}px, 0, 0) translateX(-50%)`;
     }
 
     const maxScroll = Math.max(0, sw - cw);
@@ -85,7 +82,6 @@ export function useTimelineSync({
 
   const rafRef = useRef<number | null>(null);
 
-  // Playhead syncing loop
   useEffect(() => {
     let lastTime: number | undefined;
     let exactScrollLeft: number | undefined;
@@ -100,13 +96,12 @@ export function useTimelineSync({
       )
         return;
 
-      // --- Phase 1: Reads ---
-      const isPaused = playerRef.current ? playerRef.current.paused : true;
+      const isPaused = getMediaPaused(playerRef.current);
       if (!isPaused && lastScrubTimeRef.current !== undefined) {
         lastScrubTimeRef.current = undefined;
       }
 
-      let targetTime = playerRef.current?.currentTime || 0;
+      let targetTime = getMediaCurrentTime(playerRef.current);
       if (lastScrubTimeRef.current !== undefined) {
         targetTime = lastScrubTimeRef.current;
       }
@@ -121,24 +116,22 @@ export function useTimelineSync({
         sw = cw * zoom;
       }
 
-      // --- Phase 2: Compute ---
       const clampedTime = Math.max(0, Math.min(targetTime, duration));
       const rawPx = duration > 0 ? (clampedTime / duration) * width : 0;
       const dpr =
         typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
       const snappedPx = Math.round(rawPx * dpr) / dpr;
-      const px = Math.min(snappedPx, Math.max(0, width));
-      const targetLeft = `${px}px`;
+      const px = Math.max(0.5, Math.min(snappedPx, Math.max(0.5, width - 0.5)));
+      const targetTransform = `translate3d(${px}px, 0, 0) translateX(-50%)`;
 
       let newScrollLeft: number | undefined;
 
-      // Keep playhead perfectly locked at its current screen position during playback
+      // Keep playhead locked during playback
       if (!isPaused && scrollContainerRef.current && sw > cw) {
         if (lastTime !== undefined) {
           const dTime = targetTime - lastTime;
           const dpx = (dTime / duration) * width;
 
-          // Detect manual scroll by checking if actual scrollLeft differs from our tracked float
           if (
             exactScrollLeft !== undefined &&
             Math.abs(sl - exactScrollLeft) > 5
@@ -146,7 +139,6 @@ export function useTimelineSync({
             exactScrollLeft = sl;
           }
 
-          // Natural playback progression
           if (dTime > 0 && dTime < 0.5) {
             if (exactScrollLeft === undefined) {
               exactScrollLeft = sl;
@@ -154,7 +146,6 @@ export function useTimelineSync({
             exactScrollLeft += dpx;
             newScrollLeft = exactScrollLeft;
           } else if (Math.abs(dTime) >= 0.5) {
-            // Jump or seek
             if (px < sl || px > sl + cw) {
               exactScrollLeft = Math.max(0, px - cw / 2);
               newScrollLeft = exactScrollLeft;
@@ -168,14 +159,12 @@ export function useTimelineSync({
       lastTime = targetTime;
 
       const pxDuration = width > 0 && duration > 0 ? duration / width : 0;
-      const threshold = pxDuration * 0.5;
-      const touchTolerance = pxDuration * 0.5;
-      const playheadTolerance = pxDuration * 0.5;
+      const deleteThreshold = Math.max(1e-4, pxDuration * 4);
+      const touchTolerance = Math.min(0.1, pxDuration * 2);
+      const playheadTolerance = Math.min(0.1, pxDuration * 2);
 
-      // Dynamic color snapping indicator: turns green ONLY when two adjacent cuts/masks actually meet
       let twoEndsMeet = false;
 
-      // Check cuts: One cut's end must meet another cut's start right at targetTime
       for (const a of cutsRef.current) {
         for (const b of cutsRef.current) {
           if (a.id === b.id) continue;
@@ -190,7 +179,6 @@ export function useTimelineSync({
         if (twoEndsMeet) break;
       }
 
-      // Check masks: One mask's end must meet another mask's end or start right at targetTime
       if (!twoEndsMeet) {
         for (const a of masksRef.current) {
           for (const b of masksRef.current) {
@@ -217,7 +205,8 @@ export function useTimelineSync({
         );
         if (
           draggingCut &&
-          Math.abs(draggingCut.endTime - draggingCut.startTime) <= threshold
+          Math.abs(draggingCut.endTime - draggingCut.startTime) <=
+            deleteThreshold
         ) {
           if (
             draggingCutTypeRef?.current === "start" ||
@@ -244,7 +233,8 @@ export function useTimelineSync({
         );
         if (
           draggingMask &&
-          Math.abs(draggingMask.endTime - draggingMask.startTime) <= threshold
+          Math.abs(draggingMask.endTime - draggingMask.startTime) <=
+            deleteThreshold
         ) {
           isMaskDeleting = true;
         }
@@ -257,7 +247,6 @@ export function useTimelineSync({
             ? "#4ade80"
             : "#3b82f6";
 
-      // Scrollbar calculations
       let thumbDisplay = "none";
       let thumbLeft = "0%";
       let thumbWidth = "100%";
@@ -285,10 +274,8 @@ export function useTimelineSync({
         thumbWidth = `${widthPct}%`;
       }
 
-      // --- Phase 3: Writes ---
-      if (playheadRef.current.style.left !== targetLeft) {
-        playheadRef.current.style.left = targetLeft;
-        playheadRef.current.style.transform = "translateX(-50%)";
+      if (playheadRef.current.style.transform !== targetTransform) {
+        playheadRef.current.style.transform = targetTransform;
       }
 
       if (playheadRef.current.style.backgroundColor !== playheadColor) {
@@ -301,6 +288,12 @@ export function useTimelineSync({
         scrollContainerRef.current.scrollLeft !== newScrollLeft
       ) {
         scrollContainerRef.current.scrollLeft = newScrollLeft;
+      } else if (
+        zoom <= 1 &&
+        scrollContainerRef.current &&
+        scrollContainerRef.current.scrollLeft !== 0
+      ) {
+        scrollContainerRef.current.scrollLeft = 0;
       }
 
       if (customScrollbarThumbRef.current) {

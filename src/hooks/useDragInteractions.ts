@@ -4,11 +4,19 @@ import {
   useCallback,
   PointerEvent as ReactPointerEvent,
 } from "react";
-import { Mask, UseDragInteractionsProps } from "@/utils/types";
+import type {
+  CropBox,
+  Mask,
+  MediaElement,
+  Point,
+  Rect,
+  ResizeHandleType,
+  UseDragInteractionsProps,
+  UseDragInteractionsResult,
+} from "@/utils/types";
 import { useEditorStore } from "@/store/editorStore";
 import {
-  getMediaWidth,
-  getMediaHeight,
+  getMediaDimensions,
   getMediaCurrentTime,
   getMediaDuration,
   getMediaPaused,
@@ -19,6 +27,41 @@ import {
   calculateDrawingBox,
 } from "@/utils/geometry";
 import { openMaskSettings } from "@/hooks/useSettingsState";
+
+function getInteractionBounds(
+  videoRect: Rect | null,
+  cropBox: CropBox | null,
+  isCropLocked: boolean,
+  media: MediaElement,
+) {
+  let minX = 0;
+  let maxX = videoRect ? videoRect.width : 0;
+  let minY = 0;
+  let maxY = videoRect ? videoRect.height : 0;
+
+  if (isCropLocked && cropBox && videoRect && media) {
+    const { width: mediaWidth, height: mediaHeight } =
+      getMediaDimensions(media);
+    minX = (cropBox.x / mediaWidth) * videoRect.width;
+    maxX = ((cropBox.x + cropBox.width) / mediaWidth) * videoRect.width;
+    minY = (cropBox.y / mediaHeight) * videoRect.height;
+    maxY = ((cropBox.y + cropBox.height) / mediaHeight) * videoRect.height;
+  }
+
+  return { minX, maxX, minY, maxY };
+}
+
+function getBoundingLimits(
+  media: MediaElement,
+  isCropLocked: boolean,
+  cropBox: CropBox | null,
+): CropBox {
+  if (isCropLocked && cropBox) {
+    return cropBox;
+  }
+  const { width, height } = getMediaDimensions(media);
+  return { x: 0, y: 0, width, height };
+}
 
 export function useDragInteractions({
   containerRef,
@@ -35,28 +78,28 @@ export function useDragInteractions({
   isCropLocked,
   toVideoSpace,
   hitTest,
-}: UseDragInteractionsProps) {
+}: UseDragInteractionsProps): UseDragInteractionsResult {
   // Mask dragging state
   const isDraggingRef = useRef(false);
   const dragIdRef = useRef<string | null>(null);
-  const dragOffsetRef = useRef({ x: 0, y: 0 });
+  const dragOffsetRef = useRef<Point>({ x: 0, y: 0 });
 
   // Mask resizing state
   const isResizingRef = useRef(false);
   const resizeIdRef = useRef<string | null>(null);
-  const resizeTypeRef = useRef<string | null>(null);
+  const resizeTypeRef = useRef<ResizeHandleType | null>(null);
 
   // New mask drawing state
   const isDrawingRef = useRef(false);
-  const startPosRef = useRef({ x: 0, y: 0 });
+  const startPosRef = useRef<Point>({ x: 0, y: 0 });
 
   // Crop box dragging state
   const isCropDraggingRef = useRef(false);
-  const cropDragOffsetRef = useRef({ x: 0, y: 0 });
+  const cropDragOffsetRef = useRef<Point>({ x: 0, y: 0 });
 
   // Crop box resizing state
   const isCropResizingRef = useRef(false);
-  const cropResizeTypeRef = useRef<string | null>(null);
+  const cropResizeTypeRef = useRef<ResizeHandleType | null>(null);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
@@ -79,19 +122,12 @@ export function useDragInteractions({
       const rect = container.getBoundingClientRect();
       const media = playerRef.current;
 
-      let minX = 0;
-      let maxX = videoRect ? videoRect.width : 0;
-      let minY = 0;
-      let maxY = videoRect ? videoRect.height : 0;
-
-      if (isCropLocked && cropBox && videoRect && media) {
-        const mediaWidth = getMediaWidth(media);
-        const mediaHeight = getMediaHeight(media);
-        minX = (cropBox.x / mediaWidth) * videoRect.width;
-        maxX = ((cropBox.x + cropBox.width) / mediaWidth) * videoRect.width;
-        minY = (cropBox.y / mediaHeight) * videoRect.height;
-        maxY = ((cropBox.y + cropBox.height) / mediaHeight) * videoRect.height;
-      }
+      const { minX, maxX, minY, maxY } = getInteractionBounds(
+        videoRect,
+        cropBox,
+        isCropLocked,
+        media,
+      );
 
       const cx = Math.max(
         minX,
@@ -139,8 +175,9 @@ export function useDragInteractions({
             }
           }
 
-          const limitW = getMediaWidth(playerRef.current);
-          const limitH = getMediaHeight(playerRef.current);
+          const { width: limitW, height: limitH } = getMediaDimensions(
+            playerRef.current,
+          );
 
           if (x < 0) {
             width += x;
@@ -168,8 +205,9 @@ export function useDragInteractions({
         const vid = toVideoSpace(cx, cy);
         setCropBox((prev) => {
           if (!prev) return prev;
-          const limitW = getMediaWidth(playerRef.current);
-          const limitH = getMediaHeight(playerRef.current);
+          const { width: limitW, height: limitH } = getMediaDimensions(
+            playerRef.current,
+          );
 
           const clamped = clampBoxPosition(
             vid.x - cropDragOffsetRef.current.x,
@@ -218,12 +256,11 @@ export function useDragInteractions({
             }
             if (type.includes("b")) height = Math.max(10, vid.y - y);
 
-            const limitW = getMediaWidth(playerRef.current);
-            const limitH = getMediaHeight(playerRef.current);
-            const bounds =
-              isCropLocked && cropBox
-                ? cropBox
-                : { x: 0, y: 0, width: limitW, height: limitH };
+            const bounds = getBoundingLimits(
+              playerRef.current,
+              isCropLocked,
+              cropBox,
+            );
 
             if (x < bounds.x) {
               width -= bounds.x - x;
@@ -259,12 +296,11 @@ export function useDragInteractions({
           prev.map((m) => {
             if (m.id !== dragIdRef.current) return m;
 
-            const limitW = getMediaWidth(playerRef.current);
-            const limitH = getMediaHeight(playerRef.current);
-            const bounds =
-              isCropLocked && cropBox
-                ? cropBox
-                : { x: 0, y: 0, width: limitW, height: limitH };
+            const bounds = getBoundingLimits(
+              playerRef.current,
+              isCropLocked,
+              cropBox,
+            );
 
             const clamped = clampBoxPosition(
               vid.x - dragOffsetRef.current.x,
@@ -291,20 +327,12 @@ export function useDragInteractions({
         const media = playerRef.current;
         if (media && videoRect) {
           const rect = container.getBoundingClientRect();
-          let minX = 0;
-          let maxX = videoRect.width;
-          let minY = 0;
-          let maxY = videoRect.height;
-
-          if (isCropLocked && cropBox) {
-            const mediaWidth = getMediaWidth(media);
-            const mediaHeight = getMediaHeight(media);
-            minX = (cropBox.x / mediaWidth) * videoRect.width;
-            maxX = ((cropBox.x + cropBox.width) / mediaWidth) * videoRect.width;
-            minY = (cropBox.y / mediaHeight) * videoRect.height;
-            maxY =
-              ((cropBox.y + cropBox.height) / mediaHeight) * videoRect.height;
-          }
+          const { minX, maxX, minY, maxY } = getInteractionBounds(
+            videoRect,
+            cropBox,
+            isCropLocked,
+            media,
+          );
 
           const cx = Math.max(
             minX,
@@ -321,8 +349,8 @@ export function useDragInteractions({
           const bh = Math.abs(cy - startPosRef.current.y);
 
           if (bw > 10 && bh > 10) {
-            const mediaWidth = getMediaWidth(media);
-            const mediaHeight = getMediaHeight(media);
+            const { width: mediaWidth, height: mediaHeight } =
+              getMediaDimensions(media);
             const sx = mediaWidth / videoRect.width;
             const sy = mediaHeight / videoRect.height;
             const newMaskId = Math.random().toString(36).substring(7);
@@ -392,17 +420,16 @@ export function useDragInteractions({
               bestDiff = diff;
             }
           }
-          if (playerRef.current) {
-            const mw = getMediaWidth(playerRef.current);
-            const mh = getMediaHeight(playerRef.current);
+          if (matched === "Custom" && playerRef.current) {
+            const { width: mw, height: mh } = getMediaDimensions(
+              playerRef.current,
+            );
             if (mw && mh) {
               const origRatio = mw / mh;
-              if (Math.abs(ratio - origRatio) < bestDiff) {
-                matched = "Original";
-              }
               if (
-                Math.abs(currentBox.width - mw) < 5 &&
-                Math.abs(currentBox.height - mh) < 5
+                Math.abs(ratio - origRatio) < 0.05 ||
+                (Math.abs(currentBox.width - mw) < 5 &&
+                  Math.abs(currentBox.height - mh) < 5)
               ) {
                 matched = "Original";
               }
@@ -514,7 +541,7 @@ export function useDragInteractions({
   );
 
   const handleResizeStart = useCallback(
-    (e: ReactPointerEvent, maskId: string, type: string) => {
+    (e: ReactPointerEvent, maskId: string, type: ResizeHandleType) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       e.stopPropagation();
       e.preventDefault();
@@ -528,7 +555,7 @@ export function useDragInteractions({
   );
 
   const handleCropResizeStart = useCallback(
-    (e: ReactPointerEvent, type: string) => {
+    (e: ReactPointerEvent, type: ResizeHandleType) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       e.stopPropagation();
       e.preventDefault();

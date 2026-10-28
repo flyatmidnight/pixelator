@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useEditorStore } from "@/store/editorStore";
 import {
   Mask,
+  MaskType,
   ActiveSettings,
   EditorStoreState,
   SettingsState,
@@ -88,7 +89,9 @@ export function useSettingsState(selectedMaskId: string | null): SettingsState {
   const isDefault =
     (!currentSettings.type || currentSettings.type === "pixelate") &&
     (!currentSettings.radius || currentSettings.radius === 0) &&
-    (!currentSettings.pixelSize || currentSettings.pixelSize === 10);
+    (currentSettings.pixelSize === undefined ||
+      currentSettings.pixelSize === 10) &&
+    !currentSettings.color;
 
   const updateSettings = (updates: Partial<Mask>) => {
     if (!activeMaskId) return;
@@ -100,7 +103,7 @@ export function useSettingsState(selectedMaskId: string | null): SettingsState {
     });
   };
 
-  const handleTypeChange = (type: "pixelate" | "color") => {
+  const handleTypeChange = (type: MaskType) => {
     updateSettings(
       type === "pixelate"
         ? { type: "pixelate", color: undefined }

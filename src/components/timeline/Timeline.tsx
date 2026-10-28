@@ -1,11 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useMemo } from "react";
 import { Lock } from "lucide-react";
 import { useEditorStore } from "@/store/editorStore";
 import { useTimelineInteractions } from "@/hooks/useTimelineInteractions";
 import { useTimelineResize } from "@/hooks/useTimelineResize";
 import { useTimelineSync } from "@/hooks/useTimelineSync";
+import { useTimelineVerticalFollow } from "@/hooks/useTimelineVerticalFollow";
+import { sortMasksByNearestNeighbor } from "@/utils/timelineGrouping";
 
 import { TimelineHeader } from "@/components/timeline/TimelineHeader";
 import { TimelineScrollbar } from "@/components/timeline/TimelineScrollbar";
@@ -15,7 +17,7 @@ import { TimelineMarkers } from "@/components/timeline/TimelineMarkers";
 import { CutTrackRow } from "@/components/timeline/CutTrackRow";
 import { MaskTrackRow } from "@/components/timeline/MaskTrackRow";
 
-import { TimelineProps } from "@/utils/types";
+import { TimelineProps, Mask } from "@/utils/types";
 
 export default function Timeline({
   playerRef,
@@ -51,7 +53,6 @@ export default function Timeline({
     "setMarkers",
   );
 
-  const [playbackRate, setPlaybackRate] = useState(1);
   const timelineRootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -69,6 +70,43 @@ export default function Timeline({
     elasticOffset,
     handleResizeStart,
   } = useTimelineResize(onEnterCinema, tracksCount, timelineRootRef);
+
+  const prevOrderedMasksRef = useRef<Mask[]>([]);
+  const timeOrderedMasksRef = useRef<Mask[]>([]);
+
+  const timeOrderedMasks = useMemo(() => {
+    if (masks.length <= 1) {
+      prevOrderedMasksRef.current = masks;
+      timeOrderedMasksRef.current = masks;
+      return masks;
+    }
+
+    // Keep established lane assignments during resize/edit
+    if (
+      prevOrderedMasksRef.current.length === masks.length &&
+      prevOrderedMasksRef.current.length > 0
+    ) {
+      const maskMap = new Map(masks.map((m) => [m.id, m]));
+      const allExist = prevOrderedMasksRef.current.every((m) =>
+        maskMap.has(m.id),
+      );
+      if (allExist) {
+        const updated = prevOrderedMasksRef.current.map((m) =>
+          maskMap.get(m.id)!,
+        );
+        timeOrderedMasksRef.current = updated;
+        return updated;
+      }
+    }
+
+    const sorted = sortMasksByNearestNeighbor(
+      masks,
+      prevOrderedMasksRef.current,
+    );
+    prevOrderedMasksRef.current = sorted;
+    timeOrderedMasksRef.current = sorted;
+    return sorted;
+  }, [masks]);
 
   const {
     handleTimelineMouseDown,
@@ -115,15 +153,23 @@ export default function Timeline({
     draggingTypeRef,
   });
 
+  useTimelineVerticalFollow({
+    playerRef,
+    scrollContainerRef,
+    masks: timeOrderedMasks,
+    cutsEnabled,
+    selectedMaskId,
+    lastScrubTimeRef,
+  });
+
   return (
     <div
       ref={timelineRootRef}
-      className={`relative flex shrink-0 select-none flex-col bg-[#1a1b1e] p-2 pb-0 pt-5 sm:px-4 sm:pb-0 sm:pt-6 ${
+      className={`relative flex shrink-0 select-none flex-col bg-[#1a1b1e] p-2 pb-[max(0.875rem,env(safe-area-inset-bottom,0px))] pt-5 sm:px-4 sm:pb-3 sm:pt-6 ${
         isDragging ? "" : "transition-[height] duration-300 ease-in-out"
       }`}
       style={{ height: `${effectiveHeight}px` }}
     >
-      {/* Draggable Resize Handle */}
       <div
         className="absolute left-0 top-0 z-50 flex h-4 w-full cursor-ns-resize touch-none items-center justify-center bg-gray-800/20 hover:bg-gray-700/50"
         onPointerDown={handleResizeStart}
@@ -162,10 +208,7 @@ export default function Timeline({
         </div>
       </div>
 
-      {/* Header & Zoom Controls */}
       <TimelineHeader
-        playbackRate={playbackRate}
-        setPlaybackRate={setPlaybackRate}
         playerRef={playerRef}
         zoom={zoom}
         setZoom={setZoom}
@@ -174,7 +217,6 @@ export default function Timeline({
       />
 
       <div className="relative mx-2 flex min-h-0 flex-1 flex-col overflow-hidden sm:mx-4">
-        {/* Custom Horizontal Scrollbar / Minimap Overlay */}
         <TimelineScrollbar
           customScrollbarTrackRef={customScrollbarTrackRef}
           customScrollbarThumbRef={customScrollbarThumbRef}
@@ -182,10 +224,11 @@ export default function Timeline({
           zoom={zoom}
         />
 
-        {/* Scrollable Area (Timeline & Tracks) */}
         <div
           ref={scrollContainerRef}
-          className="min-h-0 w-full flex-1 overflow-x-auto overflow-y-auto overscroll-x-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&::-webkit-scrollbar]:h-0 [&::-webkit-scrollbar]:w-0"
+          className={`min-h-0 w-full flex-1 overflow-y-auto overscroll-x-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&::-webkit-scrollbar]:h-0 [&::-webkit-scrollbar]:w-0 ${
+            zoom > 1 ? "overflow-x-auto" : "overflow-x-hidden"
+          }`}
           onWheel={(e) => {
             if (e.ctrlKey || e.metaKey) {
               e.preventDefault();
@@ -196,7 +239,7 @@ export default function Timeline({
         >
           <div
             style={{ width: `${zoom * 100}%`, minWidth: "100%" }}
-            className="relative flex flex-col pb-2"
+            className="relative flex min-h-full flex-col pb-8 sm:pb-6"
           >
             <div className="relative flex w-full flex-1 flex-col">
               <TimelineRuler
@@ -217,7 +260,7 @@ export default function Timeline({
               />
 
               {/* Tracks */}
-              <div className="mt-2 flex flex-col gap-2">
+              <div className="mt-2 flex flex-1 flex-col gap-2">
                 <CutTrackRow
                   cutsEnabled={cutsEnabled}
                   cuts={cuts}
@@ -230,7 +273,7 @@ export default function Timeline({
                 {masks.length === 0 && (
                   <div
                     data-timeline-placeholder
-                    className={`relative flex h-10 w-full items-center rounded-md border border-dashed text-xs ${
+                    className={`relative flex min-h-10 w-full flex-1 items-center rounded-md border border-dashed text-xs transition-all duration-300 ease-in-out ${
                       !isCropLocked
                         ? "cursor-not-allowed border-gray-600 bg-gray-800/30 text-gray-400"
                         : "border-gray-700 text-gray-500"
@@ -251,20 +294,25 @@ export default function Timeline({
                   </div>
                 )}
 
-                {masks.map((mask, index) => (
-                  <MaskTrackRow
-                    key={mask.id}
-                    mask={mask}
-                    index={index}
-                    duration={duration}
-                    draggingMaskId={draggingMaskId}
-                    masks={masks}
-                    startDrag={startDrag}
-                    setMasks={setMasks}
-                    isSelected={selectedMaskId === mask.id}
-                    onSelect={onSelectMask}
-                  />
-                ))}
+                {timeOrderedMasks.map((mask, visualIndex) => {
+                  const originalIndex = masks.findIndex(
+                    (m) => m.id === mask.id,
+                  );
+                  return (
+                    <MaskTrackRow
+                      key={mask.id}
+                      mask={mask}
+                      index={originalIndex !== -1 ? originalIndex : visualIndex}
+                      duration={duration}
+                      draggingMaskId={draggingMaskId}
+                      masks={masks}
+                      startDrag={startDrag}
+                      setMasks={setMasks}
+                      isSelected={selectedMaskId === mask.id}
+                      onSelect={onSelectMask}
+                    />
+                  );
+                })}
               </div>
             </div>
           </div>

@@ -1,7 +1,11 @@
 import { useEffect } from "react";
 import { useEditorStore } from "@/store/editorStore";
+import type {
+  SavedProjectPayload,
+  UseProjectStorageResult,
+} from "@/utils/types";
 
-export function useProjectStorage() {
+export function useProjectStorage(): UseProjectStorageResult {
   const {
     masks,
     cuts,
@@ -25,7 +29,7 @@ export function useProjectStorage() {
   // Save masks, cuts, markers, and settings to localStorage whenever they change
   useEffect(() => {
     if (videoId) {
-      const key = `pixelator-masks-${videoId}`;
+      const key = `pixelator-${videoId}`;
       const hasContent =
         masks.length > 0 ||
         cuts.length > 0 ||
@@ -35,7 +39,7 @@ export function useProjectStorage() {
         cropBox !== null;
 
       if (hasContent) {
-        const payload: Record<string, unknown> = {
+        const payload: SavedProjectPayload = {
           expiresAt: Date.now() + 24 * 60 * 60 * 1000,
           masks,
           aspectRatio,
@@ -51,31 +55,31 @@ export function useProjectStorage() {
     }
   }, [masks, cuts, markers, aspectRatio, isCropLocked, cropBox, videoId]);
 
-  // General cleanup on mount to purge expired keys
+  // Purge expired keys
   useEffect(() => {
     try {
-      localStorage.removeItem("pixelator-masks"); // Legacy cleanup
+      const toRemove: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key && key.startsWith("pixelator-masks-")) {
+        if (key && key.startsWith("pixelator-")) {
           const raw = localStorage.getItem(key);
           if (raw) {
             const parsed = JSON.parse(raw);
             if (!parsed.expiresAt || Date.now() > parsed.expiresAt) {
-              localStorage.removeItem(key);
+              toRemove.push(key);
             }
           }
         }
       }
+      toRemove.forEach((k) => localStorage.removeItem(k));
     } catch {
-      // Ignore cleanup errors
+      // Ignore storage errors
     }
   }, []);
 
   const handleVideoUpload = (file: File) => {
     useEditorStore.temporal.getState().pause();
 
-    // Clean up previous blob URLs if any
     const current = useEditorStore.getState();
     if (current.videoUrl?.startsWith("blob:"))
       URL.revokeObjectURL(current.videoUrl);
@@ -88,7 +92,6 @@ export function useProjectStorage() {
       transcodedUrl: null,
     });
 
-    // Compute hash and load saved state in the background
     setTimeout(async () => {
       try {
         const metadata = `${file.name}-${file.size}-${file.lastModified}`;
@@ -109,12 +112,16 @@ export function useProjectStorage() {
 
         set({ videoId: hashHex });
 
-        const savedRaw = localStorage.getItem(`pixelator-masks-${hashHex}`);
+        const key = `pixelator-${hashHex}`;
+        const savedRaw = localStorage.getItem(key);
         if (savedRaw) {
           const parsed = JSON.parse(savedRaw);
-          if (Array.isArray(parsed)) {
-            set({ masks: parsed, cuts: [], cutsEnabled: false, markers: [] });
-          } else if (parsed.expiresAt && Date.now() <= parsed.expiresAt) {
+          if (
+            parsed &&
+            typeof parsed === "object" &&
+            parsed.expiresAt &&
+            Date.now() <= parsed.expiresAt
+          ) {
             const updateObj: Record<string, unknown> = {
               masks: (parsed.masks || [])
                 .map((m: Record<string, unknown>) => ({
@@ -147,7 +154,7 @@ export function useProjectStorage() {
               updateObj.cropBox = parsed.cropBox;
             set(updateObj);
           } else {
-            localStorage.removeItem(`pixelator-masks-${hashHex}`);
+            localStorage.removeItem(key);
             set({ masks: [], cuts: [], cutsEnabled: false, markers: [] });
           }
         } else {

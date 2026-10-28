@@ -1,30 +1,47 @@
-import { FC } from "react";
+import { useState, useEffect, memo } from "react";
 import { Toggle } from "@/components/common/Toggle";
 import { Slider } from "@/components/common/Slider";
 import { TimelineHeaderProps } from "@/utils/types";
 
-export const TimelineHeader: FC<TimelineHeaderProps> = ({
-  playbackRate,
-  setPlaybackRate,
+export const TimelineHeader = memo(function TimelineHeader({
   playerRef,
   zoom,
   setZoom,
   cutsEnabled,
   setCutsEnabled,
-}) => {
+}: TimelineHeaderProps) {
+  const [playbackRate, setPlaybackRate] = useState(
+    () => playerRef.current?.playbackRate ?? 1,
+  );
+
+  useEffect(() => {
+    const video = playerRef.current;
+    if (!video || !(video instanceof HTMLVideoElement)) return;
+
+    setPlaybackRate(video.playbackRate);
+
+    const handleRateChange = () => {
+      setPlaybackRate(video.playbackRate);
+    };
+
+    video.addEventListener("ratechange", handleRateChange);
+    return () => {
+      video.removeEventListener("ratechange", handleRateChange);
+    };
+  }, [playerRef]);
   return (
     <div data-timeline-header className="mx-2 mb-2 flex flex-col sm:mx-4">
       <div className="flex w-full items-center justify-between gap-2 overflow-hidden py-2 sm:gap-4 sm:py-3">
         <div className="flex min-w-0 items-center gap-3 sm:gap-6">
           {/* Speed Control */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center sm:gap-2">
             <span className="hidden shrink-0 text-[10px] tabular-nums text-gray-500 sm:inline sm:text-xs">
-              Speed ({playbackRate}x)
+              Speed ({playbackRate.toFixed(2)}x)
             </span>
-            <span className="shrink-0 text-[10px] tabular-nums text-gray-500 sm:hidden">
-              {playbackRate}x
-            </span>
-            <div className="w-16 sm:w-24">
+            <div className="relative ml-7 w-16 sm:ml-0 sm:w-24">
+              <span className="pointer-events-none absolute right-full top-2 mr-1 -translate-y-1/2 whitespace-nowrap text-[10px] tabular-nums text-gray-500 sm:hidden">
+                {playbackRate.toFixed(2)}x
+              </span>
               <Slider
                 min="0.25"
                 max="2"
@@ -43,14 +60,14 @@ export const TimelineHeader: FC<TimelineHeaderProps> = ({
           </div>
 
           {/* Zoom Control */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center sm:gap-2">
             <span className="hidden shrink-0 text-[10px] tabular-nums text-gray-500 sm:inline sm:text-xs">
               Zoom ({Math.round(zoom * 100)}%)
             </span>
-            <span className="shrink-0 text-[10px] tabular-nums text-gray-500 sm:hidden">
-              {Math.round(zoom * 100)}%
-            </span>
-            <div className="w-16 sm:w-24">
+            <div className="relative ml-8 w-16 sm:ml-0 sm:w-24">
+              <span className="pointer-events-none absolute right-full top-2 mr-1.5 -translate-y-1/2 whitespace-nowrap text-[10px] tabular-nums text-gray-500 sm:hidden">
+                {Math.round(zoom * 100)}%
+              </span>
               <Slider
                 min="1"
                 max="15"
@@ -81,4 +98,4 @@ export const TimelineHeader: FC<TimelineHeaderProps> = ({
       </span>
     </div>
   );
-};
+});

@@ -10,14 +10,11 @@ export const TimelineScrollbar: FC<TimelineScrollbarProps> = ({
   const handleScrollbarPointerDown = (e: ReactPointerEvent) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
     if (!scrollContainerRef.current) return;
     const startX = e.clientX;
     const startScroll = scrollContainerRef.current.scrollLeft;
     const cw = scrollContainerRef.current.getBoundingClientRect().width;
     const sw = cw * zoom;
-
-    // The track width is cw. The thumb moves inside this track.
     const multiplier = cw > 0 ? sw / cw : 1;
 
     const handleMove = (moveEvent: PointerEvent) => {

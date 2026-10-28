@@ -2,6 +2,13 @@ import { useEffect, useRef } from "react";
 import { formatDuration } from "@/utils/formatters";
 import { UseVideoSyncProps } from "@/utils/types";
 
+interface TimeElementsCache {
+  container: HTMLElement | null;
+  currentEl: HTMLElement | null;
+  totalEl: HTMLElement | null;
+  expectedEl: HTMLElement | null;
+}
+
 export function useVideoSync({
   playerRef,
   isVideo,
@@ -17,6 +24,12 @@ export function useVideoSync({
   lastScrubTimeRef,
 }: UseVideoSyncProps) {
   const hardwareErrorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const timeElementsCacheRef = useRef<TimeElementsCache>({
+    container: null,
+    currentEl: null,
+    totalEl: null,
+    expectedEl: null,
+  });
 
   useEffect(() => {
     if (!isVideo) {
@@ -38,7 +51,7 @@ export function useVideoSync({
     };
 
     const handleWaiting = () => {
-      // If the video is waiting for more than 2.5 seconds, it's highly likely a hardware decoder deadlock
+      // Fallback for hardware decoder stalls
       if (hardwareErrorTimeoutRef.current)
         clearTimeout(hardwareErrorTimeoutRef.current);
       hardwareErrorTimeoutRef.current = setTimeout(() => {
@@ -62,6 +75,39 @@ export function useVideoSync({
     video.addEventListener("playing", handlePlaying);
     video.addEventListener("seeked", handleSeeked);
 
+    const totalFormatted = formatDuration(duration, duration);
+    let expectedText = "";
+    if (cutsEnabled && cuts.length > 0) {
+      let totalCutTime = 0;
+      for (let i = 0; i < cuts.length; i++) {
+        totalCutTime += Math.abs(cuts[i].endTime - cuts[i].startTime);
+      }
+      const expectedDuration = Math.max(0, duration - totalCutTime);
+      expectedText = `(~${formatDuration(expectedDuration, duration)})`;
+    }
+
+    const syncStaticTimeDisplays = (container: HTMLElement) => {
+      if (timeElementsCacheRef.current.container !== container) {
+        timeElementsCacheRef.current = {
+          container,
+          currentEl: container.querySelector(".current-time"),
+          totalEl: container.querySelector(".total-time"),
+          expectedEl: container.querySelector(".expected-time"),
+        };
+      }
+      const { totalEl, expectedEl } = timeElementsCacheRef.current;
+      if (totalEl && totalEl.textContent !== totalFormatted) {
+        totalEl.textContent = totalFormatted;
+      }
+      if (expectedEl && expectedEl.textContent !== expectedText) {
+        expectedEl.textContent = expectedText;
+      }
+    };
+
+    if (timeDisplayRef.current) {
+      syncStaticTimeDisplays(timeDisplayRef.current);
+    }
+
     let rafId: number;
     let lastSkippedCutId: string | null = null;
 
@@ -77,7 +123,6 @@ export function useVideoSync({
             ? lastScrubTimeRef.current
             : videoElement.currentTime;
 
-        // Active skip logic for cuts
         if (
           videoElement.duration &&
           Number.isFinite(videoElement.duration) &&
@@ -101,24 +146,20 @@ export function useVideoSync({
           }
         }
 
-        // Sync time display instantly
         if (timeDisplayRef.current) {
-          let expectedText = "";
-          if (cutsEnabled && cuts.length > 0) {
-            let totalCutTime = 0;
-            cuts.forEach((c) => {
-              totalCutTime += Math.abs(c.endTime - c.startTime);
-            });
-            const expectedDuration = Math.max(0, duration - totalCutTime);
-            expectedText = ` (~${formatDuration(expectedDuration, duration)})`;
+          const container = timeDisplayRef.current;
+          if (timeElementsCacheRef.current.container !== container) {
+            syncStaticTimeDisplays(container);
           }
-          const formatted = `${formatDuration(ct, duration)} / ${formatDuration(duration, duration)}${expectedText}`;
-          if (timeDisplayRef.current.innerText !== formatted) {
-            timeDisplayRef.current.innerText = formatted;
+          const { currentEl } = timeElementsCacheRef.current;
+          if (currentEl) {
+            const currentFormatted = formatDuration(ct, duration);
+            if (currentEl.textContent !== currentFormatted) {
+              currentEl.textContent = currentFormatted;
+            }
           }
         }
 
-        // Sync mask visibility based on current time
         if (masksContainerRef.current) {
           const maskElements = masksContainerRef.current.children;
           masksRef.current.forEach((m, index) => {

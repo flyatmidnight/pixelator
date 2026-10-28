@@ -1,5 +1,5 @@
 import { memo, useState, useLayoutEffect } from "react";
-import { TimelineRulerProps } from "@/utils/types";
+import type { TimelineRulerProps, TimeLabelProps } from "@/utils/types";
 import {
   getDynamicInterval,
   getMinorInterval,
@@ -13,6 +13,21 @@ import {
 } from "@/utils/formatters";
 import { measureTextWidth } from "@/utils/libs";
 
+function TimeLabel({ time, decimals, interval }: TimeLabelProps) {
+  return (
+    <span className="flex items-baseline justify-center gap-[2px]">
+      {formatTimeParts(time, decimals, interval).map((p, i) => (
+        <span key={i} className="flex items-baseline">
+          <span className="font-medium tabular-nums">{p.val}</span>
+          <span className="ml-[1px] text-[8px] font-normal tracking-wide text-gray-500">
+            {p.unit}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export const TimelineRuler = memo(function TimelineRuler({
   duration,
   zoom,
@@ -21,55 +36,62 @@ export const TimelineRuler = memo(function TimelineRuler({
   handleTimelineMouseDown,
 }: TimelineRulerProps) {
   const [scrollLeft, setScrollLeft] = useState(0);
-  const [clientWidth, setClientWidth] = useState(() =>
+  const [containerWidth, setContainerWidth] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth : 1000,
   );
 
   useLayoutEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
-    const updateScroll = () => {
+
+    const updateMetrics = () => {
       setScrollLeft(el.scrollLeft);
-      setClientWidth(el.getBoundingClientRect().width);
+      const measured = el.getBoundingClientRect().width;
+      if (measured > 0) {
+        setContainerWidth(measured);
+      } else if (typeof window !== "undefined") {
+        setContainerWidth(window.innerWidth);
+      }
     };
-    updateScroll();
-    el.addEventListener("scroll", updateScroll, { passive: true });
-    window.addEventListener("resize", updateScroll);
+
+    updateMetrics();
+    el.addEventListener("scroll", updateMetrics, { passive: true });
+    window.addEventListener("resize", updateMetrics);
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(() => updateScroll());
+      resizeObserver = new ResizeObserver(() => updateMetrics());
       resizeObserver.observe(el);
+      if (containerRef.current) {
+        resizeObserver.observe(containerRef.current);
+      }
     }
 
     return () => {
-      el.removeEventListener("scroll", updateScroll);
-      window.removeEventListener("resize", updateScroll);
+      el.removeEventListener("scroll", updateMetrics);
+      window.removeEventListener("resize", updateMetrics);
       resizeObserver?.disconnect();
     };
-  }, [scrollContainerRef, zoom]);
+  }, [scrollContainerRef, containerRef, zoom]);
 
   const visibleDuration = duration / zoom;
-  const maxMarkersVisible =
-    typeof window !== "undefined" && window.innerWidth < 640 ? 5 : 10;
+  const isMobile =
+    containerWidth < 600 ||
+    (typeof window !== "undefined" && window.innerWidth < 640);
+  const maxMarkersVisible = isMobile ? 5 : 10;
   const targetMajor = Math.max(0.000001, visibleDuration / maxMarkersVisible);
   const majorInterval = getDynamicInterval(targetMajor);
 
   const screenWidth =
-    scrollContainerRef.current?.getBoundingClientRect().width ||
-    clientWidth ||
+    containerWidth ||
     (typeof window !== "undefined" ? window.innerWidth : 1000);
   const timePerPixel = visibleDuration / screenWidth;
-  const minMinorGap = 8 * timePerPixel; // 8px minimum physical spacing between minor ticks
+  const minMinorGap = 8 * timePerPixel;
 
   const displayDecimals = getDecimals(majorInterval);
   const minorInterval = getMinorInterval(majorInterval, minMinorGap);
 
-  // Viewport virtualization: only generate ticks for the visible window + 20% buffer.
-  // 1. When zoom <= 1.05, the entire duration is in view, so virtualization is disabled
-  //    to guarantee all ticks from 0s to duration are completely rendered.
-  // 2. When zoom > 1.05, content width is calculated mathematically as `screenWidth * zoom`
-  //    rather than reading stale DOM `scrollWidth` during render, which causes truncated ticks.
+  // Virtualize ticks for visible window + buffer
   const isVirtual = zoom > 1.05;
   const timelineContentWidth = screenWidth * zoom;
   const currentScrollLeft = Math.max(
@@ -121,9 +143,6 @@ export const TimelineRuler = memo(function TimelineRuler({
     estimatedLabelPx,
   );
 
-  const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-  const contentWidth = timelineContentWidth;
-
   return (
     <div
       data-timeline-ruler
@@ -134,16 +153,14 @@ export const TimelineRuler = memo(function TimelineRuler({
         className="relative h-7 w-full cursor-pointer touch-none"
         onPointerDown={handleTimelineMouseDown}
       >
-        {/* Minor ticks */}
         {minorMarkers.map((m) => {
-          const rawPx = duration > 0 ? (m / duration) * contentWidth : 0;
-          const tickPx = Math.round(rawPx * dpr) / dpr;
+          const leftPct = duration > 0 ? (m / duration) * 100 : 0;
           return (
             <div
               key={m}
               className="absolute top-0 w-px -translate-x-1/2 bg-gray-700"
               style={{
-                left: `${tickPx}px`,
+                left: `${leftPct}%`,
                 height: "4px",
               }}
             />
@@ -162,35 +179,33 @@ export const TimelineRuler = memo(function TimelineRuler({
               ? "translateX(-100%)"
               : "translateX(-50%)";
 
-          const rawPx = duration > 0 ? (m / duration) * contentWidth : 0;
-          const tickPx = Math.round(rawPx * dpr) / dpr;
+          const leftPct = duration > 0 ? (m / duration) * 100 : 0;
 
           return (
             <div
               key={m}
               className="absolute top-0"
-              style={{ left: `${tickPx}px` }}
+              style={{ left: `${leftPct}%` }}
             >
-              <div className="h-2 w-px -translate-x-1/2 bg-gray-500" />
+              <div
+                className={`h-2 w-px bg-gray-500 ${
+                  isAtStart
+                    ? "translate-x-0"
+                    : isAtEnd
+                      ? "-translate-x-full"
+                      : "-translate-x-1/2"
+                }`}
+              />
               {showLabel && (
                 <div
                   className="absolute top-2.5 whitespace-nowrap text-[10px] font-medium text-gray-400"
                   style={{ transform: labelTransform }}
                 >
-                  <span className="flex items-baseline justify-center gap-[2px]">
-                    {formatTimeParts(m, displayDecimals, majorInterval).map(
-                      (p, i) => (
-                        <span key={i} className="flex items-baseline">
-                          <span className="font-medium tabular-nums">
-                            {p.val}
-                          </span>
-                          <span className="ml-[1px] text-[8px] font-normal tracking-wide text-gray-500">
-                            {p.unit}
-                          </span>
-                        </span>
-                      ),
-                    )}
-                  </span>
+                  <TimeLabel
+                    time={m}
+                    decimals={displayDecimals}
+                    interval={majorInterval}
+                  />
                 </div>
               )}
             </div>
@@ -212,22 +227,11 @@ export const TimelineRuler = memo(function TimelineRuler({
                   className="absolute top-2.5 whitespace-nowrap text-[10px] font-medium text-gray-500"
                   style={{ transform: "translateX(-100%)" }}
                 >
-                  <span className="flex items-baseline justify-center gap-[2px]">
-                    {formatTimeParts(
-                      duration,
-                      displayDecimals,
-                      majorInterval,
-                    ).map((p, i) => (
-                      <span key={i} className="flex items-baseline">
-                        <span className="font-medium tabular-nums">
-                          {p.val}
-                        </span>
-                        <span className="ml-[1px] text-[8px] font-normal tracking-wide text-gray-500">
-                          {p.unit}
-                        </span>
-                      </span>
-                    ))}
-                  </span>
+                  <TimeLabel
+                    time={duration}
+                    decimals={displayDecimals}
+                    interval={majorInterval}
+                  />
                 </div>
               )}
           </div>

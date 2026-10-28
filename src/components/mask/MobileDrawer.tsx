@@ -2,7 +2,7 @@ import { FC } from "react";
 import { Button } from "@/components/common/Button";
 import type { SettingsState } from "@/utils/types";
 import { SettingsFields } from "./SettingsFields";
-import { Settings, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
+import { Settings, ChevronLeft, ChevronRight } from "lucide-react";
 
 export const MobileDrawer: FC<SettingsState> = ({
   isOpen,
@@ -18,11 +18,11 @@ export const MobileDrawer: FC<SettingsState> = ({
   return (
     <div
       ref={overlayRefMobile}
-      className="z-50 flex flex-1 items-center justify-end sm:hidden"
+      className="z-50 flex h-full w-full items-center justify-end sm:hidden"
     >
-      {/* Invisible bounding box that ends exactly at the left edge of the trigger button */}
+      {/* Invisible bounding box that ends exactly at the left edge of the trigger button (8px padding + 56px button = 64px) */}
       <div
-        className={`absolute inset-y-0 left-[44px] right-[54px] z-[40] overflow-hidden sm:hidden ${
+        className={`absolute inset-y-0 left-[44px] right-[64px] z-[40] overflow-hidden sm:hidden ${
           !isOpen ? "pointer-events-none" : ""
         }`}
       >
@@ -41,39 +41,41 @@ export const MobileDrawer: FC<SettingsState> = ({
               updateSettings={updateSettings}
             />
 
-            <div className="flex shrink-0 items-center gap-3 border-l border-gray-800 py-1 pl-4">
+            <div className="flex shrink-0 items-center border-l border-gray-800 py-1 pl-3">
               <Button
                 variant="secondary"
-                size="icon"
+                size="sm"
                 disabled={isDefault}
                 onClick={handleReset}
-                className="h-7 w-7"
+                className="whitespace-nowrap"
                 title="Reset settings"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                Reset
               </Button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Trigger Button - Always visible on the far right */}
+      {/* Trigger Button - Matches AspectRatioSelect footprint (h-6 w-full of w-14 slot) to prevent jumping */}
       <Button
         variant="none"
         size="none"
         onClick={() => setIsOpen(!isOpen)}
-        className={`relative z-[50] h-7 gap-1.5 px-2 text-[11px] ${
+        className={`relative z-[50] flex h-6 w-full items-center justify-center gap-1 rounded-md border border-gray-700 transition-colors ${
           isOpen || activeMaskId
-            ? "text-blue-400 hover:bg-[#25262b] hover:text-blue-300"
-            : "text-gray-400 hover:bg-[#25262b] hover:text-white"
+            ? "bg-blue-600/20 text-blue-400 hover:bg-blue-600/30"
+            : "bg-transparent text-gray-300 hover:bg-[#25262b] hover:text-white"
         }`}
       >
         {isOpen ? (
-          <ChevronRight className="h-2.5 w-2.5 stroke-[3] text-blue-500" />
+          <ChevronRight className="size-3 stroke-[2.5]" />
         ) : (
-          <ChevronLeft className="h-2.5 w-2.5 stroke-[3] text-gray-500" />
+          <ChevronLeft className="size-3 stroke-[2.5]" />
         )}
-        <Settings className="h-3.5 w-3.5" />
+        <span className="h-3 w-px bg-gray-700/80" />
+        <span className="text-[10px] leading-none">🎭</span>
+        <Settings className="size-3" />
       </Button>
     </div>
   );

@@ -12,9 +12,80 @@ import type {
   ButtonHTMLAttributes,
 } from "react";
 
-// ==========================================
+// Geometry & Primitive Types
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface BoundingBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Dimensions {
+  width: number;
+  height: number;
+}
+
+export interface TouchPointWithTime extends Point {
+  time: number;
+}
+
+export interface PixelateScale {
+  sw: number;
+  sh: number;
+}
+
+export interface PanPosition {
+  clientX: number;
+  scrollLeft: number;
+}
+
+export interface TimelineSpan {
+  id: string;
+  startTime: number;
+  endTime: number;
+}
+
+export type RegionDragHandle = "start" | "end" | "both" | "create";
+
+export type ResizeHandleType =
+  "tl" | "t" | "tr" | "l" | "r" | "bl" | "b" | "br";
+
+export interface ResizeHandleConfig {
+  type: ResizeHandleType;
+  cursor: string;
+  top?: number | string;
+  bottom?: number | string;
+  left?: number | string;
+  right?: number | string;
+  transform?: string;
+}
+
+export type MediaElement =
+  HTMLVideoElement | HTMLImageElement | null | undefined;
+
 // Domain Entity Types
-// ==========================================
+
+export type MaskType = "pixelate" | "color";
+
+export interface MaskVisualSettings {
+  type: MaskType;
+  color?: string;
+  radius?: number;
+  pixelSize?: number;
+}
 
 export type Mask = {
   id: string;
@@ -24,7 +95,7 @@ export type Mask = {
   height: number;
   startTime: number;
   endTime: number;
-  type?: "pixelate" | "color";
+  type?: MaskType;
   color?: string;
   radius?: number;
   pixelSize?: number;
@@ -48,9 +119,7 @@ export type Marker = {
   time: number;
 };
 
-// ==========================================
 // Store & Utility Types
-// ==========================================
 
 export interface RetryOptions {
   maxRetries?: number;
@@ -67,12 +136,7 @@ export interface EditorStoreState {
   cropBox: CropBox | null;
   aspectRatio: string;
   isCropLocked: boolean;
-  maskSettings: {
-    type: "pixelate" | "color";
-    color?: string;
-    radius?: number;
-    pixelSize?: number;
-  };
+  maskSettings: MaskVisualSettings;
   videoFile: File | null;
   videoUrl: string | null;
   transcodedUrl: string | null;
@@ -91,16 +155,9 @@ export interface EditorStoreState {
   setZoom: (zoom: number) => void;
 }
 
-export interface ActiveSettings {
-  type?: "pixelate" | "color";
-  color?: string;
-  pixelSize?: number;
-  radius?: number;
-}
+export type ActiveSettings = Partial<MaskVisualSettings>;
 
-// ==========================================
 // UI Component Props
-// ==========================================
 
 export type ButtonProps<E extends ElementType = "button"> = {
   as?: E;
@@ -120,12 +177,20 @@ export interface LoadingOverlayProps {
   progress: number | null;
 }
 
-// ==========================================
 // Editor & Transcoder Props
-// ==========================================
 
 export interface VideoUploaderProps {
   onUpload: (file: File) => void;
+}
+
+export interface PixelatorWindow extends Window {
+  __pixelatorPending?: File | null;
+}
+
+declare global {
+  interface Window {
+    __pixelatorPending?: File | null;
+  }
 }
 
 export type TranscoderStatus = "checking" | "transcoding" | "done" | "error";
@@ -159,13 +224,15 @@ export interface ControlBarProps {
   isCinema: boolean;
   onEnterCinema: () => void;
   onExitCinema: () => void;
+  loaded?: boolean;
+  hasEdits?: boolean;
 }
 
 export interface TopMenuBarProps {
   isFullscreen: boolean;
   isVideo: boolean;
   isPaused: boolean;
-  mediaRes: { w: number; h: number } | null;
+  mediaRes: Dimensions | null;
   playerRef: RefObject<HTMLVideoElement | HTMLImageElement | null>;
   selectedMaskId: string | null;
 }
@@ -183,20 +250,27 @@ export interface WorkspaceAreaProps {
   updateVideoRect: () => void;
   initializeMediaLayout: () => void;
   setMediaLoaded: (val: boolean) => void;
-  videoRect: DOMRect | null;
-  handleMouseDown: (e: PointerEvent, directMask?: Mask) => void;
+  videoRect: Rect | null;
+  handleMouseDown: (e: PointerEvent<HTMLDivElement>, directMask?: Mask) => void;
   cropBox: CropBox | null;
   isCropLocked: boolean;
-  handleCropMouseDown: (e: PointerEvent) => void;
-  handleCropResizeStart: (e: PointerEvent, type: string) => void;
+  handleCropMouseDown: (e: PointerEvent<HTMLDivElement>) => void;
+  handleCropResizeStart: (
+    e: PointerEvent<HTMLDivElement>,
+    type: ResizeHandleType,
+  ) => void;
   canvasRef: RefObject<HTMLCanvasElement>;
-  drawBox: { x: number; y: number; w: number; h: number } | null;
+  drawBox: BoundingBox | null;
   masks: Mask[];
   masksContainerRef: RefObject<HTMLDivElement>;
   selectedMaskId: string | null;
   setSelectedMaskId: (id: string | null) => void;
   setMasks: (arg: SetStateAction<Mask[]>) => void;
-  handleResizeStart: (e: PointerEvent, id: string, type: string) => void;
+  handleResizeStart: (
+    e: PointerEvent<HTMLDivElement>,
+    id: string,
+    type: ResizeHandleType,
+  ) => void;
   isCinema?: boolean;
 }
 
@@ -205,8 +279,11 @@ export interface CropOverlayProps {
   playerRef: RefObject<HTMLVideoElement | HTMLImageElement | null>;
   isCropLocked: boolean;
   isPaused: boolean;
-  handleCropMouseDown: (e: PointerEvent) => void;
-  handleCropResizeStart: (e: PointerEvent, type: string) => void;
+  handleCropMouseDown: (e: PointerEvent<HTMLDivElement>) => void;
+  handleCropResizeStart: (
+    e: PointerEvent<HTMLDivElement>,
+    type: ResizeHandleType,
+  ) => void;
 }
 
 export interface CropLockButtonProps {
@@ -226,24 +303,33 @@ export interface MasksOverlayProps {
   masks: Mask[];
   masksContainerRef: RefObject<HTMLDivElement>;
   playerRef: RefObject<HTMLVideoElement | HTMLImageElement | null>;
-  videoRect: { width: number; height: number } | null;
+  videoRect: Rect | null;
   isPaused: boolean;
   isCropLocked: boolean;
   selectedMaskId: string | null;
   setSelectedMaskId: (id: string | null) => void;
   setMasks: Dispatch<SetStateAction<Mask[]>>;
-  handleMouseDown: (e: PointerEvent, directMask?: Mask) => void;
-  handleResizeStart: (e: PointerEvent, maskId: string, type: string) => void;
+  handleMouseDown: (e: PointerEvent<HTMLDivElement>, directMask?: Mask) => void;
+  handleResizeStart: (
+    e: PointerEvent<HTMLDivElement>,
+    maskId: string,
+    type: ResizeHandleType,
+  ) => void;
 }
 
 export interface ResizeHandlesProps {
   color: "blue" | "green";
-  onResizeStart: (e: PointerEvent, type: string) => void;
+  onResizeStart: (
+    e: PointerEvent<HTMLDivElement>,
+    type: ResizeHandleType,
+  ) => void;
 }
 
 export interface SettingsOverlayProps {
   selectedMaskId: string | null;
 }
+
+export type SettingsLayout = "horizontal" | "vertical";
 
 export interface SettingsState {
   isOpen: boolean;
@@ -251,7 +337,7 @@ export interface SettingsState {
   activeMaskId: string | null;
   currentSettings: ActiveSettings;
   updateSettings: (updates: Partial<Mask>) => void;
-  handleTypeChange: (type: "pixelate" | "color") => void;
+  handleTypeChange: (type: MaskType) => void;
   handleReset: () => void;
   isDefault: boolean;
   overlayRefMobile: RefObject<HTMLDivElement>;
@@ -259,22 +345,22 @@ export interface SettingsState {
 }
 
 export interface SettingsFieldsProps {
-  layout: "horizontal" | "vertical";
+  layout: SettingsLayout;
   currentSettings: ActiveSettings;
-  handleTypeChange: (type: "pixelate" | "color") => void;
+  handleTypeChange: (type: MaskType) => void;
   updateSettings: (updates: Partial<Mask>) => void;
 }
 
 export interface TypeControlProps {
-  type: "pixelate" | "color" | undefined;
-  onChange: (type: "pixelate" | "color") => void;
-  layout: "horizontal" | "vertical";
+  type: MaskType | undefined;
+  onChange: (type: MaskType) => void;
+  layout: SettingsLayout;
 }
 
 export interface ColorControlProps {
   color: string | undefined;
   onChange: (color: string) => void;
-  layout: "horizontal" | "vertical";
+  layout: SettingsLayout;
 }
 
 export interface RangeControlProps {
@@ -284,12 +370,80 @@ export interface RangeControlProps {
   max: number;
   unit?: string;
   onChange: (value: number) => void;
-  layout: "horizontal" | "vertical";
+  layout: SettingsLayout;
 }
 
-// ==========================================
+// Timeline Calculation & Utility Types
+
+export interface CalculateRulerTicksParams {
+  duration: number;
+  majorInterval: number;
+  minorInterval: number;
+  startStep: number;
+  endStep: number;
+  timePerPixel: number;
+}
+
+export interface CalculateRulerTicksResult {
+  majorMarkers: number[];
+  minorMarkers: number[];
+}
+
+export interface UpdateRegionTimeBoundsParams {
+  startTime: number;
+  endTime: number;
+  dragType: RegionDragHandle;
+  timeAtCursor: number;
+  dt: number;
+  minBound: number;
+  maxBound: number;
+  duration: number;
+  collapseThreshold?: number;
+}
+
+export interface UpdateRegionTimeBoundsResult {
+  startTime: number;
+  endTime: number;
+  newDragType: RegionDragHandle;
+  scrubTime: number;
+}
+
+export interface TimelineContainerRect {
+  left: number;
+  width: number;
+}
+
+export interface RegionPercentage {
+  leftPct: number;
+  widthPct: number;
+}
+
+export interface RegionOverlaps {
+  leftOverlaps: boolean;
+  rightOverlaps: boolean;
+}
+
+export interface TimePart {
+  val: string;
+  unit: string;
+}
+
+export type TimelineDragIntent =
+  "idle" | "expand" | "collapse" | "fullscreen-pending" | "fullscreen-ready";
+
+export interface UseTimelineResizeResult {
+  effectiveHeight: number;
+  customHeight: number | null;
+  isDragging: boolean;
+  dragIntent: TimelineDragIntent;
+  elasticOffset: number;
+  handleResizeStart: (e: PointerEvent<HTMLDivElement>) => void;
+  minHeight: number;
+  defaultHeight: number;
+  maxHeight: number;
+}
+
 // Timeline Component Props
-// ==========================================
 
 export interface TimelineProps {
   playerRef: MutableRefObject<HTMLVideoElement | null>;
@@ -313,8 +467,6 @@ export interface TimelinePlayHeadProps {
 }
 
 export interface TimelineHeaderProps {
-  playbackRate: number;
-  setPlaybackRate: (rate: number) => void;
   playerRef: MutableRefObject<HTMLVideoElement | null>;
   zoom: number;
   setZoom: (zoom: number) => void;
@@ -349,12 +501,10 @@ export interface UseTimelineSyncProps {
   cuts: Cut[];
   lastScrubTimeRef: MutableRefObject<number | undefined>;
   draggingCutIdRef?: MutableRefObject<string | null>;
-  draggingCutTypeRef?: MutableRefObject<
-    "start" | "end" | "create" | "both" | null
-  >;
+  draggingCutTypeRef?: MutableRefObject<RegionDragHandle | null>;
   hasCutDragMovedRef?: MutableRefObject<boolean>;
   draggingIdRef?: MutableRefObject<string | null>;
-  draggingTypeRef?: MutableRefObject<"start" | "end" | "both" | null>;
+  draggingTypeRef?: MutableRefObject<RegionDragHandle | null>;
 }
 
 export interface TimelineTrackProps {
@@ -362,6 +512,8 @@ export interface TimelineTrackProps {
   emoji: string;
   isVisible: boolean;
   onPointerDown?: (e: PointerEvent<HTMLDivElement>) => void;
+  onPointerUp?: (e: PointerEvent<HTMLDivElement>) => void;
+  onPointerCancel?: (e: PointerEvent<HTMLDivElement>) => void;
   children: ReactNode;
 }
 
@@ -372,10 +524,6 @@ export interface TimelineRegionProps {
   colorClass: string;
   hoverColorClass: string;
   borderColor: string;
-  showGuides?: boolean;
-  guideLeftColorClass?: string;
-  guideRightColorClass?: string;
-  isHoveredOrDragging?: boolean;
   onDragBoth: (e: PointerEvent<HTMLDivElement>, id: string) => void;
   onDragStartHandle: (e: PointerEvent<HTMLDivElement>, id: string) => void;
   onDragEndHandle: (e: PointerEvent<HTMLDivElement>, id: string) => void;
@@ -393,7 +541,7 @@ export interface CutTrackRowProps {
   startCutDrag: (
     e: PointerEvent<HTMLDivElement>,
     id: string,
-    type: "start" | "end" | "both",
+    type: RegionDragHandle,
   ) => void;
   setCuts: Dispatch<SetStateAction<Cut[]>>;
 }
@@ -407,16 +555,14 @@ export interface MaskTrackRowProps {
   startDrag: (
     e: PointerEvent<HTMLDivElement>,
     id: string,
-    type: "start" | "end" | "both",
+    type: RegionDragHandle,
   ) => void;
   setMasks: Dispatch<SetStateAction<Mask[]>>;
   isSelected?: boolean;
   onSelect?: (id: string) => void;
 }
 
-// ==========================================
 // Hook Props
-// ==========================================
 
 export interface UseProcessorProps {
   videoFile: File | null;
@@ -444,12 +590,7 @@ export interface UseTimelineInteractionsProps {
 export interface UseDragInteractionsProps {
   containerRef: RefObject<HTMLDivElement | null>;
   playerRef: RefObject<HTMLVideoElement | HTMLImageElement | null>;
-  videoRect: {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  } | null;
+  videoRect: Rect | null;
   isVideo: boolean;
   cropBox: CropBox | null;
   setCropBox: (arg: SetStateAction<CropBox | null>) => void;
@@ -457,11 +598,9 @@ export interface UseDragInteractionsProps {
   setAspectRatio: (arg: SetStateAction<string>) => void;
   setMasks: (arg: SetStateAction<Mask[]>) => void;
   setSelectedMaskId: (id: string | null) => void;
-  setDrawBox: (
-    box: { x: number; y: number; w: number; h: number } | null,
-  ) => void;
+  setDrawBox: (box: BoundingBox | null) => void;
   isCropLocked: boolean;
-  toVideoSpace: (px: number, py: number) => { x: number; y: number };
+  toVideoSpace: (px: number, py: number) => Point;
   hitTest: (px: number, py: number) => Mask | null;
 }
 
@@ -493,4 +632,78 @@ export interface UseEditorShortcutsProps {
   playerRef: RefObject<HTMLVideoElement | HTMLImageElement | null>;
   isVideo: boolean;
   duration: number;
+}
+
+export interface UseTimelineVerticalFollowProps {
+  playerRef: MutableRefObject<HTMLVideoElement | null>;
+  scrollContainerRef: RefObject<HTMLDivElement | null>;
+  masks: Mask[];
+  cutsEnabled?: boolean;
+  selectedMaskId?: string | null;
+  lastScrubTimeRef: MutableRefObject<number | undefined>;
+}
+
+export interface TimeLabelProps {
+  time: number;
+  decimals: number;
+  interval: number;
+}
+
+export interface SavedProjectPayload {
+  expiresAt: number;
+  masks: Mask[];
+  aspectRatio: string;
+  isCropLocked: boolean;
+  cropBox: CropBox | null;
+  cuts?: Cut[];
+  markers?: Marker[];
+}
+
+export interface UseProjectStorageResult {
+  handleVideoUpload: (file: File) => void;
+}
+
+export interface UseTimelineInteractionsResult {
+  handleTimelineMouseDown: (e: PointerEvent<HTMLDivElement>) => void;
+  handleCutsTrackMouseDown: (e: PointerEvent<HTMLDivElement>) => void;
+  startDrag: (
+    e: PointerEvent<HTMLDivElement>,
+    id: string,
+    type: RegionDragHandle,
+  ) => void;
+  startCutDrag: (
+    e: PointerEvent<HTMLDivElement>,
+    id: string,
+    type: RegionDragHandle,
+  ) => void;
+  startMarkerDrag: (e: PointerEvent, id: string) => void;
+  draggingMaskId: string | null;
+  draggingCutIdRef: MutableRefObject<string | null>;
+  draggingCutTypeRef: MutableRefObject<RegionDragHandle | null>;
+  hasCutDragMovedRef: MutableRefObject<boolean>;
+  draggingIdRef: MutableRefObject<string | null>;
+  draggingTypeRef: MutableRefObject<RegionDragHandle | null>;
+}
+
+export interface UseDragInteractionsResult {
+  handleMouseDown: (e: PointerEvent<HTMLDivElement>) => void;
+  handleResizeStart: (
+    e: PointerEvent<HTMLDivElement>,
+    id: string,
+    type: ResizeHandleType,
+  ) => void;
+  handleCropResizeStart: (
+    e: PointerEvent<HTMLDivElement>,
+    type: ResizeHandleType,
+  ) => void;
+  handleCropMouseDown: (e: PointerEvent<HTMLDivElement>) => void;
+}
+
+export interface UseProcessorResult {
+  loaded: boolean;
+  processing: boolean;
+  progress: number;
+  outputUrl: string | null;
+  setOutputUrl: Dispatch<SetStateAction<string | null>>;
+  handleProcess: () => Promise<void>;
 }

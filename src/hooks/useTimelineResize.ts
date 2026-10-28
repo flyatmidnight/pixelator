@@ -6,40 +6,30 @@ import {
   PointerEvent as ReactPointerEvent,
   RefObject,
 } from "react";
+import type {
+  TimelineDragIntent,
+  UseTimelineResizeResult,
+} from "@/utils/types";
 
 export function useTimelineResize(
   onEnterCinema?: () => void,
   tracksCount: number = 2,
   rootRef?: RefObject<HTMLDivElement | null>,
-) {
+): UseTimelineResizeResult {
   const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
-  // Deterministic overhead: padding (24px desktop / 20px mobile) + header (78px) + header margin (8px) + ruler (32px) + top track margin (8px) + bottom track margin (8px)
-  const baseOverhead = isMobile ? 154 : 158;
+  const baseOverhead = isMobile ? 164 : 162;
   const trackHeight = 40;
   const trackGap = 8;
 
   const [overhead, setOverhead] = useState<number>(baseOverhead);
   const [customHeight, setCustomHeight] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [dragIntent, setDragIntent] = useState<
-    "idle" | "expand" | "collapse" | "fullscreen-pending" | "fullscreen-ready"
-  >("idle");
+  const [dragIntent, setDragIntent] = useState<TimelineDragIntent>("idle");
   const [elasticOffset, setElasticOffset] = useState<number>(0);
   const isFullscreenReadyRef = useRef(false);
   const dragStartY = useRef<number | null>(null);
   const startHeight = useRef<number>(0);
-  const prevTracksRef = useRef(tracksCount);
 
-  // When track count changes (tracks loaded or removed), immediately reset custom height
-  // so the container height animates smoothly to the new stepped height in the same render
-  if (prevTracksRef.current !== tracksCount) {
-    prevTracksRef.current = tracksCount;
-    if (customHeight !== null) {
-      setCustomHeight(null);
-    }
-  }
-
-  // Refine overhead if DOM styles differ from standard, and adapt on window resize
   useEffect(() => {
     const root = rootRef?.current;
     if (!root) return;
@@ -48,7 +38,7 @@ export function useTimelineResize(
       const isMob = window.innerWidth < 640;
       const style = window.getComputedStyle(root);
       const padTop = parseFloat(style.paddingTop) || (isMob ? 20 : 24);
-      const padBottom = parseFloat(style.paddingBottom) || 0;
+      const padBottom = parseFloat(style.paddingBottom) || (isMob ? 14 : 12);
 
       const headerEl = root.querySelector<HTMLElement>(
         "[data-timeline-header]",
@@ -64,7 +54,6 @@ export function useTimelineResize(
       }
 
       const rulerH = rulerEl?.getBoundingClientRect().height || 32;
-      // 8px mt above tracks + 8px pb below tracks
       const computed = Math.round(
         padTop + padBottom + headerH + headerMb + rulerH + 8 + 8,
       );
@@ -77,36 +66,35 @@ export function useTimelineResize(
     return () => window.removeEventListener("resize", updateMetrics);
   }, [rootRef]);
 
-  // Stepped series logic:
-  // - 1 track: shows 1 full track (40px) with balanced 8px top/bottom margin
-  // - 2 tracks: shows 2 full tracks (80px) + 8px gap + 8px top/bottom margin
-  // - > 2 tracks: shows EXACTLY 2 and 1/2 tracks (2 full tracks + 2 gaps + 20px of 3rd track)
-  let minHeight: number;
-  if (tracksCount <= 1) {
-    minHeight = Math.round(overhead + 1 * trackHeight);
-  } else if (tracksCount === 2) {
-    minHeight = Math.round(overhead + 2 * trackHeight + 1 * trackGap);
-  } else {
-    minHeight = Math.round(
-      overhead + 2 * trackHeight + 2 * trackGap + Math.round(0.5 * trackHeight),
-    );
-  }
-
+  const trackPeek = 2;
+  const compactTrackRowsHeight = 1 * trackHeight + 1 * trackGap + trackPeek;
+  const minHeight = Math.round(overhead + compactTrackRowsHeight);
   const defaultHeight = minHeight;
-  const maxContentHeight = Math.round(
-    overhead +
-      Math.max(tracksCount, 2) * trackHeight +
-      (Math.max(tracksCount, 2) - 1) * trackGap,
-  );
-  const screenLimit =
-    typeof window !== "undefined" ? window.innerHeight * 0.65 : 550;
-  const maxHeight = Math.min(screenLimit, maxContentHeight);
 
-  // Clamp customHeight directly in render without needing an extra useEffect
+  const allRowsContentHeight = Math.round(
+    overhead +
+      tracksCount * trackHeight +
+      Math.max(0, tracksCount - 1) * trackGap +
+      24,
+  );
+
+  const maxAvailableOnScreen =
+    typeof window !== "undefined"
+      ? Math.max(defaultHeight, window.innerHeight - 180)
+      : 550;
+  const screenLimit = maxAvailableOnScreen;
+
+  const maxAllowedHeight = Math.round(
+    Math.min(screenLimit, Math.max(defaultHeight, allRowsContentHeight)),
+  );
+  const maxHeight = maxAllowedHeight;
+
   const effectiveHeight =
     customHeight !== null
       ? Math.max(minHeight, Math.min(maxHeight, customHeight))
       : defaultHeight;
+
+  const startedAtMinRef = useRef(false);
 
   const handleResizeStart = useCallback(
     (e: ReactPointerEvent) => {
@@ -117,6 +105,7 @@ export function useTimelineResize(
 
       dragStartY.current = e.clientY;
       startHeight.current = effectiveHeight;
+      startedAtMinRef.current = effectiveHeight <= minHeight + 2;
       setIsDragging(true);
 
       const onMove = (e2: PointerEvent) => {
@@ -128,10 +117,8 @@ export function useTimelineResize(
         if (dragStartY.current === null) return;
         const dy = dragStartY.current - e2.clientY;
 
-        const isAtMin = startHeight.current <= minHeight + 10;
-
-        if (isAtMin && dy <= 0) {
-          // Pulling down at minimum height -> rubber-band pull for fullscreen
+        // If the gesture STARTED when already at minHeight, pulling down triggers elastic pull for fullscreen
+        if (startedAtMinRef.current && dy <= 0) {
           const pullDist = Math.max(0, -dy);
           const rubberBandOffset = Math.round(Math.min(20, pullDist * 0.45));
           setElasticOffset(rubberBandOffset);
@@ -149,24 +136,40 @@ export function useTimelineResize(
           return;
         }
 
-        // Normal resize (expanding up, or shrinking down from expanded height)
+        // For normal dragging (started above minHeight, or pulling up from minHeight):
         setElasticOffset(0);
         isFullscreenReadyRef.current = false;
 
-        if (dy > 5) {
-          setDragIntent("expand");
-        } else if (dy < -5) {
-          setDragIntent("collapse");
-        } else {
-          setDragIntent("idle");
+        const rawNewHeight = startHeight.current + dy;
+
+        // Pulling down to collapse: stops strictly at minHeight;
+        // User must release pointer before initiating the elastic fullscreen pull
+        if (dy < -5) {
+          if (rawNewHeight <= minHeight) {
+            setCustomHeight(minHeight);
+            setDragIntent("idle");
+          } else {
+            setCustomHeight(rawNewHeight);
+            setDragIntent("collapse");
+          }
+          return;
         }
 
-        const rawNewHeight = startHeight.current + dy;
-        const targetHeight = Math.max(
-          minHeight,
-          Math.min(maxHeight, rawNewHeight),
-        );
-        setCustomHeight(targetHeight);
+        // Pulling up to expand:
+        if (dy > 5) {
+          // If all rows are already shown before reaching maximum height or comes to maximum height, no need to show expand
+          const canExpand = startHeight.current < maxAllowedHeight - 2;
+          if (!canExpand || rawNewHeight >= maxAllowedHeight - 2) {
+            setCustomHeight(maxAllowedHeight);
+            setDragIntent("idle");
+          } else {
+            setCustomHeight(rawNewHeight);
+            setDragIntent("expand");
+          }
+          return;
+        }
+
+        setDragIntent("idle");
       };
 
       const onEnd = () => {
@@ -176,6 +179,7 @@ export function useTimelineResize(
         setDragIntent("idle");
         setElasticOffset(0);
         isFullscreenReadyRef.current = false;
+        startedAtMinRef.current = false;
 
         document.removeEventListener("pointermove", onMove);
         document.removeEventListener("pointerup", onEnd);
@@ -187,7 +191,7 @@ export function useTimelineResize(
         }
 
         setCustomHeight((prev) => {
-          if (prev !== null && prev <= minHeight + 2) {
+          if (prev !== null && Math.abs(prev - defaultHeight) <= 3) {
             return null;
           }
           return prev;
@@ -198,7 +202,13 @@ export function useTimelineResize(
       document.addEventListener("pointerup", onEnd);
       document.addEventListener("pointercancel", onEnd);
     },
-    [effectiveHeight, onEnterCinema, minHeight, maxHeight],
+    [
+      effectiveHeight,
+      onEnterCinema,
+      minHeight,
+      defaultHeight,
+      maxAllowedHeight,
+    ],
   );
 
   return {
@@ -209,6 +219,7 @@ export function useTimelineResize(
     elasticOffset,
     handleResizeStart,
     minHeight,
+    defaultHeight,
     maxHeight,
   };
 }

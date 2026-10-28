@@ -1,19 +1,11 @@
 import { FC } from "react";
-import { ResizeHandlesProps } from "@/utils/types";
+import { ResizeHandlesProps, ResizeHandleConfig } from "@/utils/types";
 
 export const ResizeHandles: FC<ResizeHandlesProps> = ({
   color,
   onResizeStart,
 }) => {
-  const handles: Array<{
-    type: string;
-    cursor: string;
-    top?: number | string;
-    bottom?: number | string;
-    left?: number | string;
-    right?: number | string;
-    transform?: string;
-  }> = [
+  const handles: ResizeHandleConfig[] = [
     { type: "tl", cursor: "nwse-resize", top: -1, left: -1 },
     {
       type: "t",

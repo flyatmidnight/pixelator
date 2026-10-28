@@ -1,4 +1,11 @@
-import { Mask, CropBox } from "@/utils/types";
+import {
+  Mask,
+  CropBox,
+  Point,
+  Rect,
+  BoundingBox,
+  Dimensions,
+} from "@/utils/types";
 
 export const ASPECT_RATIO_PRESETS = [
   { name: "16:9", val: 16 / 9 },
@@ -17,7 +24,7 @@ export function calculateAspectFit(
   mediaWidth: number,
   mediaHeight: number,
   edgeInset: number = 0,
-): { width: number; height: number; left: number; top: number } {
+): Rect {
   if (
     containerWidth <= 0 ||
     containerHeight <= 0 ||
@@ -54,9 +61,9 @@ export function calculateAspectFit(
 export function toVideoSpace(
   px: number,
   py: number,
-  videoRect: { width: number; height: number } | null,
-  mediaDimensions: { width: number; height: number },
-): { x: number; y: number } {
+  videoRect: Dimensions | null,
+  mediaDimensions: Dimensions,
+): Point {
   if (!videoRect || videoRect.width <= 0 || videoRect.height <= 0) {
     return { x: px, y: py };
   }
@@ -73,8 +80,8 @@ export function hitTestMask(
   px: number,
   py: number,
   masks: Mask[],
-  videoRect: { width: number; height: number } | null,
-  mediaDimensions: { width: number; height: number },
+  videoRect: Dimensions | null,
+  mediaDimensions: Dimensions,
   currentTime?: number,
 ): Mask | null {
   if (!videoRect || videoRect.width <= 0 || videoRect.height <= 0) {
@@ -169,8 +176,8 @@ export function clampBoxPosition(
   y: number,
   width: number,
   height: number,
-  bounds: { x: number; y: number; width: number; height: number },
-): { x: number; y: number } {
+  bounds: CropBox,
+): Point {
   const clampedX = Math.max(
     bounds.x,
     Math.min(x, bounds.x + bounds.width - width),
@@ -185,10 +192,7 @@ export function clampBoxPosition(
 /**
  * Calculates rectangle from start and current cursor points when dragging/drawing.
  */
-export function calculateDrawingBox(
-  start: { x: number; y: number },
-  current: { x: number; y: number },
-): { x: number; y: number; w: number; h: number } {
+export function calculateDrawingBox(start: Point, current: Point): BoundingBox {
   return {
     x: Math.min(current.x, start.x),
     y: Math.min(current.y, start.y),

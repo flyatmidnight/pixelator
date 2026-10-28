@@ -6,6 +6,8 @@ export const TimelineTrack = memo(function TimelineTrack({
   emoji,
   isVisible,
   onPointerDown,
+  onPointerUp,
+  onPointerCancel,
   children,
 }: TimelineTrackProps) {
   return (
@@ -21,6 +23,8 @@ export const TimelineTrack = memo(function TimelineTrack({
       <div
         className="group relative flex h-10 cursor-pointer touch-pan-y items-center rounded-md border border-gray-700/60 bg-[#25262b]"
         onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
       >
         {/* Watermark */}
         <div className="pointer-events-none sticky left-1/2 h-full w-0">

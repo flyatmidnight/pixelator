@@ -43,10 +43,10 @@ export const DesktopDropdown: FC<SettingsState> = ({
       </Button>
 
       {isOpen && (
-        <div className="absolute -right-4 top-full -mt-px flex w-48 flex-col gap-2 rounded-b-lg rounded-t-none border border-gray-800 bg-[#1a1b1e] p-2.5 shadow-xl sm:w-52">
-          <div className="flex items-center justify-between gap-1.5">
+        <div className="absolute -right-0 top-full flex w-48 flex-col gap-2 rounded-b-lg rounded-t-none border border-gray-800 bg-[#1a1b1e] p-2.5 shadow-xl sm:w-52">
+          <div className="flex items-center gap-1.5">
             <h3
-              className="truncate text-[10px] font-bold uppercase tracking-wider text-gray-300"
+              className="text-[10px] font-bold uppercase tracking-wider text-gray-300"
               title={
                 maskIndex !== -1
                   ? `Settings for Mask ${maskIndex + 1}`
@@ -56,12 +56,17 @@ export const DesktopDropdown: FC<SettingsState> = ({
               {title}
             </h3>
             <Button
-              variant="ghost"
-              size="icon"
+              variant="none"
+              size="none"
               disabled={isDefault}
               onClick={handleReset}
-              className="h-5 w-5 shrink-0 p-0 text-gray-400 hover:text-white"
-              title="Reset settings"
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors ${
+                isDefault
+                  ? "cursor-not-allowed text-gray-600 hover:bg-transparent"
+                  : "text-gray-400 hover:bg-[#25262b] hover:text-white"
+              }`}
+              title={isDefault ? "No changes to reset" : "Reset settings"}
+              aria-label="Reset settings"
             >
               <RotateCcw className="h-3 w-3" />
             </Button>

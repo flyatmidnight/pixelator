@@ -1,6 +1,6 @@
 import { FC } from "react";
 import { ResizeHandles } from "./ResizeHandles";
-import { getMediaWidth, getMediaHeight } from "@/utils/media";
+import { getMediaDimensions } from "@/utils/media";
 import { CropOverlayProps } from "@/utils/types";
 
 export const CropOverlay: FC<CropOverlayProps> = ({
@@ -13,12 +13,7 @@ export const CropOverlay: FC<CropOverlayProps> = ({
 }) => {
   if (!cropBox) return null;
 
-  const getMediaSize = () => ({
-    w: getMediaWidth(playerRef.current),
-    h: getMediaHeight(playerRef.current),
-  });
-
-  const { w, h } = getMediaSize();
+  const { width: w, height: h } = getMediaDimensions(playerRef.current);
 
   const leftPct = (cropBox.x / w) * 100;
   const topPct = (cropBox.y / h) * 100;

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
-import { UseProcessorProps } from "@/utils/types";
+import type { UseProcessorProps, UseProcessorResult } from "@/utils/types";
 import { retry } from "@/utils/libs";
 import {
   computeCutOffset,
@@ -17,7 +17,7 @@ export function useProcessor({
   cutsEnabled = false,
   cropBox = null,
   isVideo = true,
-}: UseProcessorProps) {
+}: UseProcessorProps): UseProcessorResult {
   const [loaded, setLoaded] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -38,52 +38,77 @@ export function useProcessor({
     };
   }, []);
 
+  const loadingPromiseRef = useRef<Promise<void> | null>(null);
+
   const loadFFmpeg = useCallback(async () => {
-    const baseURL = `${window.location.origin}/ffmpeg`;
     const ffmpeg = getFFmpeg();
+    if (ffmpeg.loaded) {
+      setLoaded(true);
+      return;
+    }
+    if (loadingPromiseRef.current) {
+      return loadingPromiseRef.current;
+    }
 
-    ffmpeg.on("progress", ({ progress }) => {
-      setProgress(progress * 100);
+    loadingPromiseRef.current = (async () => {
+      const baseURL = `${window.location.origin}/ffmpeg`;
+
+      ffmpeg.on("progress", ({ progress }) => {
+        if (
+          typeof progress === "number" &&
+          Number.isFinite(progress) &&
+          progress >= 0
+        ) {
+          setProgress(Math.min(99, progress * 100));
+        }
+      });
+
+      ffmpeg.on("log", ({ message }) => {
+        // Only match frame progress lines: "frame= 123 ... time=HH:MM:SS.ms ..."
+        const timeMatch = message.match(/\btime=(\d+):(\d+):(\d+\.\d+)/);
+        if (timeMatch && videoDurationRef.current > 0) {
+          const h = parseInt(timeMatch[1]);
+          const m = parseInt(timeMatch[2]);
+          const s = parseFloat(timeMatch[3]);
+          const currentSec = h * 3600 + m * 60 + s;
+          const pct = Math.min(
+            99,
+            (currentSec / videoDurationRef.current) * 100,
+          );
+          setProgress(pct);
+        }
+      });
+
+      await retry(
+        async () => {
+          await ffmpeg.load({
+            coreURL: await toBlobURL(
+              `${baseURL}/ffmpeg-core.js`,
+              "text/javascript",
+            ),
+            wasmURL: await toBlobURL(
+              `${baseURL}/ffmpeg-core.wasm`,
+              "application/wasm",
+            ),
+            workerURL: await toBlobURL(
+              `${baseURL}/ffmpeg-core.worker.js`,
+              "text/javascript",
+            ),
+          });
+        },
+        {
+          maxRetries: 3,
+          baseDelayMs: 1000,
+          onRetry: (err, attempt) =>
+            console.warn(`FFmpeg load failed, retrying (${attempt}/3)...`, err),
+        },
+      );
+      setLoaded(true);
+    })().finally(() => {
+      loadingPromiseRef.current = null;
     });
 
-    ffmpeg.on("log", ({ message }) => {
-      // Only match frame progress lines: "frame= 123 ... time=HH:MM:SS.ms ..."
-      const timeMatch = message.match(/\btime=(\d+):(\d+):(\d+\.\d+)/);
-      if (timeMatch && videoDurationRef.current > 0) {
-        const h = parseInt(timeMatch[1]);
-        const m = parseInt(timeMatch[2]);
-        const s = parseFloat(timeMatch[3]);
-        const currentSec = h * 3600 + m * 60 + s;
-        const pct = Math.min(99, (currentSec / videoDurationRef.current) * 100);
-        setProgress(pct);
-      }
-    });
-
-    await retry(
-      async () => {
-        await ffmpeg.load({
-          coreURL: await toBlobURL(
-            `${baseURL}/ffmpeg-core.js`,
-            "text/javascript",
-          ),
-          wasmURL: await toBlobURL(
-            `${baseURL}/ffmpeg-core.wasm`,
-            "application/wasm",
-          ),
-          workerURL: await toBlobURL(
-            `${baseURL}/ffmpeg-core.worker.js`,
-            "text/javascript",
-          ),
-        });
-      },
-      {
-        maxRetries: 3,
-        baseDelayMs: 1000,
-        onRetry: (err, attempt) =>
-          console.warn(`FFmpeg load failed, retrying (${attempt}/3)...`, err),
-      },
-    );
-    setLoaded(true);
+    return loadingPromiseRef.current;
   }, []);
 
   useEffect(() => {
@@ -218,6 +243,9 @@ export function useProcessor({
 
     try {
       const ffmpeg = getFFmpeg();
+      if (!ffmpeg.loaded) {
+        await loadFFmpeg();
+      }
       const inputName = "input.mp4";
       const outputName = "output.mp4";
 

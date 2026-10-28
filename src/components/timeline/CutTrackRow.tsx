@@ -20,6 +20,9 @@ export const CutTrackRow = memo(function CutTrackRow({
       onPointerDown={handleCutsTrackMouseDown}
     >
       {cuts.map((cut) => {
+        // Skip rendering if the cut was collapsed to zero (snapped shut) but not yet removed from state
+        if (cut.endTime - cut.startTime <= 1e-4) return null;
+
         const { leftPct, widthPct } = calculateRegionPercentage(
           cut.startTime,
           cut.endTime,

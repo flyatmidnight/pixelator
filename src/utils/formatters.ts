@@ -1,3 +1,5 @@
+import type { TimePart } from "@/utils/types";
+
 /**
  * Formatter utilities for time, durations, dimensions, and decimals.
  */
@@ -49,7 +51,7 @@ export function formatTimeParts(
   seconds: number,
   decimals: number = 0,
   interval: number = 1,
-): { val: string; unit: string }[] {
+): TimePart[] {
   if (seconds <= 0) {
     return [{ val: decimals === 0 ? "0" : (0).toFixed(decimals), unit: "s" }];
   }
@@ -59,7 +61,7 @@ export function formatTimeParts(
   const m = Math.floor((roundedSeconds % 3600) / 60);
   const secNum = roundedSeconds % 60;
 
-  const parts: { val: string; unit: string }[] = [];
+  const parts: TimePart[] = [];
   if (h > 0) parts.push({ val: h.toString(), unit: "h" });
   if (m > 0) parts.push({ val: m.toString(), unit: "m" });
 

@@ -1,5 +1,5 @@
 import { memo, useRef, PointerEvent } from "react";
-import { TimelineRegionProps } from "@/utils/types";
+import type { TimelineRegionProps, TouchPointWithTime } from "@/utils/types";
 
 export const TimelineRegion = memo(function TimelineRegion({
   id,
@@ -8,32 +8,73 @@ export const TimelineRegion = memo(function TimelineRegion({
   colorClass,
   hoverColorClass,
   borderColor,
-  showGuides = false,
-  guideLeftColorClass = "",
-  guideRightColorClass = "",
-  isHoveredOrDragging = false,
   onDragBoth,
   onDragStartHandle,
   onDragEndHandle,
   onDoubleClick,
 }: TimelineRegionProps) {
-  const guideVisibility = isHoveredOrDragging
-    ? "opacity-100"
-    : "opacity-0 group-hover/region:opacity-100";
-
   const lastTapRef = useRef<number>(0);
+  const touchStartRef = useRef<TouchPointWithTime | null>(null);
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    const now = Date.now();
-    const DOUBLE_TAP_DELAY = 300;
-    if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
-      // Double tap!
-      lastTapRef.current = 0;
-      onDoubleClick(e, id);
+    if (e.pointerType === "mouse") {
+      e.stopPropagation();
+      const now = Date.now();
+      const DOUBLE_TAP_DELAY = 300;
+      if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
+        lastTapRef.current = 0;
+        onDoubleClick(e, id);
+      } else {
+        lastTapRef.current = now;
+        onDragBoth(e, id);
+      }
     } else {
-      lastTapRef.current = now;
-      onDragBoth(e, id);
+      touchStartRef.current = {
+        x: e.clientX,
+        y: e.clientY,
+        time: Date.now(),
+      };
     }
+  };
+
+  const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch" && touchStartRef.current) {
+      const dx = Math.abs(e.clientX - touchStartRef.current.x);
+      const dy = Math.abs(e.clientY - touchStartRef.current.y);
+
+      if (dx > 10 && dx > dy * 1.5) {
+        touchStartRef.current = null;
+        e.stopPropagation();
+        onDragBoth(e, id);
+      } else if (dy > 8) {
+        touchStartRef.current = null;
+      }
+    }
+  };
+
+  const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch" && touchStartRef.current) {
+      const dx = Math.abs(e.clientX - touchStartRef.current.x);
+      const dy = Math.abs(e.clientY - touchStartRef.current.y);
+      const elapsed = Date.now() - touchStartRef.current.time;
+
+      if (dx < 8 && dy < 8 && elapsed < 400) {
+        const now = Date.now();
+        const DOUBLE_TAP_DELAY = 300;
+        if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
+          lastTapRef.current = 0;
+          onDoubleClick(e, id);
+        } else {
+          lastTapRef.current = now;
+          onDragBoth(e, id);
+        }
+      }
+      touchStartRef.current = null;
+    }
+  };
+
+  const handlePointerCancel = () => {
+    touchStartRef.current = null;
   };
 
   return (
@@ -42,37 +83,31 @@ export const TimelineRegion = memo(function TimelineRegion({
       style={{
         left: `${leftPct}%`,
         width: `${widthPct}%`,
-        // Inset box-shadow draws the left/right "border" INSIDE the element's
-        // box. Unlike CSS border-x, this never adds physical pixels between
-        // two adjacent regions, so touching cuts have zero visual gap at any
-        // zoom level.
+        // Inset shadow prevents physical pixel gaps between touching regions
         boxShadow: `inset 1px 0 0 0 ${borderColor}, inset -1px 0 0 0 ${borderColor}`,
       }}
       onPointerDown={handlePointerDown}
-      // Native onDoubleClick kept as a fallback for desktop, though handlePointerDown will often catch it first.
-      onDoubleClick={(e) => onDoubleClick(e, id)}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onDoubleClick(e, id);
+      }}
     >
-      {/* Interactive Guide Lines (Shoots upwards to ruler) */}
-      {showGuides && (
-        <>
-          <div
-            className={`pointer-events-none absolute -left-[1px] bottom-full z-10 h-[500px] w-px border-l border-dashed transition-opacity ${guideVisibility} ${guideLeftColorClass}`}
-          />
-          <div
-            className={`pointer-events-none absolute -right-[1px] bottom-full z-10 h-[500px] w-px border-l border-dashed transition-opacity ${guideVisibility} ${guideRightColorClass}`}
-          />
-        </>
-      )}
-
-      {/* Left Handle */}
       <div
         className="absolute bottom-0 right-full top-0 z-10 w-3 cursor-col-resize"
-        onPointerDown={(e) => onDragStartHandle(e, id)}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          onDragStartHandle(e, id);
+        }}
       />
-      {/* Right Handle */}
       <div
         className="absolute bottom-0 left-full top-0 z-10 w-3 cursor-col-resize"
-        onPointerDown={(e) => onDragEndHandle(e, id)}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          onDragEndHandle(e, id);
+        }}
       />
     </div>
   );

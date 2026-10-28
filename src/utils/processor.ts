@@ -1,4 +1,4 @@
-import { Cut } from "@/utils/types";
+import { Cut, BoundingBox, PixelateScale } from "@/utils/types";
 
 /**
  * Calculates cumulative cut duration up to a given original timestamp.
@@ -26,7 +26,7 @@ export function calculateEvenBounds(
   h: number,
   maxW: number = 0,
   maxH: number = 0,
-): { x: number; y: number; w: number; h: number } {
+): BoundingBox {
   let cx = x;
   let cy = y;
   let cw = w;
@@ -81,7 +81,7 @@ export function calculatePixelateScale(
   width: number,
   height: number,
   pixelSize: number = 10,
-): { sw: number; sh: number } {
+): PixelateScale {
   const sw = Math.max(2, Math.round(width / pixelSize / 2) * 2);
   const sh = Math.max(2, Math.round(height / pixelSize / 2) * 2);
   return { sw, sh };

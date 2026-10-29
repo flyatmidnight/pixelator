@@ -7,6 +7,7 @@ import type { TimePart } from "@/utils/types";
 export const formatDuration = (
   totalSeconds: number,
   totalDuration?: number,
+  decimals: number = 2,
 ): string => {
   const safeSeconds = Math.max(
     0,
@@ -16,18 +17,26 @@ export const formatDuration = (
   const pad = (n: number) => n.toString().padStart(2, "0");
 
   // Dynamic precision standard:
-  // Short videos under 60 seconds (e.g. 8s clip): show sub-second precision (MM:SS.s e.g. 00:06.0 / 00:08.0)
+  // Short videos under 60 seconds (e.g. 8s clip): show sub-second precision (MM:SS.ss e.g. 00:04.08 / 00:08.00)
   if (refDuration < 60) {
     const mins = Math.floor(safeSeconds / 60);
     const secsWithinMin = safeSeconds % 60;
-    // Round to nearest tenth (0.1s) for standard sub-second display
-    const totalTenths = Math.round(secsWithinMin * 10);
-    const wholeSec = Math.floor(totalTenths / 10);
-    const tenth = totalTenths % 10;
+    const factor = decimals === 2 ? 100 : Math.pow(10, decimals);
+    const totalUnits = Math.round(secsWithinMin * factor);
+    const wholeSec = Math.floor(totalUnits / factor);
+    const fraction = totalUnits % factor;
     if (wholeSec >= 60) {
-      return `${pad(mins + 1)}:00.0`;
+      return decimals === 2
+        ? `${pad(mins + 1)}:00.00`
+        : `${pad(mins + 1)}:00.${"0".repeat(decimals)}`;
     }
-    return `${pad(mins)}:${pad(wholeSec)}.${tenth}`;
+    const fracStr =
+      decimals === 2
+        ? fraction < 10
+          ? `0${fraction}`
+          : `${fraction}`
+        : fraction.toString().padStart(decimals, "0");
+    return `${pad(mins)}:${pad(wholeSec)}.${fracStr}`;
   }
 
   // Videos >= 60 seconds: standard MM:SS or HH:MM:SS with downward flooring

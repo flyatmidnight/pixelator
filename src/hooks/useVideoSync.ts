@@ -80,10 +80,13 @@ export function useVideoSync({
     if (cutsEnabled && cuts.length > 0) {
       let totalCutTime = 0;
       for (let i = 0; i < cuts.length; i++) {
-        totalCutTime += Math.abs(cuts[i].endTime - cuts[i].startTime);
+        const span = Math.abs(cuts[i].endTime - cuts[i].startTime);
+        if (span > 1e-4) totalCutTime += span;
       }
-      const expectedDuration = Math.max(0, duration - totalCutTime);
-      expectedText = `(~${formatDuration(expectedDuration, duration)})`;
+      if (totalCutTime > 0) {
+        const expectedDuration = Math.max(0, duration - totalCutTime);
+        expectedText = `(~${formatDuration(expectedDuration, duration)})`;
+      }
     }
 
     const syncStaticTimeDisplays = (container: HTMLElement) => {

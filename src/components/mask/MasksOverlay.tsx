@@ -1,11 +1,12 @@
-import { FC } from "react";
+import { memo } from "react";
 import { Lock, X } from "lucide-react";
+import { Button } from "@/components/common/Button";
 import { ResizeHandles } from "@/components/crop/ResizeHandles";
 import { getMediaDimensions } from "@/utils/media";
 import { calculateMaskRadius } from "@/utils/processor";
 import { MasksOverlayProps } from "@/utils/types";
 
-export const MasksOverlay: FC<MasksOverlayProps> = ({
+export const MasksOverlay = memo(function MasksOverlay({
   masks,
   masksContainerRef,
   playerRef,
@@ -17,7 +18,7 @@ export const MasksOverlay: FC<MasksOverlayProps> = ({
   setMasks,
   handleMouseDown,
   handleResizeStart,
-}) => {
+}: MasksOverlayProps) {
   if (!videoRect) return null;
 
   const media = playerRef.current;
@@ -83,7 +84,9 @@ export const MasksOverlay: FC<MasksOverlayProps> = ({
                   {index + 1}
                 </div>
                 {isCropLocked && selectedMaskId === mask.id && (
-                  <button
+                  <Button
+                    variant="none"
+                    size="none"
                     className="pointer-events-auto absolute -right-2 -top-2 z-[70] flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white opacity-100 shadow-sm transition-opacity hover:bg-red-400"
                     onClick={(e) => {
                       e.preventDefault();
@@ -94,7 +97,7 @@ export const MasksOverlay: FC<MasksOverlayProps> = ({
                     onPointerDown={(e) => e.stopPropagation()}
                   >
                     <X className="h-3 w-3" />
-                  </button>
+                  </Button>
                 )}
                 {isCropLocked && selectedMaskId === mask.id && (
                   <ResizeHandles
@@ -111,4 +114,4 @@ export const MasksOverlay: FC<MasksOverlayProps> = ({
       })}
     </div>
   );
-};
+});

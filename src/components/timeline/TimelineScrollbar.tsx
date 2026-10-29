@@ -1,12 +1,12 @@
-import { FC, PointerEvent as ReactPointerEvent } from "react";
+import { memo, PointerEvent as ReactPointerEvent } from "react";
 import { TimelineScrollbarProps } from "@/utils/types";
 
-export const TimelineScrollbar: FC<TimelineScrollbarProps> = ({
+export const TimelineScrollbar = memo(function TimelineScrollbar({
   customScrollbarTrackRef,
   customScrollbarThumbRef,
   scrollContainerRef,
   zoom,
-}) => {
+}: TimelineScrollbarProps) {
   const handleScrollbarPointerDown = (e: ReactPointerEvent) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.stopPropagation();
@@ -53,4 +53,4 @@ export const TimelineScrollbar: FC<TimelineScrollbarProps> = ({
       />
     </div>
   );
-};
+});

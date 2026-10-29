@@ -1,4 +1,4 @@
-import { FC } from "react";
+import { memo } from "react";
 import { Film } from "lucide-react";
 import { useEditorStore } from "@/store/editorStore";
 import { CropLockButton } from "@/components/crop/CropLockButton";
@@ -7,14 +7,14 @@ import { SettingsOverlay } from "@/components/mask/SettingsOverlay";
 import { formatResolution } from "@/utils/formatters";
 import { TopMenuBarProps } from "@/utils/types";
 
-export const TopMenuBar: FC<TopMenuBarProps> = ({
+export const TopMenuBar = memo(function TopMenuBar({
   isFullscreen,
   isVideo,
   isPaused,
   mediaRes,
   playerRef,
   selectedMaskId,
-}) => {
+}: TopMenuBarProps) {
   const {
     isCropLocked,
     setIsCropLocked,
@@ -86,4 +86,4 @@ export const TopMenuBar: FC<TopMenuBarProps> = ({
       </div>
     </div>
   );
-};
+});

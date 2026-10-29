@@ -1,16 +1,16 @@
-import { FC } from "react";
+import { memo } from "react";
 import { ResizeHandles } from "./ResizeHandles";
 import { getMediaDimensions } from "@/utils/media";
 import { CropOverlayProps } from "@/utils/types";
 
-export const CropOverlay: FC<CropOverlayProps> = ({
+export const CropOverlay = memo(function CropOverlay({
   cropBox,
   playerRef,
   isCropLocked,
   isPaused,
   handleCropMouseDown,
   handleCropResizeStart,
-}) => {
+}: CropOverlayProps) {
   if (!cropBox) return null;
 
   const { width: w, height: h } = getMediaDimensions(playerRef.current);
@@ -43,4 +43,4 @@ export const CropOverlay: FC<CropOverlayProps> = ({
       )}
     </div>
   );
-};
+});

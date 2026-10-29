@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useRef, PointerEvent } from "react";
+import { memo, useState, useRef, PointerEvent } from "react";
+import { Button } from "@/components/common/Button";
 import { useEditorStore } from "@/store/editorStore";
 import { Info, Play, Pause, Download } from "lucide-react";
 import { ControlBarProps } from "@/utils/types";
 
-export function ControlBar({
+export const ControlBar = memo(function ControlBar({
   isVideo,
   togglePlay,
   isPaused,
@@ -170,7 +171,9 @@ export function ControlBar({
           {/* CENTER: Play - Absolutely centered to guarantee it never gets pushed by time text */}
           <div className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center">
             {isVideo && (
-              <button
+              <Button
+                variant="none"
+                size="none"
                 type="button"
                 onClick={(e) => {
                   togglePlay();
@@ -183,13 +186,15 @@ export function ControlBar({
                 ) : (
                   <Pause className="h-2 w-2 translate-x-[0.5px] fill-current" />
                 )}
-              </button>
+              </Button>
             )}
           </div>
 
           {/* RIGHT: Generate / Download */}
           <div className="flex flex-1 shrink-0 items-center justify-end pl-6">
-            <button
+            <Button
+              variant="none"
+              size="none"
               type="button"
               disabled={
                 !outputUrl && (processing || (isVideo && !loaded) || !hasEdits)
@@ -225,10 +230,10 @@ export function ControlBar({
                   {processing ? `Gen... ${Math.round(progress)}%` : "Generate"}
                 </span>
               )}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
     </div>
   );
-}
+});

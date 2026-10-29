@@ -4,7 +4,7 @@ import type { Dimensions, MediaElement } from "@/utils/types";
  * Media extraction and capability utilities.
  */
 
-export function getMediaWidth(media: MediaElement): number {
+function getMediaWidth(media: MediaElement): number {
   if (!media) return 1;
   if (media instanceof HTMLVideoElement) {
     return media.videoWidth || 1;
@@ -15,7 +15,7 @@ export function getMediaWidth(media: MediaElement): number {
   return 1;
 }
 
-export function getMediaHeight(media: MediaElement): number {
+function getMediaHeight(media: MediaElement): number {
   if (!media) return 1;
   if (media instanceof HTMLVideoElement) {
     return media.videoHeight || 1;

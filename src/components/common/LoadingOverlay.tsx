@@ -1,10 +1,10 @@
-import { FC } from "react";
+import { memo } from "react";
 import { LoadingOverlayProps } from "@/utils/types";
 
-export const LoadingOverlay: FC<LoadingOverlayProps> = ({
+export const LoadingOverlay = memo(function LoadingOverlay({
   message,
   progress,
-}) => {
+}: LoadingOverlayProps) {
   if (!message) return null;
 
   return (
@@ -30,4 +30,4 @@ export const LoadingOverlay: FC<LoadingOverlayProps> = ({
       </div>
     </div>
   );
-};
+});

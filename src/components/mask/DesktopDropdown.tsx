@@ -1,11 +1,10 @@
-import { FC } from "react";
 import { Button } from "@/components/common/Button";
 import type { SettingsState } from "@/utils/types";
 import { SettingsFields } from "./SettingsFields";
 import { Settings, RotateCcw } from "lucide-react";
 import { useEditorStore } from "@/store/editorStore";
 
-export const DesktopDropdown: FC<SettingsState> = ({
+export function DesktopDropdown({
   isOpen,
   setIsOpen,
   activeMaskId,
@@ -15,7 +14,7 @@ export const DesktopDropdown: FC<SettingsState> = ({
   handleReset,
   isDefault,
   overlayRefDesktop,
-}) => {
+}: SettingsState) {
   const masks = useEditorStore((s) => s.masks);
   const maskIndex = masks.findIndex((m) => m.id === activeMaskId);
   const title =
@@ -82,4 +81,4 @@ export const DesktopDropdown: FC<SettingsState> = ({
       )}
     </div>
   );
-};
+}

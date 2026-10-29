@@ -1,10 +1,11 @@
-import { FC, RefObject } from "react";
+import { RefObject } from "react";
 import { AlertTriangle } from "lucide-react";
+import { Button } from "@/components/common/Button";
 import { CropOverlay } from "@/components/crop/CropOverlay";
 import { MasksOverlay } from "@/components/mask/MasksOverlay";
 import { WorkspaceAreaProps } from "@/utils/types";
 
-export const WorkspaceArea: FC<WorkspaceAreaProps> = ({
+export function WorkspaceArea({
   containerRef,
   hardwareError,
   setHardwareError,
@@ -32,7 +33,7 @@ export const WorkspaceArea: FC<WorkspaceAreaProps> = ({
   setMasks,
   handleResizeStart,
   isCinema,
-}) => {
+}: WorkspaceAreaProps) {
   return (
     <div
       className="relative flex min-h-[70px] w-full items-center justify-center overflow-hidden bg-black sm:min-h-[120px]"
@@ -51,17 +52,17 @@ export const WorkspaceArea: FC<WorkspaceAreaProps> = ({
             GPU&apos;s hardware decoder limits. Please use a lower bitrate video
             (e.g., &lt; 15 Mbps).
           </p>
-          <button
+          <Button
+            size="sm"
             onClick={() => {
               setHardwareError(false);
               if (playerRef.current instanceof HTMLVideoElement) {
                 playerRef.current.load();
               }
             }}
-            className="rounded-md bg-blue-600 px-2 py-1 text-xs font-medium transition-colors hover:bg-blue-700"
           >
             Reload Video
-          </button>
+          </Button>
         </div>
       )}
 
@@ -164,4 +165,4 @@ export const WorkspaceArea: FC<WorkspaceAreaProps> = ({
       )}
     </div>
   );
-};
+}

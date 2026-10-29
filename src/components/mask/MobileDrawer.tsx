@@ -1,10 +1,9 @@
-import { FC } from "react";
 import { Button } from "@/components/common/Button";
 import type { SettingsState } from "@/utils/types";
 import { SettingsFields } from "./SettingsFields";
 import { Settings, ChevronLeft, ChevronRight } from "lucide-react";
 
-export const MobileDrawer: FC<SettingsState> = ({
+export function MobileDrawer({
   isOpen,
   setIsOpen,
   activeMaskId,
@@ -14,7 +13,7 @@ export const MobileDrawer: FC<SettingsState> = ({
   handleReset,
   isDefault,
   overlayRefMobile,
-}) => {
+}: SettingsState) {
   return (
     <div
       ref={overlayRefMobile}
@@ -79,4 +78,4 @@ export const MobileDrawer: FC<SettingsState> = ({
       </Button>
     </div>
   );
-};
+}

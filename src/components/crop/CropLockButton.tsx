@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { Lock, Unlock } from "lucide-react";
+import { Button } from "@/components/common/Button";
 import { CropLockButtonProps } from "@/utils/types";
 
 export const CropLockButton = memo(function CropLockButton({
@@ -10,7 +11,9 @@ export const CropLockButton = memo(function CropLockButton({
 }: CropLockButtonProps) {
   return (
     <div className="flex items-center gap-2 pr-2">
-      <button
+      <Button
+        variant="none"
+        size="none"
         onClick={() => setIsCropLocked((prev) => !prev)}
         className={`flex size-6 items-center justify-center rounded-md border border-gray-700 transition-colors sm:size-7 ${
           isCropLocked
@@ -28,7 +31,7 @@ export const CropLockButton = memo(function CropLockButton({
         ) : (
           <Unlock className="size-3" />
         )}
-      </button>
+      </Button>
 
       {isCropLocked && (
         <span className="hidden pl-1 pr-1 text-gray-400 sm:inline">

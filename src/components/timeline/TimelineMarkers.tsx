@@ -1,12 +1,12 @@
-import { FC, PointerEvent as ReactPointerEvent } from "react";
+import { memo, PointerEvent as ReactPointerEvent } from "react";
 import { TimelineMarkersProps } from "@/utils/types";
 
-export const TimelineMarkers: FC<TimelineMarkersProps> = ({
+export const TimelineMarkers = memo(function TimelineMarkers({
   markers,
   duration,
   startMarkerDrag,
   setMarkers,
-}) => {
+}: TimelineMarkersProps) {
   return (
     <>
       {markers.map((m) => {
@@ -38,4 +38,4 @@ export const TimelineMarkers: FC<TimelineMarkersProps> = ({
       })}
     </>
   );
-};
+});

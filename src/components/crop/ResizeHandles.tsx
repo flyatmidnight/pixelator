@@ -1,10 +1,10 @@
-import { FC } from "react";
+import { memo } from "react";
 import { ResizeHandlesProps, ResizeHandleConfig } from "@/utils/types";
 
-export const ResizeHandles: FC<ResizeHandlesProps> = ({
+export const ResizeHandles = memo(function ResizeHandles({
   color,
   onResizeStart,
-}) => {
+}: ResizeHandlesProps) {
   const handles: ResizeHandleConfig[] = [
     { type: "tl", cursor: "nwse-resize", top: -1, left: -1 },
     {
@@ -88,4 +88,4 @@ export const ResizeHandles: FC<ResizeHandlesProps> = ({
       ))}
     </>
   );
-};
+});

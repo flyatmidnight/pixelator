@@ -52,12 +52,6 @@ export interface PanPosition {
   scrollLeft: number;
 }
 
-export interface TimelineSpan {
-  id: string;
-  startTime: number;
-  endTime: number;
-}
-
 export type RegionDragHandle = "start" | "end" | "both" | "create";
 
 export type ResizeHandleType =
@@ -181,10 +175,6 @@ export interface LoadingOverlayProps {
 
 export interface VideoUploaderProps {
   onUpload: (file: File) => void;
-}
-
-export interface PixelatorWindow extends Window {
-  __pixelatorPending?: File | null;
 }
 
 declare global {
@@ -416,11 +406,6 @@ export interface TimelineContainerRect {
 export interface RegionPercentage {
   leftPct: number;
   widthPct: number;
-}
-
-export interface RegionOverlaps {
-  leftOverlaps: boolean;
-  rightOverlaps: boolean;
 }
 
 export interface TimePart {

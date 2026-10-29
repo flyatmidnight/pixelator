@@ -26,6 +26,13 @@ export const MaskTrackRow = memo(function MaskTrackRow({
       <TimelineTrack
         label={`Mask ${index + 1}`}
         emoji="🎭"
+        instruction={
+          <>
+            Drag to adjust ·{" "}
+            <span className="sm:hidden">Double-tap to remove</span>
+            <span className="hidden sm:inline">Double-click to remove</span>
+          </>
+        }
         isVisible={true}
         onPointerDown={(e) => {
           if (e.pointerType === "mouse") {

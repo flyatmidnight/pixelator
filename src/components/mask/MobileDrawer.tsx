@@ -33,7 +33,7 @@ export const MobileDrawer: FC<SettingsState> = ({
           }`}
         >
           {/* Middle: scrollable settings */}
-          <div className="flex flex-1 items-center gap-8 overflow-x-auto py-1 [&::-webkit-scrollbar]:hidden">
+          <div className="flex flex-1 items-center gap-8 overflow-x-auto py-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-500/60 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:h-[2px]">
             <SettingsFields
               layout="horizontal"
               currentSettings={currentSettings}

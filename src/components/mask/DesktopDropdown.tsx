@@ -60,7 +60,7 @@ export const DesktopDropdown: FC<SettingsState> = ({
               size="none"
               disabled={isDefault}
               onClick={handleReset}
-              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors ${
+              className={`flex h-5 w-5 shrink-0 -translate-y-px items-center justify-center rounded transition-colors ${
                 isDefault
                   ? "cursor-not-allowed text-gray-600 hover:bg-transparent"
                   : "text-gray-400 hover:bg-[#25262b] hover:text-white"

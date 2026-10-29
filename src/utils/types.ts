@@ -511,6 +511,7 @@ export interface TimelineTrackProps {
   label: string;
   emoji: string;
   isVisible: boolean;
+  instruction?: ReactNode;
   onPointerDown?: (e: PointerEvent<HTMLDivElement>) => void;
   onPointerUp?: (e: PointerEvent<HTMLDivElement>) => void;
   onPointerCancel?: (e: PointerEvent<HTMLDivElement>) => void;

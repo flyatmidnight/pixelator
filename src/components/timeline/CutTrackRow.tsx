@@ -16,6 +16,12 @@ export const CutTrackRow = memo(function CutTrackRow({
     <TimelineTrack
       label="Cuts"
       emoji="✂️"
+      instruction={
+        <>
+          Drag to cut · <span className="sm:hidden">Double-tap to remove</span>
+          <span className="hidden sm:inline">Double-click to remove</span>
+        </>
+      }
       isVisible={cutsEnabled}
       onPointerDown={handleCutsTrackMouseDown}
     >

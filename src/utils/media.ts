@@ -1,4 +1,8 @@
-import type { Dimensions, MediaElement } from "@/utils/types";
+import type {
+  Dimensions,
+  MediaElement,
+  HardwareCapabilityResult,
+} from "@/utils/types";
 
 /**
  * Media extraction and capability utilities.
@@ -88,27 +92,107 @@ export function resolveMediaFile(file: File): File {
 }
 
 /**
- * Checks whether the browser's native media pipeline can decode and play the file directly.
+ * Checks hardware decoding capability via W3C Media Capabilities API.
  */
-export async function canBrowserPlay(file: File): Promise<boolean> {
+export async function checkHardwarePlaybackCapability(
+  file: File,
+): Promise<HardwareCapabilityResult> {
   return new Promise((resolve) => {
     const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
     const url = URL.createObjectURL(file);
-    const cleanup = () => URL.revokeObjectURL(url);
+    let isDone = false;
+
+    const cleanup = () => {
+      if (isDone) return;
+      isDone = true;
+      clearTimeout(timeout);
+      video.onloadedmetadata = null;
+      video.onerror = null;
+      URL.revokeObjectURL(url);
+      video.removeAttribute("src");
+      video.load();
+    };
+
     const timeout = setTimeout(() => {
+      if (isDone) return;
       cleanup();
-      resolve(false);
-    }, 3000);
-    video.onloadedmetadata = () => {
-      clearTimeout(timeout);
-      cleanup();
-      resolve(true);
-    };
+      resolve({
+        supported: false,
+        isHardwareConstrained: true,
+        bitrateMbps: 0,
+      });
+    }, 8000);
+
     video.onerror = () => {
-      clearTimeout(timeout);
+      if (isDone) return;
       cleanup();
-      resolve(false);
+      resolve({
+        supported: false,
+        isHardwareConstrained: true,
+        bitrateMbps: 0,
+      });
     };
+
+    video.onloadedmetadata = async () => {
+      if (isDone) return;
+      const duration =
+        video.duration && Number.isFinite(video.duration) && video.duration > 0
+          ? video.duration
+          : 1;
+      const bitrateBps = (file.size * 8) / duration;
+      const bitrateMbps = bitrateBps / 1_000_000;
+      const width = video.videoWidth || 1920;
+      const height = video.videoHeight || 1080;
+
+      let isConstrained = false;
+
+      if (
+        typeof navigator !== "undefined" &&
+        navigator.mediaCapabilities &&
+        typeof navigator.mediaCapabilities.decodingInfo === "function"
+      ) {
+        try {
+          let contentType = file.type || "video/mp4";
+          if (!contentType.includes("codecs")) {
+            if (contentType.includes("webm")) {
+              contentType = 'video/webm; codecs="vp9"';
+            } else {
+              contentType = 'video/mp4; codecs="avc1.640028"';
+            }
+          }
+
+          const config: MediaDecodingConfiguration = {
+            type: "file",
+            video: {
+              contentType,
+              width,
+              height,
+              bitrate: Math.max(1000, Math.round(bitrateBps)),
+              framerate: 30,
+            },
+          };
+          const info = await navigator.mediaCapabilities.decodingInfo(config);
+
+          if (!info.supported || !info.smooth) {
+            isConstrained = true;
+          }
+        } catch {
+          /* ignore unsupported codec query */
+        }
+      }
+
+      cleanup();
+      const result: HardwareCapabilityResult = {
+        supported: true,
+        isHardwareConstrained: isConstrained,
+        bitrateMbps,
+      };
+      resolve(result);
+    };
+
+    video.preload = "metadata";
     video.src = url;
     video.load();
   });

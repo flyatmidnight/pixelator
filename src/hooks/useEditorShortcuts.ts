@@ -11,31 +11,44 @@ export function useEditorShortcuts({
 }: UseEditorShortcutsProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore if typing in a text-like input
-      const target = e.target;
-      if (!(target instanceof HTMLElement)) return;
-      const isInput =
-        target.tagName === "INPUT" &&
-        target instanceof HTMLInputElement &&
-        !["checkbox", "radio", "range", "button", "submit"].includes(
-          target.type,
-        );
-      // Also ignore when a button/link has focus — the browser already fires its click
-      if (
-        isInput ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT" ||
-        (e.code === "Space" &&
-          (target.tagName === "BUTTON" || target.tagName === "A"))
-      ) {
+      // Prevent key repeats on Space
+      if (e.code === "Space" && e.repeat) {
+        e.preventDefault();
+        e.stopPropagation();
         return;
       }
 
+      const target = e.target;
+      if (target instanceof HTMLElement) {
+        const isTextInput =
+          (target.tagName === "INPUT" &&
+            target instanceof HTMLInputElement &&
+            !["checkbox", "radio", "range", "button", "submit"].includes(
+              target.type,
+            )) ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable;
+
+        if (isTextInput) return;
+
+        // Prevent focused button from double-toggling on Space
+        if (
+          e.code === "Space" &&
+          (target.tagName === "BUTTON" || target.tagName === "A")
+        ) {
+          target.blur();
+        }
+      }
+
       if (e.code === "Space") {
-        e.preventDefault(); // Prevent page scrolling
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
         togglePlay();
       } else if (e.code === "KeyM") {
         e.preventDefault();
+        e.stopPropagation();
         if (e.shiftKey) {
           setMarkers([]);
         } else if (playerRef.current && isVideo) {
@@ -47,6 +60,7 @@ export function useEditorShortcuts({
         }
       } else if (e.code === "ArrowLeft") {
         e.preventDefault();
+        e.stopPropagation();
         if (
           playerRef.current &&
           playerRef.current instanceof HTMLVideoElement
@@ -59,6 +73,7 @@ export function useEditorShortcuts({
         }
       } else if (e.code === "ArrowRight") {
         e.preventDefault();
+        e.stopPropagation();
         if (
           playerRef.current &&
           playerRef.current instanceof HTMLVideoElement
@@ -72,7 +87,34 @@ export function useEditorShortcuts({
       }
     };
 
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    const handleKeyUp = (e: KeyboardEvent) => {
+      // Suppress Space keyup on native controls
+      if (e.code === "Space") {
+        const target = e.target;
+        if (target instanceof HTMLElement) {
+          const isTextInput =
+            (target.tagName === "INPUT" &&
+              target instanceof HTMLInputElement &&
+              !["checkbox", "radio", "range", "button", "submit"].includes(
+                target.type,
+              )) ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable;
+
+          if (isTextInput) return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("keyup", handleKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("keyup", handleKeyUp, true);
+    };
   }, [togglePlay, isVideo, setMarkers, duration, playerRef]);
 }

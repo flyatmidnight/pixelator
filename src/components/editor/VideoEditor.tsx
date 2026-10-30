@@ -39,7 +39,6 @@ export default function VideoEditor({
 }: VideoEditorProps) {
   const {
     masks,
-    set: setStore,
     cuts,
     cutsEnabled,
     cropBox,
@@ -52,7 +51,6 @@ export default function VideoEditor({
     setAspectRatio,
   } = useEditorStore(
     "masks",
-    "set",
     "cuts",
     "cutsEnabled",
     "cropBox",
@@ -77,7 +75,6 @@ export default function VideoEditor({
   const [videoRect, setVideoRect] = useState<DOMRect | null>(null);
   const [mediaRes, setMediaRes] = useState<Dimensions | null>(null);
   const [selectedMaskId, setSelectedMaskId] = useState<string | null>(null);
-  const [mediaLoaded, setMediaLoaded] = useState(false);
   const [hardwareError, setHardwareError] = useState(false);
   const [isCinema, setIsCinema] = useState(false);
   const [drawBox, setDrawBox] = useState<BoundingBox | null>(null);
@@ -143,15 +140,6 @@ export default function VideoEditor({
 
   const masksRef = useRef<Mask[]>(masks);
   masksRef.current = masks;
-
-  useEffect(() => {
-    if (!mediaLoaded) {
-      setStore({ globalLoadingState: "Loading media..." });
-    } else {
-      setStore({ globalLoadingState: null });
-    }
-    return () => setStore({ globalLoadingState: null });
-  }, [mediaLoaded, setStore]);
 
   const initializeMediaLayout = useCallback(() => {
     const media = playerRef.current;
@@ -302,28 +290,25 @@ export default function VideoEditor({
   });
 
   const togglePlay = useCallback(() => {
-    if (
-      playerRef.current &&
-      isVideo &&
-      playerRef.current instanceof HTMLVideoElement
-    ) {
-      if (playerRef.current.paused) {
-        playerRef.current.play().catch((error) => {
-          if (
-            error.name === "NotAllowedError" &&
-            playerRef.current instanceof HTMLVideoElement
-          ) {
-            playerRef.current.muted = true;
-            playerRef.current.play().catch((err) => {
+    const video = playerRef.current;
+    if (video && isVideo && video instanceof HTMLVideoElement) {
+      if (video.paused) {
+        video.play().catch((error) => {
+          if (error.name === "NotAllowedError") {
+            console.warn(
+              "[VideoEditor] Play blocked by autoplay policy, muting and retrying...",
+            );
+            video.muted = true;
+            video.play().catch((err) => {
               if (err.name !== "AbortError")
-                console.error("Playback failed:", err);
+                console.error("[VideoEditor] Muted playback also failed:", err);
             });
           } else if (error.name !== "AbortError") {
-            console.error("Playback failed:", error);
+            console.error("[VideoEditor] Playback failed:", error);
           }
         });
       } else {
-        playerRef.current.pause();
+        video.pause();
       }
     }
   }, [isVideo]);
@@ -380,7 +365,6 @@ export default function VideoEditor({
         setDuration={setDuration}
         updateVideoRect={updateVideoRect}
         initializeMediaLayout={initializeMediaLayout}
-        setMediaLoaded={setMediaLoaded}
         videoRect={videoRect}
         handleMouseDown={handleMouseDown}
         cropBox={cropBox}

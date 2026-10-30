@@ -64,22 +64,18 @@ export default function Home() {
         </main>
       ) : (
         <main className="flex flex-1 flex-col overflow-hidden">
-          {videoFile?.type.startsWith("video/") && !transcodedUrl && (
-            <div className="flex flex-1 items-center justify-center p-4">
-              <VideoTranscoder
-                file={videoFile}
-                onReady={(url) => set({ transcodedUrl: url })}
-              />
-            </div>
-          )}
-
-          {(!videoFile?.type.startsWith("video/") || transcodedUrl) && (
-            <VideoEditor
-              videoFile={videoFile}
-              videoUrl={transcodedUrl ?? videoUrl!}
-              isVideo={videoFile?.type.startsWith("video/")}
+          {videoFile && (
+            <VideoTranscoder
+              file={videoFile}
+              onReady={(url) => set({ transcodedUrl: url })}
             />
           )}
+
+          <VideoEditor
+            videoFile={videoFile}
+            videoUrl={transcodedUrl ?? videoUrl!}
+            isVideo={Boolean(videoFile?.type?.startsWith("video/"))}
+          />
         </main>
       )}
     </div>

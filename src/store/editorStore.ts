@@ -21,7 +21,11 @@ const useBaseEditorStore = create<EditorStoreState>()(
       videoId: null,
       globalLoadingState: null,
       globalLoadingProgress: null,
+      selfHealingState: null,
+      selfHealingProgress: null,
       zoom: 1,
+      isHardwareConstrained: false,
+      needsTranscode: false,
       set: (partial) => set((state) => ({ ...state, ...partial })),
       setMasks: (arg) =>
         set((state) => ({

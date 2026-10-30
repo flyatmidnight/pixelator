@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
 import { retry } from "@/utils/libs";
-import { canBrowserPlay } from "@/utils/media";
+import { checkHardwarePlaybackCapability } from "@/utils/media";
 import { useEditorStore } from "@/store/editorStore";
 import {
   TranscoderStatus,
@@ -18,23 +18,52 @@ export function useVideoTranscoder({
   const [errorMsg, setErrorMsg] = useState("");
   const [progress, setProgress] = useState(0);
 
+  const { needsTranscode } = useEditorStore("needsTranscode");
   const ffmpegRef = useRef<FFmpeg | null>(null);
   const getFFmpeg = () => (ffmpegRef.current ??= new FFmpeg());
 
+  const currentFileRef = useRef<File | null>(null);
+  const hasTranscodedProxyRef = useRef<boolean>(false);
+  const proxyUrlRef = useRef<string | null>(null);
+
+  if (currentFileRef.current !== file) {
+    if (proxyUrlRef.current) {
+      URL.revokeObjectURL(proxyUrlRef.current);
+      proxyUrlRef.current = null;
+    }
+    currentFileRef.current = file;
+    hasTranscodedProxyRef.current = false;
+  }
+
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
+
   useEffect(() => {
     let isCancelled = false;
+
+    // Skip if active proxy exists
+    if (hasTranscodedProxyRef.current && !needsTranscode) {
+      return;
+    }
 
     (async () => {
       setStatus("checking");
       setProgress(0);
       setErrorMsg("");
 
-      const supported = await canBrowserPlay(file);
+      const { supported, isHardwareConstrained } =
+        await checkHardwarePlaybackCapability(file);
       if (isCancelled) return;
 
-      if (supported) {
+      useEditorStore.getState().set({
+        isHardwareConstrained,
+      });
+
+      const currentNeedsTranscode =
+        useEditorStore.getState().needsTranscode || needsTranscode;
+
+      if (supported && !currentNeedsTranscode) {
         setStatus("done");
-        onReady(URL.createObjectURL(file));
         return;
       }
 
@@ -83,18 +112,24 @@ export function useVideoTranscoder({
         await ffmpeg.writeFile("input_raw", await fetchFile(file));
         if (isCancelled) return;
 
-        // Preserve exact original dimensions. The scale filter only rounds
-        // width/height to even numbers (required by H.264 yuv420p) without
-        // any actual resize — for 842x1920 this is a complete no-op.
+        // Preview proxy (30fps, CRF 23, 1s GOP)
         await ffmpeg.exec([
+          "-threads",
+          "1",
           "-i",
           "input_raw",
+          "-r",
+          "30",
           "-c:v",
           "libx264",
-          "-crf",
-          "23",
           "-preset",
           "ultrafast",
+          "-crf",
+          "23",
+          "-pix_fmt",
+          "yuv420p",
+          "-g",
+          "30",
           "-vf",
           "scale=trunc(iw/2)*2:trunc(ih/2)*2",
           "-c:a",
@@ -128,8 +163,15 @@ export function useVideoTranscoder({
           return;
         }
 
+        hasTranscodedProxyRef.current = true;
+        proxyUrlRef.current = url;
         setStatus("done");
-        onReady(url);
+        useEditorStore.getState().set({
+          needsTranscode: false,
+          selfHealingState: null,
+          selfHealingProgress: null,
+        });
+        onReadyRef.current(url);
       } catch (err) {
         if (isCancelled) return;
         console.error("Transcoding failed:", err);
@@ -141,26 +183,54 @@ export function useVideoTranscoder({
     return () => {
       isCancelled = true;
     };
-  }, [file, onReady]);
+  }, [file, needsTranscode]);
 
   useEffect(() => {
     const setStore = useEditorStore.getState().set;
+    const currentStore = useEditorStore.getState();
+    const isSelfHealing = Boolean(currentStore.videoUrl || needsTranscode);
+
     if (status === "checking") {
-      setStore({
-        globalLoadingState: "Checking video compatibility...",
-        globalLoadingProgress: null,
-      });
+      if (!isSelfHealing) {
+        setStore({
+          globalLoadingState: "Analyzing hardware capabilities...",
+          globalLoadingProgress: null,
+          selfHealingState: null,
+          selfHealingProgress: null,
+        });
+      }
     } else if (status === "transcoding") {
-      setStore({
-        globalLoadingState: "Converting video format...",
-        globalLoadingProgress: progress,
-      });
+      if (isSelfHealing) {
+        setStore({
+          globalLoadingState: null,
+          globalLoadingProgress: null,
+          selfHealingState: "Self-Healing Stream",
+          selfHealingProgress: progress,
+        });
+      } else {
+        setStore({
+          globalLoadingState: "Optimizing video for smooth editing...",
+          globalLoadingProgress: progress,
+          selfHealingState: null,
+          selfHealingProgress: null,
+        });
+      }
     } else {
-      setStore({ globalLoadingState: null, globalLoadingProgress: null });
+      setStore({
+        globalLoadingState: null,
+        globalLoadingProgress: null,
+        selfHealingState: null,
+        selfHealingProgress: null,
+      });
     }
     return () =>
-      setStore({ globalLoadingState: null, globalLoadingProgress: null });
-  }, [status, progress]);
+      setStore({
+        globalLoadingState: null,
+        globalLoadingProgress: null,
+        selfHealingState: null,
+        selfHealingProgress: null,
+      });
+  }, [status, progress, needsTranscode]);
 
   return { status, errorMsg, progress };
 }

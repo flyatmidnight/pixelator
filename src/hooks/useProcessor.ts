@@ -251,8 +251,7 @@ export function useProcessor({
 
       await ffmpeg.writeFile(inputName, await fetchFile(videoFile));
 
-      // Detect audio tracks and get precise duration using the browser's native media APIs.
-      let hasAudio = false;
+      // Probe duration and dimensions
       const probeVideo = document.createElement("video");
       probeVideo.src = URL.createObjectURL(videoFile);
       await new Promise<void>((resolve) => {
@@ -260,14 +259,11 @@ export function useProcessor({
           if (videoDurationRef.current <= 0) {
             videoDurationRef.current = probeVideo.duration;
           }
-          // AudioTrack list is supported in most modern browsers
-          const audioTracks = (
-            probeVideo as HTMLVideoElement & {
-              audioTracks?: { length: number };
-            }
-          ).audioTracks;
-          if (audioTracks && audioTracks.length > 0) {
-            hasAudio = true;
+          if (videoWidthRef.current <= 0) {
+            videoWidthRef.current = probeVideo.videoWidth;
+          }
+          if (videoHeightRef.current <= 0) {
+            videoHeightRef.current = probeVideo.videoHeight;
           }
           resolve();
         };
@@ -275,20 +271,20 @@ export function useProcessor({
       });
       URL.revokeObjectURL(probeVideo.src);
 
-      // Fallback: try decoding a tiny slice via WebAudio to check for audio
-      if (!hasAudio) {
-        try {
-          const ac = new AudioContext();
-          const arrayBuffer = await videoFile.arrayBuffer();
-          await ac.decodeAudioData(
-            arrayBuffer.slice(0, Math.min(arrayBuffer.byteLength, 512 * 1024)),
-          );
+      // Probe audio stream
+      let hasAudio = false;
+      const detectAudioLog = ({ message }: { message: string }) => {
+        if (/Stream.*Audio:/i.test(message) || /Audio:\s/i.test(message)) {
           hasAudio = true;
-          await ac.close();
-        } catch {
-          hasAudio = false;
         }
+      };
+      ffmpeg.on("log", detectAudioLog);
+      try {
+        await ffmpeg.exec(["-i", inputName]);
+      } catch {
+        /* probe only */
       }
+      ffmpeg.off("log", detectAudioLog);
 
       let keepSegments: { start: number; end: number }[] = [];
       if (cutsEnabled && cuts.length > 0) {
@@ -311,7 +307,7 @@ export function useProcessor({
       const filterParts: string[] = [];
       let chainInput = "0:v";
 
-      // Use select+setpts instead of trim+concat for multi-segment cuts.
+      // Select keep segments for cuts
       if (keepSegments.length > 1) {
         const selectExpr = keepSegments
           .map((seg) => `between(t,${seg.start},${seg.end})`)
@@ -329,7 +325,6 @@ export function useProcessor({
       }
 
       const extraInputs: string[] = [];
-      // Mask image inputs start after input 0 (single video input — select replaces concat)
       let inputIndexCounter = 1;
       const tmpCanvas = document.createElement("canvas");
       const tmpCtx = tmpCanvas.getContext("2d", { willReadFrequently: true })!;
@@ -359,7 +354,7 @@ export function useProcessor({
           m.startTime - computeCutOffset(m.startTime, activeCuts);
         const remappedEnd = m.endTime - computeCutOffset(m.endTime, activeCuts);
 
-        // ── Color mask (no roundness): use drawbox — single-input, no overlay/PNG needed.
+        // Color mask (no roundness): use drawbox
         if (isColor && !hasRoundness) {
           const ffmpegColor = (m.color || "#ffffff").replace("#", "0x");
           filterParts.push(
@@ -369,7 +364,7 @@ export function useProcessor({
           continue;
         }
 
-        // ── Color mask with roundness OR pixelate mask with roundness: use PNG alpha overlay
+        // Color or pixelate mask with rounded corners: use PNG alpha overlay
         if (isColor || hasRoundness) {
           tmpCanvas.width = w;
           tmpCanvas.height = h;
@@ -499,7 +494,8 @@ export function useProcessor({
         `[${chainInput}]scale=trunc(iw/2)*2:trunc(ih/2)*2[outv]`,
       );
 
-      let audioMapArg: string | null = hasAudio ? "0:a?" : null;
+      let audioMapArg: string | null =
+        hasAudio || !cutsEnabled || cuts.length === 0 ? "0:a?" : null;
       if (
         hasAudio &&
         cutsEnabled &&
@@ -557,7 +553,7 @@ export function useProcessor({
       if (audioMapArg) {
         execArgs.push(
           ...(audioMapArg === "[outa]"
-            ? ["-c:a", "aac", "-b:a", "128k"]
+            ? ["-c:a", "aac", "-b:a", "192k"]
             : ["-c:a", "copy"]),
         );
       }

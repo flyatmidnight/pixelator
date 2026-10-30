@@ -94,7 +94,7 @@ export const ControlBar = memo(function ControlBar({
 
   return (
     <div className="relative flex shrink-0 flex-col">
-      {/* Drag pill to exit cinema (only visible in cinema mode) */}
+      {/* Cinema exit handle */}
       <div
         className={`flex w-full cursor-ns-resize touch-none items-center justify-center bg-gray-800/20 transition-all duration-300 ease-in-out hover:bg-gray-700/40 active:bg-gray-700/60 ${
           isCinema
@@ -141,7 +141,7 @@ export const ControlBar = memo(function ControlBar({
         }`}
       >
         <div className="relative flex h-11 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-8">
-          {/* LEFT: Time / hint */}
+          {/* Time / hint */}
           <div className="mt-1 flex min-w-0 max-w-[calc(50%-18px)] flex-1 items-center justify-start">
             {isVideo && (
               <div
@@ -168,8 +168,8 @@ export const ControlBar = memo(function ControlBar({
             )}
           </div>
 
-          {/* CENTER: Play - Absolutely centered to guarantee it never gets pushed by time text */}
-          <div className="pointer-events-none absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center">
+          {/* Play button */}
+          <div className="pointer-events-auto absolute left-1/2 top-1/2 z-30 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center">
             {isVideo && (
               <Button
                 variant="none"
@@ -179,41 +179,28 @@ export const ControlBar = memo(function ControlBar({
                   togglePlay();
                   e.currentTarget.blur();
                 }}
-                className="pointer-events-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white shadow-md transition-colors hover:bg-blue-500"
+                className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-blue-600 text-white shadow-md transition-colors hover:bg-blue-500 active:bg-blue-700"
+                aria-label={isPaused ? "Play video" : "Pause video"}
               >
                 {isPaused ? (
-                  <Play className="h-2 w-2 translate-x-[1px] fill-current" />
+                  <Play className="pointer-events-none h-2.5 w-2.5 translate-x-[1px] fill-current" />
                 ) : (
-                  <Pause className="h-2 w-2 translate-x-[0.5px] fill-current" />
+                  <Pause className="pointer-events-none h-2.5 w-2.5 translate-x-[0.5px] fill-current" />
                 )}
               </Button>
             )}
           </div>
 
-          {/* RIGHT: Generate / Download */}
-          <div className="flex flex-1 shrink-0 items-center justify-end pl-6">
-            <Button
-              variant="none"
-              size="none"
-              type="button"
-              disabled={
-                !outputUrl && (processing || (isVideo && !loaded) || !hasEdits)
-              }
-              title={
-                !outputUrl && !hasEdits && !processing
-                  ? "Add a cut, mask, or crop to generate"
-                  : undefined
-              }
-              onClick={outputUrl ? handleDownload : handleProcess}
-              className={`flex h-5 w-[70px] items-center overflow-hidden whitespace-nowrap rounded text-white shadow-md transition-colors sm:h-6 sm:w-[80px] ${
-                outputUrl
-                  ? "justify-start bg-green-800 hover:bg-green-700"
-                  : processing || (isVideo && !loaded) || !hasEdits
-                    ? "cursor-not-allowed justify-center bg-blue-800 text-[9px] font-bold uppercase tracking-wider opacity-60 sm:text-[10px]"
-                    : "justify-center bg-blue-600 text-[9px] font-bold uppercase tracking-wider hover:bg-blue-500 sm:text-[10px]"
-              }`}
-            >
-              {outputUrl ? (
+          {/* Generate / Download */}
+          <div className="relative flex flex-1 shrink-0 items-center justify-end pl-6">
+            {outputUrl ? (
+              <Button
+                variant="none"
+                size="none"
+                type="button"
+                onClick={handleDownload}
+                className="flex h-5 w-[70px] items-center justify-start overflow-hidden whitespace-nowrap rounded bg-green-800 text-white shadow-md transition-colors hover:bg-green-700 sm:h-6 sm:w-[80px]"
+              >
                 <div className="flex h-full w-full items-center px-1 sm:px-1.5">
                   <div className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] bg-white/20 sm:h-4 sm:w-4 sm:rounded">
                     <Download
@@ -225,12 +212,30 @@ export const ControlBar = memo(function ControlBar({
                     Download
                   </span>
                 </div>
-              ) : (
+              </Button>
+            ) : (
+              <Button
+                variant="none"
+                size="none"
+                type="button"
+                disabled={processing || (isVideo && !loaded) || !hasEdits}
+                title={
+                  !hasEdits && !processing
+                    ? "Add a cut, mask, or crop to generate"
+                    : undefined
+                }
+                onClick={handleProcess}
+                className={`flex h-5 w-[70px] items-center overflow-hidden whitespace-nowrap rounded text-white shadow-md transition-colors sm:h-6 sm:w-[80px] ${
+                  processing || (isVideo && !loaded) || !hasEdits
+                    ? "cursor-not-allowed justify-center bg-blue-800 text-[9px] font-bold uppercase tracking-wider opacity-60 sm:text-[10px]"
+                    : "justify-center bg-blue-600 text-[9px] font-bold uppercase tracking-wider hover:bg-blue-500 sm:text-[10px]"
+                }`}
+              >
                 <span className="translate-y-[0.5px]">
                   {processing ? `Gen... ${Math.round(progress)}%` : "Generate"}
                 </span>
-              )}
-            </Button>
+              </Button>
+            )}
           </div>
         </div>
       </div>

@@ -122,6 +122,12 @@ export interface RetryOptions {
   onRetry?: (error: Error, attempt: number, delayMs: number) => void;
 }
 
+export interface HardwareCapabilityResult {
+  supported: boolean;
+  isHardwareConstrained: boolean;
+  bitrateMbps: number;
+}
+
 export interface EditorStoreState {
   masks: Mask[];
   cuts: Cut[];
@@ -137,7 +143,11 @@ export interface EditorStoreState {
   videoId: string | null;
   globalLoadingState: string | null;
   globalLoadingProgress: number | null;
+  selfHealingState: string | null;
+  selfHealingProgress: number | null;
   zoom: number;
+  isHardwareConstrained: boolean;
+  needsTranscode: boolean;
   set: (partial: Partial<EditorStoreState>) => void;
   setMasks: (arg: SetStateAction<Mask[]>) => void;
   setCuts: (arg: SetStateAction<Cut[]>) => void;
@@ -239,7 +249,6 @@ export interface WorkspaceAreaProps {
   setDuration: (val: number) => void;
   updateVideoRect: () => void;
   initializeMediaLayout: () => void;
-  setMediaLoaded: (val: boolean) => void;
   videoRect: Rect | null;
   handleMouseDown: (e: PointerEvent<HTMLDivElement>, directMask?: Mask) => void;
   cropBox: CropBox | null;

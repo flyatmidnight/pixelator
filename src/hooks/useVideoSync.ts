@@ -42,38 +42,62 @@ export function useVideoSync({
 
     const handlePlay = () => {
       setIsPaused(false);
-      if (hardwareErrorTimeoutRef.current)
+      if (hardwareErrorTimeoutRef.current) {
         clearTimeout(hardwareErrorTimeoutRef.current);
+        hardwareErrorTimeoutRef.current = null;
+      }
     };
 
     const handlePause = () => {
       setIsPaused(true);
+      if (hardwareErrorTimeoutRef.current) {
+        clearTimeout(hardwareErrorTimeoutRef.current);
+        hardwareErrorTimeoutRef.current = null;
+      }
     };
 
     const handleWaiting = () => {
-      // Fallback for hardware decoder stalls
-      if (hardwareErrorTimeoutRef.current)
+      if (hardwareErrorTimeoutRef.current) {
         clearTimeout(hardwareErrorTimeoutRef.current);
+        hardwareErrorTimeoutRef.current = null;
+      }
+      // Ignore waiting when paused
+      if (video.paused) return;
+
       hardwareErrorTimeoutRef.current = setTimeout(() => {
-        setHardwareError(true);
-      }, 2500);
+        if (!video.paused && video.readyState < 3) {
+          setHardwareError(true);
+        }
+      }, 5000);
     };
 
-    const handlePlaying = () => {
-      if (hardwareErrorTimeoutRef.current)
+    const handleClearWaiting = () => {
+      if (hardwareErrorTimeoutRef.current) {
         clearTimeout(hardwareErrorTimeoutRef.current);
+        hardwareErrorTimeoutRef.current = null;
+      }
     };
 
-    const handleSeeked = () => {
-      if (hardwareErrorTimeoutRef.current)
-        clearTimeout(hardwareErrorTimeoutRef.current);
+    const handleError = () => {
+      if (video.error?.code === 3) {
+        return;
+      }
+      console.error(
+        "[VideoSync] Video element error event:",
+        video.error?.code,
+        video.error?.message,
+      );
     };
 
     video.addEventListener("play", handlePlay);
     video.addEventListener("pause", handlePause);
     video.addEventListener("waiting", handleWaiting);
-    video.addEventListener("playing", handlePlaying);
-    video.addEventListener("seeked", handleSeeked);
+    video.addEventListener("playing", handleClearWaiting);
+    video.addEventListener("seeked", handleClearWaiting);
+    video.addEventListener("canplay", handleClearWaiting);
+    video.addEventListener("canplaythrough", handleClearWaiting);
+    video.addEventListener("timeupdate", handleClearWaiting);
+    video.addEventListener("error", handleError);
 
     const totalFormatted = formatDuration(duration, duration);
     let expectedText = "";
@@ -189,8 +213,12 @@ export function useVideoSync({
         video.removeEventListener("play", handlePlay);
         video.removeEventListener("pause", handlePause);
         video.removeEventListener("waiting", handleWaiting);
-        video.removeEventListener("playing", handlePlaying);
-        video.removeEventListener("seeked", handleSeeked);
+        video.removeEventListener("playing", handleClearWaiting);
+        video.removeEventListener("seeked", handleClearWaiting);
+        video.removeEventListener("canplay", handleClearWaiting);
+        video.removeEventListener("canplaythrough", handleClearWaiting);
+        video.removeEventListener("timeupdate", handleClearWaiting);
+        video.removeEventListener("error", handleError);
       }
       if (hardwareErrorTimeoutRef.current) {
         clearTimeout(hardwareErrorTimeoutRef.current);

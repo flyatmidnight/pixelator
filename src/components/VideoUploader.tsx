@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useCallback, useEffect, useState, DragEvent } from "react";
+import { useRef, useCallback, useEffect, DragEvent } from "react";
 import { FolderOpen } from "lucide-react";
 
 import { VideoUploaderProps } from "@/utils/types";
@@ -8,7 +8,6 @@ import { resolveMediaFile } from "@/utils/media";
 
 export default function VideoUploader({ onUpload }: VideoUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [isLoading, setIsLoading] = useState(false);
   const onUploadRef = useRef(onUpload);
   onUploadRef.current = onUpload;
   const lastFileKey = useRef("");
@@ -29,18 +28,7 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
       resolved.type.startsWith("video/") ||
       resolved.type.startsWith("image/")
     ) {
-      setIsLoading(true);
-
-      const def = document.getElementById("pixelator-ui-default");
-      const load = document.getElementById("pixelator-ui-loading");
-      if (def && load) {
-        def.style.display = "none";
-        load.style.display = "flex";
-      }
-
-      setTimeout(() => {
-        onUploadRef.current(resolved);
-      }, 50);
+      onUploadRef.current(resolved);
     } else {
       alert("Please upload a valid image or video file.");
     }
@@ -102,33 +90,12 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
       onDragOver={(e) => e.preventDefault()}
       className="group relative block w-full max-w-2xl cursor-pointer rounded-xl border-2 border-dashed border-gray-600 p-8 text-center transition-colors active:border-blue-500 active:bg-gray-800/50 sm:p-12 sm:hover:border-blue-500 sm:hover:bg-gray-800/50"
     >
-      <script
-        dangerouslySetInnerHTML={{
-          __html: `
-            window.__pixelatorPending = null;
-            document.addEventListener('change', function(e) {
-              if (e.target.type === 'file' && e.target.files && e.target.files.length > 0) {
-                window.__pixelatorPending = e.target.files[0];
-                var def = document.getElementById('pixelator-ui-default');
-                var load = document.getElementById('pixelator-ui-loading');
-                if (def && load) {
-                  def.style.display = 'none';
-                  load.style.display = 'flex';
-                }
-                e.target.style.pointerEvents = 'none';
-              }
-            }, true);
-          `,
-        }}
-      />
       <input
         ref={inputRef}
         type="file"
         accept="video/*,image/*"
         className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
         aria-label="Select a media file"
-        suppressHydrationWarning
-        style={{ pointerEvents: isLoading ? "none" : "auto" }}
         onChange={(e) => {
           if (e.target.files?.[0]) {
             processFile(e.target.files[0]);
@@ -139,9 +106,7 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
 
       <div
         id="pixelator-ui-default"
-        suppressHydrationWarning
         className="flex flex-col items-center space-y-2 sm:space-y-4"
-        style={{ display: isLoading ? "none" : "flex" }}
       >
         <div className="rounded-full bg-gray-800 p-3 transition-colors group-active:bg-blue-600 sm:p-4 sm:group-hover:bg-blue-600">
           <FolderOpen className="h-6 w-6 text-gray-300 group-active:text-white sm:h-8 sm:w-8 sm:group-hover:text-white" />
@@ -153,25 +118,6 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
           <p className="mt-1 text-xs text-gray-500 sm:mt-2 sm:text-sm">
             JPEG, PNG, MP4, WebM
           </p>
-        </div>
-      </div>
-
-      <div
-        id="pixelator-ui-loading"
-        suppressHydrationWarning
-        className="fixed inset-0 z-[100] flex-col items-center justify-center bg-[#0a0a0a]"
-        style={{ display: isLoading ? "flex" : "none" }}
-      >
-        <div className="flex flex-col items-center gap-4 text-center">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-blue-500 border-t-transparent" />
-          <div>
-            <p className="text-xl font-medium text-gray-200">
-              Loading media...
-            </p>
-            <p className="mt-2 text-sm text-gray-500">
-              This may take a moment depending on your connection
-            </p>
-          </div>
         </div>
       </div>
     </div>

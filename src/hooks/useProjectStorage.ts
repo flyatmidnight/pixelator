@@ -90,6 +90,7 @@ export function useProjectStorage(): UseProjectStorageResult {
       videoFile: file,
       videoUrl: URL.createObjectURL(file),
       transcodedUrl: null,
+      needsTranscode: false,
     });
 
     setTimeout(async () => {

@@ -1,6 +1,7 @@
-import { RefObject } from "react";
-import { AlertTriangle } from "lucide-react";
+import { RefObject, useRef } from "react";
+import { AlertTriangle, Sparkles } from "lucide-react";
 import { Button } from "@/components/common/Button";
+import { useEditorStore } from "@/store/editorStore";
 import { CropOverlay } from "@/components/crop/CropOverlay";
 import { MasksOverlay } from "@/components/mask/MasksOverlay";
 import { WorkspaceAreaProps } from "@/utils/types";
@@ -17,7 +18,6 @@ export function WorkspaceArea({
   setDuration,
   updateVideoRect,
   initializeMediaLayout,
-  setMediaLoaded,
   videoRect,
   handleMouseDown,
   cropBox,
@@ -34,6 +34,12 @@ export function WorkspaceArea({
   handleResizeStart,
   isCinema,
 }: WorkspaceAreaProps) {
+  const savedTimeRef = useRef<number>(0);
+  const { selfHealingState, selfHealingProgress } = useEditorStore(
+    "selfHealingState",
+    "selfHealingProgress",
+  );
+
   return (
     <div
       className="relative flex min-h-[70px] w-full items-center justify-center overflow-hidden bg-black sm:min-h-[120px]"
@@ -41,6 +47,33 @@ export function WorkspaceArea({
       style={{ flex: "1 1 0" }}
       onContextMenu={(e) => e.preventDefault()}
     >
+      {selfHealingState && (
+        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/85 p-6 text-center text-white backdrop-blur-md">
+          <div className="relative mb-3 flex items-center justify-center">
+            <div className="h-12 w-12 animate-spin rounded-full border-2 border-sky-500/20 border-t-sky-400" />
+            <Sparkles className="absolute h-5 w-5 animate-pulse text-sky-400" />
+          </div>
+          <h3 className="text-sm font-semibold tracking-wide text-sky-300">
+            Self-Healing Stream
+          </h3>
+          <p className="mt-1 max-w-xs text-xs text-gray-300">
+            Normalizing video packets for silky-smooth editing & scrubbing...
+          </p>
+          {selfHealingProgress !== null && (
+            <div className="mt-4 flex flex-col items-center">
+              <div className="h-1.5 w-48 overflow-hidden rounded-full bg-gray-800 sm:w-60">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-sky-500 to-blue-500 transition-all duration-300"
+                  style={{ width: `${selfHealingProgress}%` }}
+                />
+              </div>
+              <p className="mt-1.5 font-mono text-[11px] text-gray-400">
+                {Math.round(selfHealingProgress)}%
+              </p>
+            </div>
+          )}
+        </div>
+      )}
       {hardwareError && (
         <div className="absolute inset-0 z-[100] flex flex-col items-center justify-center bg-black/80 p-6 text-center text-white backdrop-blur-md">
           <AlertTriangle className="mb-1 h-10 w-10 shrink-0 text-red-500" />
@@ -48,21 +81,35 @@ export function WorkspaceArea({
             Hardware Decoder Buffer Overflow
           </h2>
           <p className="mb-4 max-w-md text-xs text-gray-300 sm:text-sm">
-            Video seeking failed because the video&apos;s bitrate exceeds your
-            GPU&apos;s hardware decoder limits. Please use a lower bitrate video
-            (e.g., &lt; 15 Mbps).
+            Video seeking stalled on this device&apos;s GPU decoder. You can
+            optimize the preview stream for silky-smooth editing or reload.
           </p>
-          <Button
-            size="sm"
-            onClick={() => {
-              setHardwareError(false);
-              if (playerRef.current instanceof HTMLVideoElement) {
-                playerRef.current.load();
-              }
-            }}
-          >
-            Reload Video
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              onClick={() => {
+                setHardwareError(false);
+                useEditorStore.getState().set({
+                  needsTranscode: true,
+                  isHardwareConstrained: true,
+                });
+              }}
+            >
+              Optimize Preview
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setHardwareError(false);
+                if (playerRef.current instanceof HTMLVideoElement) {
+                  playerRef.current.load();
+                }
+              }}
+            >
+              Reload
+            </Button>
+          </div>
         </div>
       )}
 
@@ -78,7 +125,32 @@ export function WorkspaceArea({
             setDuration(e.currentTarget.duration);
             updateVideoRect();
             initializeMediaLayout();
-            setMediaLoaded(true);
+            if (savedTimeRef.current > 0) {
+              e.currentTarget.currentTime = savedTimeRef.current;
+              savedTimeRef.current = 0;
+            }
+          }}
+          onError={(e) => {
+            const err = e.currentTarget.error;
+            if (err?.code === 3) {
+              const currentStore = useEditorStore.getState();
+              if (currentStore.transcodedUrl) {
+                return;
+              }
+              if (e.currentTarget.currentTime > 0) {
+                savedTimeRef.current = e.currentTarget.currentTime;
+              }
+              currentStore.set({
+                needsTranscode: true,
+                isHardwareConstrained: true,
+              });
+            } else {
+              console.warn(
+                "[WorkspaceArea] Video element event:",
+                err?.code,
+                err?.message,
+              );
+            }
           }}
           controls={isCinema}
           controlsList="nodownload nofullscreen"
@@ -93,7 +165,6 @@ export function WorkspaceArea({
           onLoad={() => {
             updateVideoRect();
             initializeMediaLayout();
-            setMediaLoaded(true);
           }}
           alt="Upload preview"
         />

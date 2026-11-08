@@ -15,7 +15,6 @@ const useBaseEditorStore = create<EditorStoreState>()(
       cropBox: null,
       aspectRatio: "Original",
       isCropLocked: false,
-      maskSettings: { type: "pixelate", radius: 0, pixelSize: 10 },
       videoFile: null,
       videoUrl: null,
       transcodedUrl: null,
@@ -74,7 +73,6 @@ const useBaseEditorStore = create<EditorStoreState>()(
           cropBox,
           aspectRatio,
           isCropLocked,
-          maskSettings,
         } = state;
         return {
           masks,
@@ -84,7 +82,6 @@ const useBaseEditorStore = create<EditorStoreState>()(
           cropBox,
           aspectRatio,
           isCropLocked,
-          maskSettings,
         };
       },
       equality: shallow,

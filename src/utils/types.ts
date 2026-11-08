@@ -127,7 +127,6 @@ export interface EditorStoreState {
   cropBox: CropBox | null;
   aspectRatio: string;
   isCropLocked: boolean;
-  maskSettings: MaskVisualSettings;
   videoFile: File | null;
   videoUrl: string | null;
   transcodedUrl: string | null;

@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 const DESKTOP_QUERY = "(min-width: 640px)";
 
@@ -28,29 +28,4 @@ export function useIsDesktop(): boolean {
     getDesktopSnapshot,
     getServerSnapshot,
   );
-}
-
-export function useMediaQuery(query: string): boolean {
-  const subscribe = useCallback(
-    (callback: () => void) => {
-      if (typeof window === "undefined" || !window.matchMedia) {
-        return () => {};
-      }
-      const mql = window.matchMedia(query);
-      mql.addEventListener("change", callback);
-      return () => mql.removeEventListener("change", callback);
-    },
-    [query],
-  );
-
-  const getSnapshot = useCallback(() => {
-    if (typeof window === "undefined" || !window.matchMedia) {
-      return false;
-    }
-    return window.matchMedia(query).matches;
-  }, [query]);
-
-  const getServerSnapshot = useCallback(() => false, []);
-
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

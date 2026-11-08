@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { temporal } from "zundo";
+import { shallow } from "zustand/shallow";
 import { useShallow } from "zustand/react/shallow";
 
 import { EditorStoreState } from "@/utils/types";
@@ -86,6 +87,7 @@ const useBaseEditorStore = create<EditorStoreState>()(
           maskSettings,
         };
       },
+      equality: shallow,
       limit: 50,
     },
   ),

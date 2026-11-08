@@ -1,6 +1,29 @@
 import { useEffect } from "react";
 import { getMediaCurrentTime, getDynamicSeekTime } from "@/utils/media";
 import { UseEditorShortcutsProps } from "@/utils/types";
+import { useEditorStore } from "@/store/editorStore";
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  "checkbox",
+  "radio",
+  "range",
+  "button",
+  "submit",
+  "reset",
+  "file",
+  "image",
+]);
+
+function isTextInputElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT" && target instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has(target.type);
+  }
+  return false;
+}
 
 export function useEditorShortcuts({
   togglePlay,
@@ -11,34 +34,44 @@ export function useEditorShortcuts({
 }: UseEditorShortcutsProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Early exit if user is typing in a text input or textarea
+      if (isTextInputElement(e.target)) return;
+
+      const target = e.target;
+      // Prevent focused button from double-toggling on Space
+      if (
+        e.code === "Space" &&
+        target instanceof HTMLElement &&
+        (target.tagName === "BUTTON" || target.tagName === "A")
+      ) {
+        target.blur();
+      }
+
+      // Handle Undo / Redo (Ctrl+Z, Cmd+Z, Ctrl+Y, Cmd+Shift+Z)
+      if (e.ctrlKey || e.metaKey) {
+        if (e.code === "KeyZ") {
+          e.preventDefault();
+          e.stopPropagation();
+          const temporal = useEditorStore.temporal.getState();
+          if (e.shiftKey) {
+            temporal.redo();
+          } else {
+            temporal.undo();
+          }
+          return;
+        } else if (e.code === "KeyY") {
+          e.preventDefault();
+          e.stopPropagation();
+          useEditorStore.temporal.getState().redo();
+          return;
+        }
+      }
+
       // Prevent key repeats on Space
       if (e.code === "Space" && e.repeat) {
         e.preventDefault();
         e.stopPropagation();
         return;
-      }
-
-      const target = e.target;
-      if (target instanceof HTMLElement) {
-        const isTextInput =
-          (target.tagName === "INPUT" &&
-            target instanceof HTMLInputElement &&
-            !["checkbox", "radio", "range", "button", "submit"].includes(
-              target.type,
-            )) ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable;
-
-        if (isTextInput) return;
-
-        // Prevent focused button from double-toggling on Space
-        if (
-          e.code === "Space" &&
-          (target.tagName === "BUTTON" || target.tagName === "A")
-        ) {
-          target.blur();
-        }
       }
 
       if (e.code === "Space") {
@@ -90,20 +123,7 @@ export function useEditorShortcuts({
     const handleKeyUp = (e: KeyboardEvent) => {
       // Suppress Space keyup on native controls
       if (e.code === "Space") {
-        const target = e.target;
-        if (target instanceof HTMLElement) {
-          const isTextInput =
-            (target.tagName === "INPUT" &&
-              target instanceof HTMLInputElement &&
-              !["checkbox", "radio", "range", "button", "submit"].includes(
-                target.type,
-              )) ||
-            target.tagName === "TEXTAREA" ||
-            target.tagName === "SELECT" ||
-            target.isContentEditable;
-
-          if (isTextInput) return;
-        }
+        if (isTextInputElement(e.target)) return;
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();

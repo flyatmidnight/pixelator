@@ -37,7 +37,7 @@ export function Toggle({
     >
       <span
         className={`inline-block transform rounded-full shadow-sm transition-all duration-200 ${thumb} ${
-          checked ? "bg-brand-solid" : "bg-gray-400"
+          checked ? "bg-blue-600" : "bg-gray-400"
         }`}
       />
     </button>

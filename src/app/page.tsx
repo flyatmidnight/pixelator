@@ -5,7 +5,6 @@ import VideoUploader from "@/components/VideoUploader";
 import VideoEditor from "@/components/editor/VideoEditor";
 import VideoTranscoder from "@/components/VideoTranscoder";
 import { LoadingOverlay } from "@/components/common/LoadingOverlay";
-import { useEditorHistory } from "@/hooks/useEditorHistory";
 import { useProjectStorage } from "@/hooks/useProjectStorage";
 import { useEditorStore } from "@/store/editorStore";
 
@@ -26,7 +25,6 @@ export default function Home() {
     "set",
   );
 
-  useEditorHistory();
   const { handleVideoUpload } = useProjectStorage();
 
   return (

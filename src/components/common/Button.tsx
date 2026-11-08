@@ -15,14 +15,12 @@ export function Button<E extends ElementType = "button">({
     "inline-flex items-center justify-center rounded transition-colors font-medium focus:outline-none leading-none";
 
   const variants = {
-    primary:
-      "bg-brand-solid text-text-primary-on-brand hover:bg-brand-solid-hover disabled:opacity-50",
+    primary: "bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50",
     secondary:
-      "bg-bg-secondary text-gray-200 hover:bg-gray-700 disabled:opacity-50",
+      "bg-gray-800 text-gray-200 hover:bg-gray-700 disabled:opacity-50",
     outline:
-      "border border-border-primary bg-transparent text-gray-300 hover:bg-bg-secondary",
-    ghost:
-      "bg-transparent text-gray-400 hover:bg-bg-secondary hover:text-white",
+      "border border-gray-700 bg-transparent text-gray-300 hover:bg-gray-800",
+    ghost: "bg-transparent text-gray-400 hover:bg-gray-800 hover:text-white",
     danger:
       "bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/50",
     none: "",

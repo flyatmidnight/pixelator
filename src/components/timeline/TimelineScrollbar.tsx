@@ -1,5 +1,6 @@
 import { memo, PointerEvent as ReactPointerEvent } from "react";
 import { TimelineScrollbarProps } from "@/utils/types";
+import { capturePointer, setDragCursor } from "@/utils/timeline";
 
 export const TimelineScrollbar = memo(function TimelineScrollbar({
   customScrollbarTrackRef,
@@ -9,7 +10,8 @@ export const TimelineScrollbar = memo(function TimelineScrollbar({
 }: TimelineScrollbarProps) {
   const handleScrollbarPointerDown = (e: ReactPointerEvent) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
-    e.stopPropagation();
+    capturePointer(e);
+    setDragCursor("grabbing");
     if (!scrollContainerRef.current) return;
     const startX = e.clientX;
     const startScroll = scrollContainerRef.current.scrollLeft;
@@ -28,6 +30,7 @@ export const TimelineScrollbar = memo(function TimelineScrollbar({
     };
 
     const handleUp = () => {
+      setDragCursor();
       document.removeEventListener("pointermove", handleMove);
       document.removeEventListener("pointerup", handleUp);
       document.removeEventListener("pointercancel", handleUp);

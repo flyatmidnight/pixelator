@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { getMediaCurrentTime, getMediaPaused } from "@/utils/media";
 import { UseTimelineSyncProps } from "@/utils/types";
+import { useEditorStore } from "@/store/editorStore";
 
 export function useTimelineSync({
   playerRef,
@@ -20,7 +21,7 @@ export function useTimelineSync({
   draggingIdRef,
   draggingTypeRef,
 }: UseTimelineSyncProps) {
-  // Keep playhead anchored at its exact screen position during zoom
+  // Anchor playhead position during zoom
   const prevZoomRef = useRef(zoom);
 
   useLayoutEffect(() => {
@@ -53,7 +54,7 @@ export function useTimelineSync({
       return;
     }
 
-    // Synchronously update playhead to prevent scroll clamping
+    // Sync playhead to prevent scroll clamping
     const sw = cw * zoom;
     if (playheadRef.current) {
       const dpr =
@@ -126,7 +127,7 @@ export function useTimelineSync({
 
       let newScrollLeft: number | undefined;
 
-      // Keep playhead locked during playback
+      // Lock playhead during playback
       if (!isPaused && scrollContainerRef.current && sw > cw) {
         if (lastTime !== undefined) {
           const dTime = targetTime - lastTime;
@@ -198,6 +199,26 @@ export function useTimelineSync({
         }
       }
 
+      let touchesMarker = false;
+      const { markers } = useEditorStore.getState();
+      if (markers.length > 0 && pxDuration > 0) {
+        const markerTolerance = pxDuration * 1.5;
+        touchesMarker = markers.some(
+          (m) =>
+            Math.abs(targetTime - m.time) <= markerTolerance &&
+            (cutsRef.current.some(
+              (c) =>
+                Math.abs(c.startTime - m.time) <= markerTolerance ||
+                Math.abs(c.endTime - m.time) <= markerTolerance,
+            ) ||
+              masksRef.current.some(
+                (mask) =>
+                  Math.abs(mask.startTime - m.time) <= markerTolerance ||
+                  Math.abs(mask.endTime - m.time) <= markerTolerance,
+              )),
+        );
+      }
+
       let isCutDeleting = false;
       if (draggingCutIdRef?.current) {
         const draggingCut = cutsRef.current.find(
@@ -243,7 +264,7 @@ export function useTimelineSync({
       const playheadColor =
         isCutDeleting || isMaskDeleting
           ? "#ef4444"
-          : twoEndsMeet
+          : twoEndsMeet || touchesMarker
             ? "#4ade80"
             : "#3b82f6";
 

@@ -97,6 +97,14 @@ export function resolveMediaFile(file: File): File {
 export async function checkHardwarePlaybackCapability(
   file: File,
 ): Promise<HardwareCapabilityResult> {
+  if (!file?.type?.startsWith("video/")) {
+    return {
+      supported: true,
+      isHardwareConstrained: false,
+      bitrateMbps: 0,
+    };
+  }
+
   return new Promise((resolve) => {
     const video = document.createElement("video");
     video.muted = true;
@@ -188,6 +196,7 @@ export async function checkHardwarePlaybackCapability(
         supported: true,
         isHardwareConstrained: isConstrained,
         bitrateMbps,
+        duration,
       };
       resolve(result);
     };

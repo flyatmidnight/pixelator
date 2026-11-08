@@ -119,12 +119,16 @@ export function calculateRulerTicks(
     const t = Math.round(step * minorInterval * 1000000) / 1000000;
     if (t > duration) break;
 
-    if (Math.abs(duration - t) < Math.max(0.0001, tickClearanceTime)) {
-      continue;
-    }
-
     const stepRatio = t / majorInterval;
     const isMajor = Math.abs(stepRatio - Math.round(stepRatio)) < 0.0001;
+
+    // Boundary tick clearance
+    if (
+      !isMajor &&
+      Math.abs(duration - t) < Math.max(0.0001, tickClearanceTime)
+    ) {
+      continue;
+    }
 
     if (isMajor) {
       majorMarkers.push(t);
@@ -136,27 +140,19 @@ export function calculateRulerTicks(
   return { majorMarkers, minorMarkers };
 }
 
-export function calculateLabelStride(
-  pixelsPerMajorTick: number,
-  estimatedLabelPx: number,
-  maxStride: number = 64,
-): number {
-  if (pixelsPerMajorTick <= 0 || estimatedLabelPx <= 0) return 1;
-  let labelStride = 1;
-  while (
-    pixelsPerMajorTick * labelStride < estimatedLabelPx &&
-    labelStride < maxStride
-  ) {
-    labelStride *= 2;
-  }
-  return labelStride;
-}
-
 export function updateRegionTimeBounds(
   params: UpdateRegionTimeBoundsParams,
 ): UpdateRegionTimeBoundsResult {
-  const { startTime, endTime, dragType, timeAtCursor, dt, minBound, maxBound } =
-    params;
+  const {
+    startTime,
+    endTime,
+    dragType,
+    timeAtCursor,
+    dt,
+    minBound,
+    maxBound,
+    leadingSide,
+  } = params;
 
   if (dragType === "start") {
     const newStart = Math.min(endTime, Math.max(minBound, timeAtCursor));
@@ -184,10 +180,40 @@ export function updateRegionTimeBounds(
     Math.min(startTime + dt, maxBound - width),
   );
   const newEnd = Math.min(maxBound, newStart + width);
+  const side = leadingSide ?? (dt < 0 ? "start" : dt > 0 ? "end" : null);
+  const scrubTime =
+    side === "start" ? newStart : side === "end" ? newEnd : timeAtCursor;
   return {
     startTime: newStart,
     endTime: newEnd,
     newDragType: "both",
-    scrubTime: newStart,
+    scrubTime,
   };
+}
+
+// Enforces global cursor and disables text selection during drag operations
+export function setDragCursor(cursor?: string): void {
+  if (typeof document === "undefined") return;
+  document.body.style.cursor = cursor || "";
+  document.body.style.userSelect = cursor ? "none" : "";
+  let styleEl = document.getElementById("timeline-drag-cursor");
+  if (cursor) {
+    if (!styleEl) {
+      styleEl = document.createElement("style");
+      styleEl.id = "timeline-drag-cursor";
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = `* { cursor: ${cursor} !important; }`;
+  } else if (styleEl) {
+    styleEl.remove();
+  }
+}
+
+export function capturePointer(e: {
+  stopPropagation: () => void;
+  currentTarget: { setPointerCapture?: (id: number) => void };
+  pointerId: number;
+}): void {
+  e.stopPropagation();
+  e.currentTarget.setPointerCapture?.(e.pointerId);
 }

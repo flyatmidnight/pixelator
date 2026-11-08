@@ -13,7 +13,7 @@ export function DesktopDropdown({
   handleTypeChange,
   handleReset,
   isDefault,
-  overlayRefDesktop,
+  overlayRef,
 }: SettingsState) {
   const masks = useEditorStore((s) => s.masks);
   const maskIndex = masks.findIndex((m) => m.id === activeMaskId);
@@ -23,7 +23,7 @@ export function DesktopDropdown({
   return (
     <div
       className="relative z-50 hidden h-full items-center sm:flex"
-      ref={overlayRefDesktop}
+      ref={overlayRef}
     >
       <Button
         variant="none"

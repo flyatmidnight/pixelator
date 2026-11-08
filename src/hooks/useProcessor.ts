@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
 import type { UseProcessorProps, UseProcessorResult } from "@/utils/types";
+import { useEditorStore } from "@/store/editorStore";
 import { retry } from "@/utils/libs";
 import {
   computeCutOffset,
@@ -12,6 +13,7 @@ import {
 
 export function useProcessor({
   videoFile,
+  transcodedUrl,
   masks,
   cuts = [],
   cutsEnabled = false,
@@ -22,13 +24,18 @@ export function useProcessor({
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
+  const [selectedQuality, setSelectedQuality] = useState<
+    "standard" | "original"
+  >("original");
   const ffmpegRef = useRef<FFmpeg | null>(null);
   const getFFmpeg = () => (ffmpegRef.current ??= new FFmpeg());
   const videoDurationRef = useRef(0);
   const videoWidthRef = useRef(0);
   const videoHeightRef = useRef(0);
+  const outputDurationRef = useRef(0);
   const outputUrlRef = useRef<string | null>(null);
   outputUrlRef.current = outputUrl;
+  const isExecutingRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -53,29 +60,14 @@ export function useProcessor({
     loadingPromiseRef.current = (async () => {
       const baseURL = `${window.location.origin}/ffmpeg`;
 
-      ffmpeg.on("progress", ({ progress }) => {
-        if (
-          typeof progress === "number" &&
-          Number.isFinite(progress) &&
-          progress >= 0
-        ) {
-          setProgress(Math.min(99, progress * 100));
-        }
-      });
-
       ffmpeg.on("log", ({ message }) => {
-        // Only match frame progress lines: "frame= 123 ... time=HH:MM:SS.ms ..."
-        const timeMatch = message.match(/\btime=(\d+):(\d+):(\d+\.\d+)/);
-        if (timeMatch && videoDurationRef.current > 0) {
-          const h = parseInt(timeMatch[1]);
-          const m = parseInt(timeMatch[2]);
-          const s = parseFloat(timeMatch[3]);
-          const currentSec = h * 3600 + m * 60 + s;
-          const pct = Math.min(
-            99,
-            (currentSec / videoDurationRef.current) * 100,
-          );
-          setProgress(pct);
+        if (!isExecutingRef.current) return;
+        const match = message.match(/\btime=(\d+):(\d+):(\d+(?:\.\d+)?)/);
+        const totalDur = outputDurationRef.current || videoDurationRef.current;
+        if (match && totalDur > 0) {
+          const sec = +match[1] * 3600 + +match[2] * 60 + +match[3];
+          const pct = Math.min(99, Math.round((sec / totalDur) * 100));
+          setProgress((prev) => Math.max(prev, pct));
         }
       });
 
@@ -124,12 +116,15 @@ export function useProcessor({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [processing]);
 
-  const handleProcess = async () => {
+  const handleProcess = async (
+    quality: "standard" | "original" = "original",
+  ) => {
     if (!videoFile) return;
     if (masks.length === 0 && (!cutsEnabled || cuts.length === 0) && !cropBox) {
       alert("Please add at least one mask, cut, or crop.");
       return;
     }
+    setSelectedQuality(quality);
     setProcessing(true);
     setProgress(0);
     setOutputUrl((prev) => {
@@ -236,7 +231,9 @@ export function useProcessor({
         console.error(e);
         alert("Error processing image.");
       } finally {
+        isExecutingRef.current = false;
         setProcessing(false);
+        setProgress(0);
       }
       return;
     }
@@ -249,11 +246,24 @@ export function useProcessor({
       const inputName = "input.mp4";
       const outputName = "output.mp4";
 
-      await ffmpeg.writeFile(inputName, await fetchFile(videoFile));
+      const isStandard = quality === "standard";
+      let inputSource: Blob | File = videoFile;
+      if (isStandard && transcodedUrl) {
+        try {
+          const res = await fetch(transcodedUrl);
+          if (res.ok) {
+            inputSource = await res.blob();
+          }
+        } catch {
+          inputSource = videoFile;
+        }
+      }
+
+      await ffmpeg.writeFile(inputName, await fetchFile(inputSource));
 
       // Probe duration and dimensions
       const probeVideo = document.createElement("video");
-      probeVideo.src = URL.createObjectURL(videoFile);
+      probeVideo.src = URL.createObjectURL(inputSource);
       await new Promise<void>((resolve) => {
         probeVideo.onloadedmetadata = () => {
           if (videoDurationRef.current <= 0) {
@@ -303,6 +313,14 @@ export function useProcessor({
       } else {
         keepSegments = [{ start: 0, end: videoDurationRef.current || 1e9 }];
       }
+      const cutDur = keepSegments.reduce(
+        (s, seg) => s + Math.max(0, seg.end - seg.start),
+        0,
+      );
+      outputDurationRef.current =
+        cutsEnabled && cuts.length > 0 && cutDur > 0 && cutDur < 1e8
+          ? cutDur
+          : videoDurationRef.current;
 
       const filterParts: string[] = [];
       let chainInput = "0:v";
@@ -540,13 +558,18 @@ export function useProcessor({
       if (audioMapArg) {
         execArgs.push("-map", audioMapArg);
       }
+      const standardFps =
+        useEditorStore.getState().proxyFps ||
+        Math.min(useEditorStore.getState().originalFps || 30, 30);
+
       execArgs.push(
         "-c:v",
         "libx264",
         "-crf",
-        "18",
+        isStandard ? "23" : "18",
+        ...(isStandard ? ["-r", `${standardFps}`] : []),
         "-preset",
-        "ultrafast",
+        isStandard ? "superfast" : "ultrafast",
         "-pix_fmt",
         "yuv420p",
       );
@@ -571,7 +594,10 @@ export function useProcessor({
         10 * 60 * 1000,
       );
 
+      setProgress(0);
+      isExecutingRef.current = true;
       const ret = await ffmpeg.exec(execArgs);
+      isExecutingRef.current = false;
       execDone = true;
       clearTimeout(watchdogTimer);
 
@@ -595,7 +621,10 @@ export function useProcessor({
       console.error(e);
       alert("Error processing video.");
     } finally {
+      isExecutingRef.current = false;
       setProcessing(false);
+      setProgress(0);
+      outputDurationRef.current = 0;
       try {
         if (ffmpegRef.current) {
           const ffmpeg = ffmpegRef.current;
@@ -616,5 +645,6 @@ export function useProcessor({
     outputUrl,
     setOutputUrl,
     handleProcess,
+    selectedQuality,
   };
 }

@@ -13,6 +13,9 @@ export const ASPECT_RATIO_PRESETS = [
   { name: "1:1", val: 1 },
   { name: "4:3", val: 4 / 3 },
   { name: "3:4", val: 3 / 4 },
+  { name: "7:9", val: 7 / 9 },
+  { name: "A4", val: 210 / 297 },
+  { name: "Letter", val: 8.5 / 11 },
 ] as const;
 
 /**
@@ -89,6 +92,8 @@ export function hitTestMask(
   }
 
   const { x: vx, y: vy } = toVideoSpace(px, py, videoRect, mediaDimensions);
+  const sx = videoRect.width / mediaDimensions.width;
+  const sy = videoRect.height / mediaDimensions.height;
 
   for (let i = masks.length - 1; i >= 0; i--) {
     const m = masks[i];
@@ -100,7 +105,16 @@ export function hitTestMask(
         continue;
       }
     }
-    if (vx >= m.x && vx <= m.x + m.width && vy >= m.y && vy <= m.y + m.height) {
+    // Touch padding for small masks (< 36px)
+    const padX = m.width * sx < 36 && sx > 0 ? 14 / sx : 0;
+    const padY = m.height * sy < 36 && sy > 0 ? 14 / sy : 0;
+
+    if (
+      vx >= m.x - padX &&
+      vx <= m.x + m.width + padX &&
+      vy >= m.y - padY &&
+      vy <= m.y + m.height + padY
+    ) {
       return m;
     }
   }
@@ -150,8 +164,15 @@ export function calculateCenteredCropBox(
   if (typeof aspectRatio === "number") {
     ratioVal = aspectRatio;
   } else {
-    const [num, den] = aspectRatio.split(":").map(Number);
-    ratioVal = num && den ? num / den : mediaWidth / mediaHeight;
+    const preset = ASPECT_RATIO_PRESETS.find(
+      (p) => p.name.toLowerCase() === aspectRatio.toLowerCase(),
+    );
+    if (preset) {
+      ratioVal = preset.val;
+    } else {
+      const [num, den] = aspectRatio.split(":").map(Number);
+      ratioVal = num && den ? num / den : mediaWidth / mediaHeight;
+    }
   }
 
   let cw = mediaWidth;

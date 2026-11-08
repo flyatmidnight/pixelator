@@ -26,6 +26,10 @@ const useBaseEditorStore = create<EditorStoreState>()(
       zoom: 1,
       isHardwareConstrained: false,
       needsTranscode: false,
+      originalBitrateMbps: null,
+      originalFps: null,
+      proxyBitrateMbps: null,
+      proxyFps: null,
       set: (partial) => set((state) => ({ ...state, ...partial })),
       setMasks: (arg) =>
         set((state) => ({

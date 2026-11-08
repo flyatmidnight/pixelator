@@ -47,7 +47,7 @@ export const TopMenuBar = memo(function TopMenuBar({
         </div>
 
         {/* Center: Filename & Resolution - Centered on desktop via balanced 1fr grid columns, responsive flex on mobile */}
-        <div className="mx-2 flex min-w-0 flex-1 items-center justify-center overflow-hidden text-[10px] font-medium leading-none text-gray-400 sm:mx-0 sm:justify-self-center sm:text-xs">
+        <div className="mx-2 flex min-w-0 flex-1 items-center justify-center overflow-hidden text-[10px] font-medium capitalize leading-none text-gray-400 sm:mx-0 sm:justify-self-center sm:text-xs">
           <Film className="mr-1 h-3 w-3 shrink-0 opacity-50 sm:mr-1.5 sm:h-3.5 sm:w-3.5" />
           <span
             className="truncate pt-0.5"
@@ -71,8 +71,8 @@ export const TopMenuBar = memo(function TopMenuBar({
           )}
         </div>
 
-        {/* Right: Actions - Fixed 56px slot on mobile to match AspectRatioSelect and prevent layout jumping */}
-        <div className="z-10 flex w-14 shrink-0 items-center justify-end self-stretch sm:w-auto">
+        {/* Right: Actions - Flexible on mobile to accommodate presets like Letter / A4 */}
+        <div className="z-10 flex min-w-[56px] max-w-[96px] shrink-0 items-center justify-end self-stretch sm:w-auto sm:max-w-none">
           {isCropLocked && selectedMaskId && masks.length > 0 ? (
             <SettingsOverlay selectedMaskId={selectedMaskId} />
           ) : (

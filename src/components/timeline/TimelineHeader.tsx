@@ -81,10 +81,13 @@ export const TimelineHeader = memo(function TimelineHeader({
         </div>
 
         <div className="flex shrink-0 items-center">
-          {/* Cuts Toggle */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex translate-y-[1px] items-center gap-1 leading-none sm:translate-y-0 sm:gap-2">
             <span className="text-[10px] text-gray-500 sm:text-xs">Cuts</span>
-            <Toggle checked={cutsEnabled} onCheckedChange={setCutsEnabled} />
+            <Toggle
+              checked={cutsEnabled}
+              onCheckedChange={setCutsEnabled}
+              className="-translate-y-[1.5px] sm:translate-y-0"
+            />
           </div>
         </div>
       </div>

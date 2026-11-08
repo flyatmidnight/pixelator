@@ -171,7 +171,7 @@ export default function Timeline({
       style={{ height: `${effectiveHeight}px` }}
     >
       <div
-        className="absolute left-0 top-0 z-50 flex h-4 w-full cursor-ns-resize touch-none items-center justify-center bg-gray-800/20 hover:bg-gray-700/50"
+        className="absolute left-0 top-0 z-50 flex h-4 w-full cursor-ns-resize touch-none items-center justify-center bg-gray-800/20 hover:bg-gray-800/40"
         onPointerDown={handleResizeStart}
         onContextMenu={(e) => e.preventDefault()}
         title="Drag up to expand · Drag down for full screen"
@@ -184,7 +184,7 @@ export default function Timeline({
           style={{ transform: `translateY(${elasticOffset}px)` }}
         >
           <div
-            className={`h-1 w-12 rounded-full bg-gray-500 transition-opacity duration-150 ${
+            className={`h-1 w-12 rounded-full bg-gray-600 transition-opacity duration-150 ${
               isDragging && dragIntent !== "idle" ? "opacity-0" : "opacity-100"
             }`}
           />
@@ -260,7 +260,7 @@ export default function Timeline({
               />
 
               {/* Tracks */}
-              <div className="mt-2 flex flex-1 flex-col gap-2">
+              <div className="mt-2 flex flex-1 flex-col gap-1.5 sm:gap-2">
                 <CutTrackRow
                   cutsEnabled={cutsEnabled}
                   cuts={cuts}
@@ -273,17 +273,17 @@ export default function Timeline({
                 {masks.length === 0 && (
                   <div
                     data-timeline-placeholder
-                    className={`relative flex min-h-10 w-full flex-1 items-center rounded-md border border-dashed text-xs transition-all duration-300 ease-in-out ${
+                    className={`relative flex min-h-8 w-full flex-1 items-center rounded-md border border-dashed text-[10px] transition-all duration-300 ease-in-out sm:min-h-10 sm:text-xs ${
                       !isCropLocked
                         ? "cursor-not-allowed border-gray-600 bg-gray-800/30 text-gray-400"
                         : "border-gray-700 text-gray-500"
                     }`}
                   >
                     <div className="sticky left-1/2 h-full w-0">
-                      <div className="absolute top-0 flex h-full w-max -translate-x-1/2 items-center justify-center gap-2">
+                      <div className="absolute top-0 flex h-full w-max -translate-x-1/2 items-center justify-center gap-1.5 sm:gap-2">
                         {!isCropLocked ? (
                           <>
-                            <Lock className="h-3 w-3" />
+                            <Lock className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
                             Lock crop area for masking
                           </>
                         ) : (

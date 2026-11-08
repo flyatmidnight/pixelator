@@ -64,7 +64,7 @@ export default function Home() {
         </main>
       ) : (
         <main className="flex flex-1 flex-col overflow-hidden">
-          {videoFile && (
+          {videoFile && videoFile.type?.startsWith("video/") && (
             <VideoTranscoder
               file={videoFile}
               onReady={(url) => set({ transcodedUrl: url })}
@@ -73,7 +73,11 @@ export default function Home() {
 
           <VideoEditor
             videoFile={videoFile}
-            videoUrl={transcodedUrl ?? videoUrl!}
+            videoUrl={
+              videoFile?.type?.startsWith("video/") && transcodedUrl
+                ? transcodedUrl
+                : videoUrl!
+            }
             isVideo={Boolean(videoFile?.type?.startsWith("video/"))}
           />
         </main>

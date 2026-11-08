@@ -57,16 +57,6 @@ export type RegionDragHandle = "start" | "end" | "both" | "create";
 export type ResizeHandleType =
   "tl" | "t" | "tr" | "l" | "r" | "bl" | "b" | "br";
 
-export interface ResizeHandleConfig {
-  type: ResizeHandleType;
-  cursor: string;
-  top?: number | string;
-  bottom?: number | string;
-  left?: number | string;
-  right?: number | string;
-  transform?: string;
-}
-
 export type MediaElement =
   HTMLVideoElement | HTMLImageElement | null | undefined;
 
@@ -126,6 +116,7 @@ export interface HardwareCapabilityResult {
   supported: boolean;
   isHardwareConstrained: boolean;
   bitrateMbps: number;
+  duration?: number;
 }
 
 export interface EditorStoreState {
@@ -148,6 +139,10 @@ export interface EditorStoreState {
   zoom: number;
   isHardwareConstrained: boolean;
   needsTranscode: boolean;
+  originalBitrateMbps: number | null;
+  originalFps: number | null;
+  proxyBitrateMbps: number | null;
+  proxyFps: number | null;
   set: (partial: Partial<EditorStoreState>) => void;
   setMasks: (arg: SetStateAction<Mask[]>) => void;
   setCuts: (arg: SetStateAction<Cut[]>) => void;
@@ -220,7 +215,7 @@ export interface ControlBarProps {
   processing: boolean;
   progress?: number;
   outputUrl: string | null;
-  handleProcess: () => void;
+  handleProcess: (quality?: "standard" | "original") => void;
   isCinema: boolean;
   onEnterCinema: () => void;
   onExitCinema: () => void;
@@ -322,6 +317,10 @@ export interface ResizeHandlesProps {
     e: PointerEvent<HTMLDivElement>,
     type: ResizeHandleType,
   ) => void;
+  width?: number;
+  height?: number;
+  handleSize?: number;
+  isSmall?: boolean;
 }
 
 export interface SettingsOverlayProps {
@@ -339,8 +338,7 @@ export interface SettingsState {
   handleTypeChange: (type: MaskType) => void;
   handleReset: () => void;
   isDefault: boolean;
-  overlayRefMobile: RefObject<HTMLDivElement>;
-  overlayRefDesktop: RefObject<HTMLDivElement>;
+  overlayRef: RefObject<HTMLDivElement>;
 }
 
 export interface SettingsFieldsProps {
@@ -398,6 +396,7 @@ export interface UpdateRegionTimeBoundsParams {
   maxBound: number;
   duration: number;
   collapseThreshold?: number;
+  leadingSide?: "start" | "end" | null;
 }
 
 export interface UpdateRegionTimeBoundsResult {
@@ -561,6 +560,7 @@ export interface MaskTrackRowProps {
 
 export interface UseProcessorProps {
   videoFile: File | null;
+  transcodedUrl?: string | null;
   masks: Mask[];
   cuts?: Cut[];
   cutsEnabled?: boolean;
@@ -647,7 +647,7 @@ export interface TimeLabelProps {
 export interface SavedProjectPayload {
   expiresAt: number;
   masks: Mask[];
-  aspectRatio: string;
+  aspectRatio?: string;
   isCropLocked: boolean;
   cropBox: CropBox | null;
   cuts?: Cut[];
@@ -700,5 +700,6 @@ export interface UseProcessorResult {
   progress: number;
   outputUrl: string | null;
   setOutputUrl: Dispatch<SetStateAction<string | null>>;
-  handleProcess: () => Promise<void>;
+  handleProcess: (quality?: "standard" | "original") => Promise<void>;
+  selectedQuality?: "standard" | "original";
 }

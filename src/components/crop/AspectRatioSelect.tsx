@@ -4,13 +4,21 @@ import { getMediaDimensions } from "@/utils/media";
 import { calculateCenteredCropBox } from "@/utils/geometry";
 import { AspectRatioSelectProps, CropBox } from "@/utils/types";
 
-const ASPECT_RATIO_OPTIONS = [
+const BASE_ASPECT_RATIOS = [
   "Original",
   "1:1",
   "16:9",
   "9:16",
   "4:3",
   "3:4",
+] as const;
+
+const VIDEO_ASPECT_RATIOS = [...BASE_ASPECT_RATIOS, "Custom"] as const;
+const IMAGE_ASPECT_RATIOS = [
+  ...BASE_ASPECT_RATIOS,
+  "7:9",
+  "A4",
+  "Letter",
   "Custom",
 ] as const;
 
@@ -20,6 +28,10 @@ export const AspectRatioSelect = memo(function AspectRatioSelect({
   playerRef,
 }: AspectRatioSelectProps) {
   const setStore = useEditorStore((s) => s.set);
+  const isVideo = useEditorStore(
+    (s) => !s.videoFile || Boolean(s.videoFile.type?.startsWith("video/")),
+  );
+  const options = isVideo ? VIDEO_ASPECT_RATIOS : IMAGE_ASPECT_RATIOS;
 
   return (
     <select
@@ -46,7 +58,7 @@ export const AspectRatioSelect = memo(function AspectRatioSelect({
       }}
       className="h-6 w-full cursor-pointer appearance-none rounded-md border border-gray-700 bg-transparent px-1 pt-0.5 text-center text-[10px] font-medium leading-none text-gray-300 outline-none transition-colors hover:bg-[#25262b] hover:text-white focus:border-blue-500 disabled:cursor-not-allowed disabled:border-gray-800 disabled:text-gray-500 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-gray-500 sm:h-7 sm:w-auto sm:px-1.5 sm:pt-0 sm:text-xs"
     >
-      {ASPECT_RATIO_OPTIONS.map((ratio) => (
+      {options.map((ratio) => (
         <option key={ratio} className="bg-[#1a1b1e]" value={ratio}>
           {ratio}
         </option>

@@ -12,11 +12,11 @@ export function MobileDrawer({
   handleTypeChange,
   handleReset,
   isDefault,
-  overlayRefMobile,
+  overlayRef,
 }: SettingsState) {
   return (
     <div
-      ref={overlayRefMobile}
+      ref={overlayRef}
       className="z-50 flex h-full w-full items-center justify-end sm:hidden"
     >
       {/* Invisible bounding box that ends exactly at the left edge of the trigger button (8px padding + 56px button = 64px) */}

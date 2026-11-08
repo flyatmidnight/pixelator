@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useEditorStore } from "@/store/editorStore";
 import { formatDuration } from "@/utils/formatters";
 import { UseVideoSyncProps } from "@/utils/types";
 
@@ -40,50 +41,80 @@ export function useVideoSync({
     const video = playerRef.current;
     if (!video || !(video instanceof HTMLVideoElement)) return;
 
-    const handlePlay = () => {
+    const clearWatchdog = () => {
+      if (hardwareErrorTimeoutRef.current) {
+        clearTimeout(hardwareErrorTimeoutRef.current);
+        hardwareErrorTimeoutRef.current = null;
+      }
+    };
+
+    const handlePlay = (e?: Event) => {
+      if (e?.target && playerRef.current && e.target !== playerRef.current) {
+        return;
+      }
       setIsPaused(false);
-      if (hardwareErrorTimeoutRef.current) {
-        clearTimeout(hardwareErrorTimeoutRef.current);
-        hardwareErrorTimeoutRef.current = null;
-      }
+      clearWatchdog();
     };
 
-    const handlePause = () => {
+    const handlePause = (e?: Event) => {
+      if (e?.target && playerRef.current && e.target !== playerRef.current) {
+        return;
+      }
       setIsPaused(true);
-      if (hardwareErrorTimeoutRef.current) {
-        clearTimeout(hardwareErrorTimeoutRef.current);
-        hardwareErrorTimeoutRef.current = null;
-      }
+      clearWatchdog();
     };
 
-    const handleWaiting = () => {
-      if (hardwareErrorTimeoutRef.current) {
-        clearTimeout(hardwareErrorTimeoutRef.current);
-        hardwareErrorTimeoutRef.current = null;
+    const handleWaiting = (e?: Event) => {
+      if (e?.target && playerRef.current && e.target !== playerRef.current) {
+        return;
       }
-      // Ignore waiting when paused
+      clearWatchdog();
       if (video.paused) return;
 
+      const currentStore = useEditorStore.getState();
+      if (currentStore.selfHealingState || currentStore.needsTranscode) return;
+
       hardwareErrorTimeoutRef.current = setTimeout(() => {
-        if (!video.paused && video.readyState < 3) {
+        const store = useEditorStore.getState();
+        if (store.selfHealingState || store.needsTranscode) return;
+        const active = playerRef.current;
+        if (
+          active instanceof HTMLVideoElement &&
+          !active.paused &&
+          active.readyState < 3
+        ) {
           setHardwareError(true);
         }
       }, 5000);
     };
 
-    const handleClearWaiting = () => {
-      if (hardwareErrorTimeoutRef.current) {
-        clearTimeout(hardwareErrorTimeoutRef.current);
-        hardwareErrorTimeoutRef.current = null;
+    const handlePlaying = (e?: Event) => {
+      if (e?.target && playerRef.current && e.target !== playerRef.current) {
+        return;
+      }
+      setIsPaused(false);
+      setHardwareError(false);
+      clearWatchdog();
+    };
+
+    const handleClearWaiting = (e?: Event) => {
+      if (e?.target && playerRef.current && e.target !== playerRef.current) {
+        return;
+      }
+      clearWatchdog();
+      const active = playerRef.current;
+      if (active instanceof HTMLVideoElement && active.readyState >= 3) {
+        setHardwareError(false);
       }
     };
 
-    const handleError = () => {
-      if (video.error?.code === 3) {
+    const handleError = (e?: Event) => {
+      if (e?.target && playerRef.current && e.target !== playerRef.current) {
         return;
       }
+      if (video.error?.code === 3) return;
       console.error(
-        "[VideoSync] Video element error event:",
+        "[VideoSync] Video error:",
         video.error?.code,
         video.error?.message,
       );
@@ -92,7 +123,7 @@ export function useVideoSync({
     video.addEventListener("play", handlePlay);
     video.addEventListener("pause", handlePause);
     video.addEventListener("waiting", handleWaiting);
-    video.addEventListener("playing", handleClearWaiting);
+    video.addEventListener("playing", handlePlaying);
     video.addEventListener("seeked", handleClearWaiting);
     video.addEventListener("canplay", handleClearWaiting);
     video.addEventListener("canplaythrough", handleClearWaiting);
@@ -136,12 +167,12 @@ export function useVideoSync({
     }
 
     let rafId: number;
-    let lastSkippedCutId: string | null = null;
 
     const updateDOM = () => {
       if (playerRef.current && isVideo) {
         const videoElement = playerRef.current;
         if (!(videoElement instanceof HTMLVideoElement)) return;
+
         if (!videoElement.paused && lastScrubTimeRef?.current !== undefined) {
           lastScrubTimeRef.current = undefined;
         }
@@ -156,21 +187,6 @@ export function useVideoSync({
           Math.abs(videoElement.duration - duration) > 0.001
         ) {
           setDuration(videoElement.duration);
-        }
-
-        if (cutsEnabled && !videoElement.paused) {
-          const activeCut = cuts.find(
-            (c) => ct >= c.startTime && ct < c.endTime,
-          );
-          if (activeCut) {
-            if (lastSkippedCutId !== activeCut.id) {
-              const targetTime = activeCut.endTime + 0.01;
-              videoElement.currentTime = targetTime;
-              lastSkippedCutId = activeCut.id;
-            }
-          } else {
-            lastSkippedCutId = null;
-          }
         }
 
         if (timeDisplayRef.current) {
@@ -209,20 +225,16 @@ export function useVideoSync({
     rafId = requestAnimationFrame(updateDOM);
 
     return () => {
-      if (video) {
-        video.removeEventListener("play", handlePlay);
-        video.removeEventListener("pause", handlePause);
-        video.removeEventListener("waiting", handleWaiting);
-        video.removeEventListener("playing", handleClearWaiting);
-        video.removeEventListener("seeked", handleClearWaiting);
-        video.removeEventListener("canplay", handleClearWaiting);
-        video.removeEventListener("canplaythrough", handleClearWaiting);
-        video.removeEventListener("timeupdate", handleClearWaiting);
-        video.removeEventListener("error", handleError);
-      }
-      if (hardwareErrorTimeoutRef.current) {
-        clearTimeout(hardwareErrorTimeoutRef.current);
-      }
+      video.removeEventListener("play", handlePlay);
+      video.removeEventListener("pause", handlePause);
+      video.removeEventListener("waiting", handleWaiting);
+      video.removeEventListener("playing", handlePlaying);
+      video.removeEventListener("seeked", handleClearWaiting);
+      video.removeEventListener("canplay", handleClearWaiting);
+      video.removeEventListener("canplaythrough", handleClearWaiting);
+      video.removeEventListener("timeupdate", handleClearWaiting);
+      video.removeEventListener("error", handleError);
+      clearWatchdog();
       cancelAnimationFrame(rafId);
     };
   }, [

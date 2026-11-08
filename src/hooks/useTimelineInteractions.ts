@@ -4,6 +4,8 @@ import {
   useState,
   useCallback,
   PointerEvent as ReactPointerEvent,
+  Dispatch,
+  SetStateAction,
 } from "react";
 import { useEditorStore } from "@/store/editorStore";
 import type {
@@ -15,6 +17,7 @@ import type {
 import {
   calculateTimeFromPosition,
   updateRegionTimeBounds,
+  setDragCursor,
 } from "@/utils/timeline";
 
 export function useTimelineInteractions({
@@ -40,7 +43,7 @@ export function useTimelineInteractions({
   const dragStartOffsetRef = useRef<number>(0);
   const lastVideoSeekRef = useRef<number>(0);
 
-  // Throttle heavy native video seeks
+  // Throttle video seeks
   const seekVideo = useCallback(
     (time: number) => {
       const video =
@@ -60,7 +63,6 @@ export function useTimelineInteractions({
     [playerRef],
   );
 
-  // Dragging logic for cuts
   const draggingCutIdRef = useRef<string | null>(null);
   const draggingCutTypeRef = useRef<RegionDragHandle | null>(null);
   const cutDragStartOffsetRef = useRef<number>(0);
@@ -78,6 +80,8 @@ export function useTimelineInteractions({
 
   const draggingMarkerIdRef = useRef<string | null>(null);
   const lastRulerTapRef = useRef<number>(0);
+  const bothDragActiveSideRef = useRef<"start" | "end" | null>(null);
+  const dragInitialXRef = useRef<number>(0);
 
   const handleTimelineMouseDown = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -89,7 +93,7 @@ export function useTimelineInteractions({
       const rect = containerRef.current.getBoundingClientRect();
       const time = calculateTimeFromPosition(e.clientX, rect, duration);
 
-      // Long press detection for clearing markers
+      // Long press to clear markers
       const startX = e.clientX;
       const startY = e.clientY;
       let isLongPressCancelled = false;
@@ -106,7 +110,7 @@ export function useTimelineInteractions({
             setMarkers([]);
           }
         }
-      }, 600); // 600ms long press
+      }, 600);
 
       const cancelLongPress = () => {
         isLongPressCancelled = true;
@@ -131,12 +135,11 @@ export function useTimelineInteractions({
 
       const now = Date.now();
       if (now - lastRulerTapRef.current < 300) {
-        // Double-tap detected!
         setMarkers((prev) => [
           ...prev,
           { id: Math.random().toString(36).substring(7), time },
         ]);
-        lastRulerTapRef.current = 0; // reset
+        lastRulerTapRef.current = 0;
       } else {
         lastRulerTapRef.current = now;
       }
@@ -162,6 +165,8 @@ export function useTimelineInteractions({
       setDraggingMaskId(id);
       draggingTypeRef.current = type;
       dragStartOffsetRef.current = e.clientX;
+      dragInitialXRef.current = e.clientX;
+      setDragCursor(type === "both" ? "grabbing" : "col-resize");
 
       if (containerRef.current && duration > 0) {
         const rect = containerRef.current.getBoundingClientRect();
@@ -175,15 +180,20 @@ export function useTimelineInteractions({
         if (mask) {
           if (type === "start") {
             maskDragHandleOffsetRef.current = mask.startTime - timeAtCursor;
+            lastScrubTimeRef.current = mask.startTime;
+            seekVideo(mask.startTime);
           } else if (type === "end") {
             maskDragHandleOffsetRef.current = mask.endTime - timeAtCursor;
+            lastScrubTimeRef.current = mask.endTime;
+            seekVideo(mask.endTime);
           } else {
             maskDragHandleOffsetRef.current = 0;
+            bothDragActiveSideRef.current = null;
           }
         }
       }
     },
-    [containerRef, duration],
+    [containerRef, duration, lastScrubTimeRef, seekVideo],
   );
 
   const startCutDrag = useCallback(
@@ -193,6 +203,8 @@ export function useTimelineInteractions({
       draggingCutIdRef.current = id;
       draggingCutTypeRef.current = type;
       cutDragStartOffsetRef.current = e.clientX;
+      dragInitialXRef.current = e.clientX;
+      setDragCursor(type === "both" ? "grabbing" : "col-resize");
 
       if (containerRef.current && duration > 0) {
         const rect = containerRef.current.getBoundingClientRect();
@@ -206,21 +218,27 @@ export function useTimelineInteractions({
         if (cut) {
           if (type === "start") {
             cutDragHandleOffsetRef.current = cut.startTime - timeAtCursor;
+            lastScrubTimeRef.current = cut.startTime;
+            seekVideo(cut.startTime);
           } else if (type === "end") {
             cutDragHandleOffsetRef.current = cut.endTime - timeAtCursor;
+            lastScrubTimeRef.current = cut.endTime;
+            seekVideo(cut.endTime);
           } else {
             cutDragHandleOffsetRef.current = 0;
+            bothDragActiveSideRef.current = null;
           }
         }
       }
     },
-    [containerRef, duration],
+    [containerRef, duration, lastScrubTimeRef, seekVideo],
   );
 
   const startMarkerDrag = useCallback((e: ReactPointerEvent, id: string) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.stopPropagation();
     draggingMarkerIdRef.current = id;
+    setDragCursor("ew-resize");
   }, []);
 
   const handleCutsTrackMouseDown = useCallback(
@@ -311,7 +329,7 @@ export function useTimelineInteractions({
     autoScrollRaf = requestAnimationFrame(autoScrollLoop);
 
     const onMouseMove = (e: PointerEvent) => {
-      // If mouse button was released outside window or during screenshot/blur, stop dragging
+      // Stop drag if mouse released outside window
       if (e.buttons === 0) {
         if (
           isScrubbingRef.current ||
@@ -326,14 +344,11 @@ export function useTimelineInteractions({
 
       currentMouseX = e.clientX;
 
-      // Ruler Panning has been replaced with Scrubbing
-
       if (!containerRef.current || duration <= 0) return;
 
       const rect = containerRef.current.getBoundingClientRect();
       const timeAtCursor = calculateTimeFromPosition(e.clientX, rect, duration);
 
-      // Marker Dragging
       if (draggingMarkerIdRef.current) {
         setMarkers((prev) =>
           prev.map((m) =>
@@ -354,11 +369,19 @@ export function useTimelineInteractions({
 
       // Mask Dragging
       if (draggingIdRef.current && draggingTypeRef.current) {
-        const dt =
-          ((e.clientX - dragStartOffsetRef.current) / rect.width) * duration;
+        const deltaPx = e.clientX - dragStartOffsetRef.current;
+        const dt = (deltaPx / rect.width) * duration;
 
-        if (Math.abs(e.clientX - dragStartOffsetRef.current) >= 1) {
+        if (Math.abs(deltaPx) >= 1) {
           dragStartOffsetRef.current = e.clientX;
+          if (draggingTypeRef.current === "both") {
+            const totalDx = e.clientX - dragInitialXRef.current;
+            if (deltaPx < 0 || totalDx < 0) {
+              bothDragActiveSideRef.current = "start";
+            } else if (deltaPx > 0 || totalDx > 0) {
+              bothDragActiveSideRef.current = "end";
+            }
+          }
 
           const rawTime = calculateTimeFromPosition(
             e.clientX,
@@ -387,6 +410,7 @@ export function useTimelineInteractions({
                 minBound: 0,
                 maxBound: duration,
                 duration,
+                leadingSide: bothDragActiveSideRef.current,
               });
 
               draggingTypeRef.current = bounds.newDragType;
@@ -402,7 +426,7 @@ export function useTimelineInteractions({
         }
       }
 
-      // Check if user initiated a cut creation press on the cuts track
+      // Cut creation on drag
       if (pendingCutCreateRef.current) {
         const dx = e.clientX - pendingCutCreateRef.current.clientX;
         const dy = e.clientY - pendingCutCreateRef.current.clientY;
@@ -443,12 +467,20 @@ export function useTimelineInteractions({
       }
 
       if (draggingCutIdRef.current && draggingCutTypeRef.current) {
-        const dt =
-          ((e.clientX - cutDragStartOffsetRef.current) / rect.width) * duration;
+        const deltaPx = e.clientX - cutDragStartOffsetRef.current;
+        const dt = (deltaPx / rect.width) * duration;
 
-        if (Math.abs(e.clientX - cutDragStartOffsetRef.current) < 1) return;
+        if (Math.abs(deltaPx) < 1) return;
 
         cutDragStartOffsetRef.current = e.clientX;
+        if (draggingCutTypeRef.current === "both") {
+          const totalDx = e.clientX - dragInitialXRef.current;
+          if (deltaPx < 0 || totalDx < 0) {
+            bothDragActiveSideRef.current = "start";
+          } else if (deltaPx > 0 || totalDx > 0) {
+            bothDragActiveSideRef.current = "end";
+          }
+        }
 
         const rawTime = calculateTimeFromPosition(e.clientX, rect, duration, 0);
         const effectiveTime =
@@ -523,6 +555,7 @@ export function useTimelineInteractions({
               minBound,
               maxBound,
               duration,
+              leadingSide: bothDragActiveSideRef.current,
             });
 
             draggingCutTypeRef.current = bounds.newDragType;
@@ -552,99 +585,121 @@ export function useTimelineInteractions({
       const cw = containerRef.current?.getBoundingClientRect().width || 0;
       const pxDuration = cw > 0 && duration > 0 ? duration / cw : 0;
 
-      // Snap to adjacent edges on drop
-      if (pxDuration > 0 && (draggingIdRef.current || isScrubbingRef.current)) {
+      // Snap edges on drop
+      if (
+        pxDuration > 0 &&
+        (draggingIdRef.current ||
+          draggingCutIdRef.current ||
+          isScrubbingRef.current)
+      ) {
         const dropSnapTolerance = pxDuration * 1.5;
         const { masks: currentMasks, cuts: currentCuts } =
           useEditorStore.getState();
 
-        const findClosest = (val: number, excludeMaskId?: string) => {
+        const findClosest = (
+          val: number,
+          excludeId?: string,
+          isCut: boolean = false,
+        ) => {
           let closest: number | null = null;
           let minDiff = dropSnapTolerance;
+          const check = (candidate: number) => {
+            const d = Math.abs(val - candidate);
+            if (d <= minDiff) {
+              minDiff = d;
+              closest = candidate;
+            }
+          };
+
           for (const m of currentMasks) {
-            if (m.id === excludeMaskId) continue;
-            const dStart = Math.abs(val - m.startTime);
-            if (dStart <= minDiff) {
-              minDiff = dStart;
-              closest = m.startTime;
-            }
-            const dEnd = Math.abs(val - m.endTime);
-            if (dEnd <= minDiff) {
-              minDiff = dEnd;
-              closest = m.endTime;
-            }
+            if (!isCut && m.id === excludeId) continue;
+            check(m.startTime);
+            check(m.endTime);
           }
           for (const c of currentCuts) {
-            const dStart = Math.abs(val - c.startTime);
-            if (dStart <= minDiff) {
-              minDiff = dStart;
-              closest = c.startTime;
-            }
-            const dEnd = Math.abs(val - c.endTime);
-            if (dEnd <= minDiff) {
-              minDiff = dEnd;
-              closest = c.endTime;
-            }
+            if (isCut && c.id === excludeId) continue;
+            check(c.startTime);
+            check(c.endTime);
+          }
+          for (const marker of markersRef.current) {
+            check(marker.time);
           }
           return closest;
         };
 
+        const snapRegionOnDrop = <
+          T extends { id: string; startTime: number; endTime: number },
+        >(
+          target: T,
+          dragType: RegionDragHandle | null,
+          isCut: boolean,
+          updateState: Dispatch<SetStateAction<T[]>>,
+        ) => {
+          let newStart = target.startTime;
+          let newEnd = target.endTime;
+          let snappedPoint: number | null = null;
+
+          if (dragType === "start") {
+            const match = findClosest(target.startTime, target.id, isCut);
+            if (match !== null && match <= target.endTime) {
+              newStart = match;
+              snappedPoint = match;
+            }
+          } else if (dragType === "end" || dragType === "create") {
+            const match = findClosest(target.endTime, target.id, isCut);
+            if (match !== null && match >= target.startTime) {
+              newEnd = match;
+              snappedPoint = match;
+            }
+          } else if (dragType === "both") {
+            const len = target.endTime - target.startTime;
+            const matchStart = findClosest(target.startTime, target.id, isCut);
+            const matchEnd = findClosest(target.endTime, target.id, isCut);
+            const diffStart =
+              matchStart !== null
+                ? Math.abs(target.startTime - matchStart)
+                : Infinity;
+            const diffEnd =
+              matchEnd !== null
+                ? Math.abs(target.endTime - matchEnd)
+                : Infinity;
+
+            if (matchStart !== null && diffStart <= diffEnd) {
+              newStart = matchStart;
+              newEnd = matchStart + len;
+              snappedPoint = matchStart;
+            } else if (matchEnd !== null) {
+              newEnd = matchEnd;
+              newStart = Math.max(0, matchEnd - len);
+              snappedPoint = matchEnd;
+            }
+          }
+
+          if (snappedPoint !== null) {
+            updateState((prev) =>
+              prev.map((item) =>
+                item.id === target.id
+                  ? { ...item, startTime: newStart, endTime: newEnd }
+                  : item,
+              ),
+            );
+            lastScrubTimeRef.current = snappedPoint;
+          }
+        };
+
         if (draggingIdRef.current) {
-          const draggedId = draggingIdRef.current;
-          const dragType = draggingTypeRef.current;
-          const targetMask = currentMasks.find((m) => m.id === draggedId);
-
-          if (targetMask) {
-            let newStart = targetMask.startTime;
-            let newEnd = targetMask.endTime;
-            let snappedPoint: number | null = null;
-
-            if (dragType === "start") {
-              const match = findClosest(targetMask.startTime, draggedId);
-              if (match !== null && match <= targetMask.endTime) {
-                newStart = match;
-                snappedPoint = match;
-              }
-            } else if (dragType === "end") {
-              const match = findClosest(targetMask.endTime, draggedId);
-              if (match !== null && match >= targetMask.startTime) {
-                newEnd = match;
-                snappedPoint = match;
-              }
-            } else if (dragType === "both") {
-              const len = targetMask.endTime - targetMask.startTime;
-              const matchStart = findClosest(targetMask.startTime, draggedId);
-              const matchEnd = findClosest(targetMask.endTime, draggedId);
-              const diffStart =
-                matchStart !== null
-                  ? Math.abs(targetMask.startTime - matchStart)
-                  : Infinity;
-              const diffEnd =
-                matchEnd !== null
-                  ? Math.abs(targetMask.endTime - matchEnd)
-                  : Infinity;
-
-              if (matchStart !== null && diffStart <= diffEnd) {
-                newStart = matchStart;
-                newEnd = matchStart + len;
-                snappedPoint = matchStart;
-              } else if (matchEnd !== null) {
-                newEnd = matchEnd;
-                newStart = Math.max(0, matchEnd - len);
-                snappedPoint = matchEnd;
-              }
-            }
-
-            if (snappedPoint !== null) {
-              setMasks((prev) =>
-                prev.map((m) =>
-                  m.id === draggedId
-                    ? { ...m, startTime: newStart, endTime: newEnd }
-                    : m,
-                ),
-              );
-              lastScrubTimeRef.current = snappedPoint;
-            }
+          const target = currentMasks.find(
+            (m) => m.id === draggingIdRef.current,
+          );
+          if (target) {
+            snapRegionOnDrop(target, draggingTypeRef.current, false, setMasks);
+          }
+        } else if (draggingCutIdRef.current) {
+          const target = currentCuts.find(
+            (c) => c.id === draggingCutIdRef.current,
+          );
+          if (target) {
+            snapRegionOnDrop(target, draggingCutTypeRef.current, true, setCuts);
           }
         }
 
@@ -667,7 +722,7 @@ export function useTimelineInteractions({
         seekVideo(lastScrubTimeRef.current);
       }
 
-      // Delete if collapsed below threshold
+      // Remove collapsed regions
       const deleteThreshold = Math.max(1e-4, pxDuration * 4);
 
       if (draggingCutIdRef.current) {
@@ -692,6 +747,7 @@ export function useTimelineInteractions({
 
       cutDragHandleOffsetRef.current = 0;
       maskDragHandleOffsetRef.current = 0;
+      bothDragActiveSideRef.current = null;
       hasCutDragMovedRef.current = false;
       isScrubbingRef.current = false;
       rulerPanStartRef.current = null;
@@ -701,6 +757,7 @@ export function useTimelineInteractions({
 
       draggingCutIdRef.current = null;
       draggingCutTypeRef.current = null;
+      setDragCursor();
       if (
         playerRef.current instanceof HTMLVideoElement &&
         !playerRef.current.paused
@@ -714,6 +771,7 @@ export function useTimelineInteractions({
     document.addEventListener("pointercancel", onMouseUp);
     window.addEventListener("blur", onMouseUp);
     return () => {
+      setDragCursor();
       if (autoScrollRaf) cancelAnimationFrame(autoScrollRaf);
       scrollContainer?.removeEventListener("scroll", handleScroll);
       document.removeEventListener("pointermove", onMouseMove);

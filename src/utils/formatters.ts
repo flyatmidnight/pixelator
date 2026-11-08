@@ -62,7 +62,7 @@ export function formatTimeParts(
   interval: number = 1,
 ): TimePart[] {
   if (seconds <= 0) {
-    return [{ val: decimals === 0 ? "0" : (0).toFixed(decimals), unit: "s" }];
+    return [{ val: "0", unit: "s" }];
   }
 
   const roundedSeconds = Number(seconds.toFixed(decimals));
@@ -77,8 +77,11 @@ export function formatTimeParts(
   const hasHigherUnit = parts.length > 0;
   const showSeconds = !hasHigherUnit || decimals > 0 || interval < 60;
   if (showSeconds && (secNum > 0 || !hasHigherUnit || decimals > 0)) {
+    // Only show necessary decimal digits, omitting redundant trailing zeros (e.g. "10s", "2.5s", "10.55s")
     const formattedVal =
-      decimals === 0 ? Math.floor(secNum).toString() : secNum.toFixed(decimals);
+      decimals === 0
+        ? Math.floor(secNum).toString()
+        : Number(secNum.toFixed(decimals)).toString();
     parts.push({ val: formattedVal, unit: "s" });
   }
 

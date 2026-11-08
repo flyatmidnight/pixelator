@@ -1,91 +1,100 @@
 import { memo } from "react";
-import { ResizeHandlesProps, ResizeHandleConfig } from "@/utils/types";
+import type { CSSProperties } from "react";
+import { ResizeHandlesProps } from "@/utils/types";
+
+const HANDLES = [
+  {
+    type: "tl",
+    cursor: "nwse-resize",
+    isMid: false,
+    style: { top: 0, left: 0, transform: "translate(-50%, -50%)" },
+  },
+  {
+    type: "t",
+    cursor: "ns-resize",
+    isMid: true,
+    style: { top: 0, left: "50%", transform: "translate(-50%, -50%)" },
+  },
+  {
+    type: "tr",
+    cursor: "nesw-resize",
+    isMid: false,
+    style: { top: 0, right: 0, transform: "translate(50%, -50%)" },
+  },
+  {
+    type: "l",
+    cursor: "ew-resize",
+    isMid: true,
+    style: { top: "50%", left: 0, transform: "translate(-50%, -50%)" },
+  },
+  {
+    type: "r",
+    cursor: "ew-resize",
+    isMid: true,
+    style: { top: "50%", right: 0, transform: "translate(50%, -50%)" },
+  },
+  {
+    type: "bl",
+    cursor: "nesw-resize",
+    isMid: false,
+    style: { bottom: 0, left: 0, transform: "translate(-50%, 50%)" },
+  },
+  {
+    type: "b",
+    cursor: "ns-resize",
+    isMid: true,
+    style: { bottom: 0, left: "50%", transform: "translate(-50%, 50%)" },
+  },
+  {
+    type: "br",
+    cursor: "nwse-resize",
+    isMid: false,
+    style: { bottom: 0, right: 0, transform: "translate(50%, 50%)" },
+  },
+] as const;
 
 export const ResizeHandles = memo(function ResizeHandles({
   color,
   onResizeStart,
+  width,
+  height,
+  handleSize: explicitHandleSize,
+  isSmall = false,
 }: ResizeHandlesProps) {
-  const handles: ResizeHandleConfig[] = [
-    { type: "tl", cursor: "nwse-resize", top: -1, left: -1 },
-    {
-      type: "t",
-      cursor: "ns-resize",
-      top: -1,
-      left: "50%",
-      transform: "translateX(-50%)",
-    },
-    { type: "tr", cursor: "nesw-resize", top: -1, right: -1 },
-    {
-      type: "l",
-      cursor: "ew-resize",
-      top: "50%",
-      left: -1,
-      transform: "translateY(-50%)",
-    },
-    {
-      type: "r",
-      cursor: "ew-resize",
-      top: "50%",
-      right: -1,
-      transform: "translateY(-50%)",
-    },
-    { type: "bl", cursor: "nesw-resize", bottom: -1, left: -1 },
-    {
-      type: "b",
-      cursor: "ns-resize",
-      bottom: -1,
-      left: "50%",
-      transform: "translateX(-50%)",
-    },
-    { type: "br", cursor: "nwse-resize", bottom: -1, right: -1 },
-  ];
-
   const borderColor = color === "blue" ? "border-blue-500" : "border-green-500";
+
+  const handleSize =
+    explicitHandleSize ??
+    (width !== undefined && height !== undefined
+      ? Math.max(18, Math.min(32, Math.round(Math.min(width, height) * 0.45)))
+      : 32);
+
+  // Middle resize handles are only removed when the close button moves out of the resize handles (isSmall)
+  const showMidpoints = !isSmall;
 
   return (
     <>
-      {handles.map((h, i) => (
-        <div
-          key={i}
-          // Large invisible touch target centered on the small visual dot
-          className="absolute flex touch-none items-center justify-center"
-          style={{
-            width: 32,
-            height: 32,
-            top:
-              h.top !== undefined
-                ? typeof h.top === "number"
-                  ? h.top - 12
-                  : h.top
-                : undefined,
-            left:
-              h.left !== undefined
-                ? typeof h.left === "number"
-                  ? h.left - 12
-                  : h.left
-                : undefined,
-            right:
-              h.right !== undefined
-                ? typeof h.right === "number"
-                  ? h.right - 12
-                  : h.right
-                : undefined,
-            bottom:
-              h.bottom !== undefined
-                ? typeof h.bottom === "number"
-                  ? h.bottom - 12
-                  : h.bottom
-                : undefined,
-            transform: h.transform,
-            cursor: h.cursor,
-            pointerEvents: "auto",
-          }}
-          onPointerDown={(e) => onResizeStart(e, h.type)}
-        >
-          {/* Visual dot */}
-          <div className={`h-2 w-2 border bg-white ${borderColor}`} />
-        </div>
-      ))}
+      {HANDLES.map(({ type, cursor, isMid, style }) => {
+        if (isMid && !showMidpoints) return null;
+
+        return (
+          <div
+            key={type}
+            className="pointer-events-auto absolute flex touch-none items-center justify-center"
+            style={
+              {
+                width: handleSize,
+                height: handleSize,
+                cursor,
+                ...style,
+              } as CSSProperties
+            }
+            onPointerDown={(e) => onResizeStart(e, type)}
+          >
+            <div className={`h-2 w-2 border bg-white ${borderColor}`} />
+          </div>
+        );
+      })}
     </>
   );
 });

@@ -41,6 +41,12 @@ export function useVideoTranscoder({
   useEffect(() => {
     let isCancelled = false;
 
+    // Skip if not a video file
+    if (!file?.type?.startsWith("video/")) {
+      setStatus("done");
+      return;
+    }
+
     // Skip if active proxy exists
     if (hasTranscodedProxyRef.current && !needsTranscode) {
       return;
@@ -51,12 +57,18 @@ export function useVideoTranscoder({
       setProgress(0);
       setErrorMsg("");
 
-      const { supported, isHardwareConstrained } =
-        await checkHardwarePlaybackCapability(file);
+      const {
+        supported,
+        isHardwareConstrained,
+        bitrateMbps,
+        duration = 1,
+      } = await checkHardwarePlaybackCapability(file);
       if (isCancelled) return;
 
       useEditorStore.getState().set({
         isHardwareConstrained,
+        originalBitrateMbps:
+          bitrateMbps > 0 ? parseFloat(bitrateMbps.toFixed(1)) : null,
       });
 
       const currentNeedsTranscode =
@@ -112,24 +124,50 @@ export function useVideoTranscoder({
         await ffmpeg.writeFile("input_raw", await fetchFile(file));
         if (isCancelled) return;
 
-        // Preview proxy (30fps, CRF 23, 1s GOP)
+        let detectedFps = 30;
+        const probeStreamLog = ({ message }: { message: string }) => {
+          if (message.includes("Stream #0:") && message.includes("Video:")) {
+            const fpsMatch = message.match(/,\s*(\d+(?:\.\d+)?)\s*fps/);
+            if (fpsMatch) {
+              const fps = Math.round(parseFloat(fpsMatch[1]));
+              if (fps > 0 && fps <= 120) {
+                detectedFps = fps;
+                useEditorStore.getState().set({ originalFps: fps });
+              }
+            }
+          }
+        };
+        ffmpeg.on("log", probeStreamLog);
+        try {
+          await ffmpeg.exec(["-i", "input_raw"]);
+        } catch {
+          /* probe container streams only */
+        }
+        ffmpeg.off("log", probeStreamLog);
+
+        if (isCancelled) return;
+
+        // Cap framerate at 30 fps without upsampling (e.g. 24 fps stays 24 fps, no duplicated frames)
+        const targetFps = Math.min(detectedFps, 30);
+
+        // Preview proxy (capped at targetFps, crisp CRF 23 YouTube standard, dense 6-frame GOP for instant cut seeking)
         await ffmpeg.exec([
           "-threads",
           "1",
           "-i",
           "input_raw",
           "-r",
-          "30",
+          `${targetFps}`,
           "-c:v",
           "libx264",
           "-preset",
-          "ultrafast",
+          "superfast",
           "-crf",
           "23",
           "-pix_fmt",
           "yuv420p",
           "-g",
-          "30",
+          "6",
           "-vf",
           "scale=trunc(iw/2)*2:trunc(ih/2)*2",
           "-c:a",
@@ -146,6 +184,11 @@ export function useVideoTranscoder({
           type: "video/mp4",
         });
         const url = URL.createObjectURL(blob);
+
+        const actualDur = duration > 0 ? duration : 1;
+        const proxyBitrate = parseFloat(
+          ((blob.size * 8) / actualDur / 1_000_000).toFixed(1),
+        );
 
         try {
           await ffmpeg.deleteFile("input_raw");
@@ -170,6 +213,8 @@ export function useVideoTranscoder({
           needsTranscode: false,
           selfHealingState: null,
           selfHealingProgress: null,
+          proxyBitrateMbps: proxyBitrate > 0 ? proxyBitrate : 3.5,
+          proxyFps: targetFps,
         });
         onReadyRef.current(url);
       } catch (err) {

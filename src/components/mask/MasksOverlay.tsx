@@ -37,11 +37,12 @@ export const MasksOverlay = memo(function MasksOverlay({
         const dt = mask.y * sy;
         const dw = mask.width * sx;
         const dh = mask.height * sy;
+        const isSmall = dw < 48 && dh < 48;
 
         return (
           <div
             key={mask.id}
-            className={`pixelator-mask group absolute border transition-colors ${
+            className={`pixelator-mask group absolute touch-none border transition-colors ${
               isPaused
                 ? isCropLocked
                   ? selectedMaskId === mask.id
@@ -87,7 +88,13 @@ export const MasksOverlay = memo(function MasksOverlay({
                   <Button
                     variant="none"
                     size="none"
-                    className="pointer-events-auto absolute -right-2 -top-2 z-[70] flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white opacity-100 shadow-sm transition-opacity hover:bg-red-400"
+                    className={`pointer-events-auto absolute z-[70] flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white opacity-100 shadow-sm transition-all hover:bg-red-400 ${
+                      isSmall
+                        ? dt < 32
+                          ? "-bottom-7 left-1/2 -translate-x-1/2"
+                          : "-top-7 left-1/2 -translate-x-1/2"
+                        : "-right-2 -top-2"
+                    }`}
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
@@ -95,6 +102,7 @@ export const MasksOverlay = memo(function MasksOverlay({
                       if (selectedMaskId === mask.id) setSelectedMaskId(null);
                     }}
                     onPointerDown={(e) => e.stopPropagation()}
+                    title="Remove mask"
                   >
                     <X className="h-3 w-3" />
                   </Button>
@@ -102,6 +110,9 @@ export const MasksOverlay = memo(function MasksOverlay({
                 {isCropLocked && selectedMaskId === mask.id && (
                   <ResizeHandles
                     color="blue"
+                    width={dw}
+                    height={dh}
+                    isSmall={isSmall}
                     onResizeStart={(e, type) =>
                       handleResizeStart(e, mask.id, type)
                     }

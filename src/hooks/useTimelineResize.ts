@@ -10,6 +10,7 @@ import type {
   TimelineDragIntent,
   UseTimelineResizeResult,
 } from "@/utils/types";
+import { setDragCursor } from "@/utils/timeline";
 
 export function useTimelineResize(
   onEnterCinema?: () => void,
@@ -17,9 +18,9 @@ export function useTimelineResize(
   rootRef?: RefObject<HTMLDivElement | null>,
 ): UseTimelineResizeResult {
   const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
-  const baseOverhead = isMobile ? 164 : 162;
-  const trackHeight = 40;
-  const trackGap = 8;
+  const baseOverhead = isMobile ? 150 : 162;
+  const trackHeight = isMobile ? 32 : 40;
+  const trackGap = isMobile ? 6 : 8;
 
   const [overhead, setOverhead] = useState<number>(baseOverhead);
   const [customHeight, setCustomHeight] = useState<number | null>(null);
@@ -107,6 +108,7 @@ export function useTimelineResize(
       startHeight.current = effectiveHeight;
       startedAtMinRef.current = effectiveHeight <= minHeight + 2;
       setIsDragging(true);
+      setDragCursor("ns-resize");
 
       const onMove = (e2: PointerEvent) => {
         if (e2.pointerType === "mouse" && e2.buttons === 0) {
@@ -173,6 +175,7 @@ export function useTimelineResize(
       };
 
       const onEnd = () => {
+        setDragCursor();
         const wasReady = isFullscreenReadyRef.current;
         dragStartY.current = null;
         setIsDragging(false);

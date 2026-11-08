@@ -4,7 +4,6 @@ import {
   getDynamicInterval,
   getMinorInterval,
   calculateRulerTicks,
-  calculateLabelStride,
 } from "@/utils/timeline";
 import {
   formatTimeParts,
@@ -41,55 +40,84 @@ export const TimelineRuler = memo(function TimelineRuler({
   );
 
   useLayoutEffect(() => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
-
     const updateMetrics = () => {
-      setScrollLeft(el.scrollLeft);
-      const measured = el.getBoundingClientRect().width;
-      if (measured > 0) {
-        setContainerWidth(measured);
-      } else if (typeof window !== "undefined") {
+      const el = scrollContainerRef.current;
+      if (el) {
+        setScrollLeft(el.scrollLeft);
+        const measured = el.getBoundingClientRect().width;
+        if (measured > 0) {
+          setContainerWidth(measured);
+          return;
+        }
+      }
+      if (containerRef.current) {
+        const measured = containerRef.current.getBoundingClientRect().width;
+        if (measured > 0) {
+          setContainerWidth(measured / zoom);
+          return;
+        }
+      }
+      if (typeof window !== "undefined") {
         setContainerWidth(window.innerWidth);
       }
     };
 
     updateMetrics();
-    el.addEventListener("scroll", updateMetrics, { passive: true });
+
+    const el = scrollContainerRef.current;
+    if (el) {
+      el.addEventListener("scroll", updateMetrics, { passive: true });
+    }
     window.addEventListener("resize", updateMetrics);
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(() => updateMetrics());
-      resizeObserver.observe(el);
-      if (containerRef.current) {
-        resizeObserver.observe(containerRef.current);
-      }
+      resizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const width = entry.contentRect.width;
+          if (width > 0) {
+            if (entry.target === containerRef.current) {
+              setContainerWidth(width / zoom);
+            } else {
+              setContainerWidth(width);
+            }
+          }
+        }
+        updateMetrics();
+      });
+      if (el) resizeObserver.observe(el);
+      if (containerRef.current) resizeObserver.observe(containerRef.current);
     }
 
     return () => {
-      el.removeEventListener("scroll", updateMetrics);
+      if (el) el.removeEventListener("scroll", updateMetrics);
       window.removeEventListener("resize", updateMetrics);
       resizeObserver?.disconnect();
     };
   }, [scrollContainerRef, containerRef, zoom]);
 
   const visibleDuration = duration / zoom;
-  const isMobile =
-    containerWidth < 600 ||
-    (typeof window !== "undefined" && window.innerWidth < 640);
-  const maxMarkersVisible = isMobile ? 5 : 10;
-  const targetMajor = Math.max(0.000001, visibleDuration / maxMarkersVisible);
-  const majorInterval = getDynamicInterval(targetMajor);
-
   const screenWidth =
     containerWidth ||
     (typeof window !== "undefined" ? window.innerWidth : 1000);
+
+  const isMobile =
+    screenWidth < 600 ||
+    (typeof window !== "undefined" && window.innerWidth < 640);
+  const minSlot = isMobile ? 50 : 75;
+  const isSubSecond = visibleDuration < 3.5;
+  const sampleLabel = formatTimePlain(visibleDuration, isSubSecond ? 1 : 0, 1);
+  const sampleTextWidth = measureTextWidth(sampleLabel, "500 10px sans-serif");
+  const slotWidth = Math.max(minSlot, sampleTextWidth / 0.35);
+  const maxMarkersVisible = Math.max(2, Math.floor(screenWidth / slotWidth));
+
+  const targetMajor = Math.max(0.000001, visibleDuration / maxMarkersVisible);
+  const majorInterval = getDynamicInterval(targetMajor);
+
   const timePerPixel = visibleDuration / screenWidth;
   const minMinorGap = 8 * timePerPixel;
-
-  const displayDecimals = getDecimals(majorInterval);
   const minorInterval = getMinorInterval(majorInterval, minMinorGap);
+  const displayDecimals = getDecimals(majorInterval);
 
   // Virtualize ticks for visible window + buffer
   const isVirtual = zoom > 1.05;
@@ -130,23 +158,18 @@ export const TimelineRuler = memo(function TimelineRuler({
     timePerPixel,
   });
 
-  const sampleLabel = formatTimePlain(
-    visibleEndTime,
-    displayDecimals,
-    majorInterval,
-  );
-  const estimatedLabelPx =
-    measureTextWidth(sampleLabel, "500 10px sans-serif") + 12;
-  const pixelsPerMajorTick = majorInterval / timePerPixel;
-  const labelStride = calculateLabelStride(
-    pixelsPerMajorTick,
-    estimatedLabelPx,
+  const maxLabelWidth = Math.max(
+    sampleTextWidth,
+    measureTextWidth(
+      formatTimePlain(visibleEndTime, displayDecimals, majorInterval),
+      "500 10px sans-serif",
+    ),
   );
 
   return (
     <div
       data-timeline-ruler
-      className="sticky top-0 z-50 h-8 w-full bg-[#1a1b1e]"
+      className="sticky top-0 z-30 h-8 w-full bg-[#1a1b1e]"
     >
       <div
         ref={containerRef}
@@ -169,10 +192,9 @@ export const TimelineRuler = memo(function TimelineRuler({
 
         {/* Major ticks with text */}
         {majorMarkers.map((m) => {
-          const absoluteIndex = Math.round(m / majorInterval);
-          const showLabel = absoluteIndex % labelStride === 0;
           const isAtStart = m === 0;
-          const isAtEnd = duration > 0 && (duration - m) / duration < 0.01;
+          const pxToEnd = (duration - m) / timePerPixel;
+          const isAtEnd = pxToEnd < maxLabelWidth / 2;
           const labelTransform = isAtStart
             ? "translateX(0)"
             : isAtEnd
@@ -189,53 +211,22 @@ export const TimelineRuler = memo(function TimelineRuler({
             >
               <div
                 className={`h-2 w-px bg-gray-500 ${
-                  isAtStart
-                    ? "translate-x-0"
-                    : isAtEnd
-                      ? "-translate-x-full"
-                      : "-translate-x-1/2"
+                  m === 0 ? "translate-x-0" : "-translate-x-1/2"
                 }`}
               />
-              {showLabel && (
-                <div
-                  className="absolute top-2.5 whitespace-nowrap text-[10px] font-medium text-gray-400"
-                  style={{ transform: labelTransform }}
-                >
-                  <TimeLabel
-                    time={m}
-                    decimals={displayDecimals}
-                    interval={majorInterval}
-                  />
-                </div>
-              )}
+              <div
+                className="absolute top-2.5 whitespace-nowrap text-[10px] font-medium text-gray-400"
+                style={{ transform: labelTransform }}
+              >
+                <TimeLabel
+                  time={m}
+                  decimals={displayDecimals}
+                  interval={majorInterval}
+                />
+              </div>
             </div>
           );
         })}
-
-        {/* Ending duration marker */}
-        {duration > 0 && (
-          <div
-            className="absolute top-0 z-10"
-            style={{ left: "100%", transform: "translateX(-1px)" }}
-          >
-            <div className="h-2.5 w-px bg-gray-400" />
-            {majorMarkers.length > 0 &&
-              (duration - majorMarkers[majorMarkers.length - 1]) /
-                majorInterval >
-                0.2 && (
-                <div
-                  className="absolute top-2.5 whitespace-nowrap text-[10px] font-medium text-gray-500"
-                  style={{ transform: "translateX(-100%)" }}
-                >
-                  <TimeLabel
-                    time={duration}
-                    decimals={displayDecimals}
-                    interval={majorInterval}
-                  />
-                </div>
-              )}
-          </div>
-        )}
       </div>
     </div>
   );

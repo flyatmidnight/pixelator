@@ -42,8 +42,7 @@ export function useSettingsState(selectedMaskId: string | null): SettingsState {
   );
 
   const [isOpen, setIsOpen] = useState(false);
-  const overlayRefMobile = useRef<HTMLDivElement>(null);
-  const overlayRefDesktop = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
 
   // Auto-open when a mask is selected, auto-close if no mask is selected or no masks exist
   useEffect(() => {
@@ -67,12 +66,10 @@ export function useSettingsState(selectedMaskId: string | null): SettingsState {
     const handleClickOutside = (e: PointerEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       if (!target) return;
-      const isOutsideMobile = !overlayRefMobile.current?.contains(target);
-      const isOutsideDesktop = !overlayRefDesktop.current?.contains(target);
+      const isOutside = !overlayRef.current?.contains(target);
 
       if (
-        isOutsideMobile &&
-        isOutsideDesktop &&
+        isOutside &&
         !target.closest(".pixelator-mask") &&
         !target.closest("[data-mask-track]")
       ) {
@@ -131,7 +128,6 @@ export function useSettingsState(selectedMaskId: string | null): SettingsState {
     handleTypeChange,
     handleReset,
     isDefault,
-    overlayRefMobile,
-    overlayRefDesktop,
+    overlayRef,
   };
 }

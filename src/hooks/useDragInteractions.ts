@@ -165,12 +165,17 @@ export function useDragInteractions({
           if (aspectRatio !== "Original" && aspectRatio !== "Custom") {
             const isEdgeHandle = ["t", "b", "l", "r"].includes(type);
             if (!isEdgeHandle) {
+              const preset = ASPECT_RATIO_PRESETS.find(
+                (p) => p.name.toLowerCase() === aspectRatio.toLowerCase(),
+              );
               const [num, den] = aspectRatio.split(":").map(Number);
-              const ratio = num / den;
-              if (type.includes("l") || type.includes("r")) {
-                height = width / ratio;
-              } else {
-                width = height * ratio;
+              const ratio = preset?.val ?? (num && den ? num / den : null);
+              if (ratio && ratio > 0) {
+                if (type.includes("l") || type.includes("r")) {
+                  height = width / ratio;
+                } else {
+                  width = height * ratio;
+                }
               }
             }
           }
@@ -497,7 +502,7 @@ export function useDragInteractions({
 
       const vidPos = toVideoSpace(cx, cy);
 
-      if (isCropLocked && cropBox) {
+      if (isCropLocked && cropBox && !directMask) {
         if (
           vidPos.x < cropBox.x ||
           vidPos.x > cropBox.x + cropBox.width ||

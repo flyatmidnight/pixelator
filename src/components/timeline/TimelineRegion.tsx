@@ -1,5 +1,6 @@
 import { memo, useRef, PointerEvent } from "react";
 import type { TimelineRegionProps, TouchPointWithTime } from "@/utils/types";
+import { capturePointer } from "@/utils/timeline";
 
 export const TimelineRegion = memo(function TimelineRegion({
   id,
@@ -17,6 +18,7 @@ export const TimelineRegion = memo(function TimelineRegion({
   const touchStartRef = useRef<TouchPointWithTime | null>(null);
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    capturePointer(e);
     if (e.pointerType === "mouse") {
       e.stopPropagation();
       const now = Date.now();
@@ -83,7 +85,7 @@ export const TimelineRegion = memo(function TimelineRegion({
       style={{
         left: `${leftPct}%`,
         width: `${widthPct}%`,
-        // Inset shadow prevents physical pixel gaps between touching regions
+        // Inset shadow prevents pixel gaps
         boxShadow: `inset 1px 0 0 0 ${borderColor}, inset -1px 0 0 0 ${borderColor}`,
       }}
       onPointerDown={handlePointerDown}
@@ -96,16 +98,16 @@ export const TimelineRegion = memo(function TimelineRegion({
       }}
     >
       <div
-        className="absolute bottom-0 right-full top-0 z-10 w-3 cursor-col-resize"
+        className="absolute bottom-0 left-0 top-0 z-20 w-3.5 -translate-x-1/2 cursor-col-resize sm:w-3"
         onPointerDown={(e) => {
-          e.stopPropagation();
+          capturePointer(e);
           onDragStartHandle(e, id);
         }}
       />
       <div
-        className="absolute bottom-0 left-full top-0 z-10 w-3 cursor-col-resize"
+        className="absolute bottom-0 right-0 top-0 z-20 w-3.5 translate-x-1/2 cursor-col-resize sm:w-3"
         onPointerDown={(e) => {
-          e.stopPropagation();
+          capturePointer(e);
           onDragEndHandle(e, id);
         }}
       />

@@ -11,7 +11,7 @@ export function measureTextWidth(
   font: string = "500 10px sans-serif",
 ): number {
   if (typeof window === "undefined") {
-    return text.length * 7;
+    return text.length * 5.2;
   }
   if (!measureContext) {
     measureCanvas = document.createElement("canvas");
@@ -21,7 +21,7 @@ export function measureTextWidth(
     measureContext.font = font;
     return measureContext.measureText(text).width;
   }
-  return text.length * 7;
+  return text.length * 5.2;
 }
 
 /**

@@ -42,10 +42,10 @@ export function useProjectStorage(): UseProjectStorageResult {
         const payload: SavedProjectPayload = {
           expiresAt: Date.now() + 24 * 60 * 60 * 1000,
           masks,
-          aspectRatio,
           isCropLocked,
           cropBox,
         };
+        if (aspectRatio !== "Original") payload.aspectRatio = aspectRatio;
         if (cuts.length > 0) payload.cuts = cuts;
         if (markers.length > 0) payload.markers = markers;
         localStorage.setItem(key, JSON.stringify(payload));
@@ -147,8 +147,9 @@ export function useProjectStorage(): UseProjectStorageResult {
               cutsEnabled: Boolean(parsed.cuts && parsed.cuts.length > 0),
               markers: parsed.markers || [],
             };
-            if (parsed.aspectRatio !== undefined)
+            if (parsed.aspectRatio !== undefined) {
               updateObj.aspectRatio = parsed.aspectRatio;
+            }
             if (parsed.isCropLocked !== undefined)
               updateObj.isCropLocked = parsed.isCropLocked;
             if (parsed.cropBox !== undefined)
@@ -164,11 +165,11 @@ export function useProjectStorage(): UseProjectStorageResult {
       } catch (e) {
         console.error("Failed to parse from localStorage", e);
         set({ masks: [], cuts: [], cutsEnabled: false, markers: [] });
+      } finally {
+        useEditorStore.temporal.getState().clear();
+        useEditorStore.temporal.getState().resume();
       }
     }, 100);
-
-    useEditorStore.temporal.getState().clear();
-    useEditorStore.temporal.getState().resume();
   };
 
   return { handleVideoUpload };

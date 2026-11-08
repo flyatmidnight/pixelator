@@ -1,9 +1,17 @@
 "use client";
 
-import { memo, useState, useRef, PointerEvent } from "react";
+import { memo, useState, useRef, useEffect, PointerEvent } from "react";
 import { Button } from "@/components/common/Button";
 import { useEditorStore } from "@/store/editorStore";
-import { Info, Play, Pause, Download } from "lucide-react";
+import {
+  Info,
+  Play,
+  Pause,
+  ChevronDown,
+  ChevronRight,
+  Video,
+  Film,
+} from "lucide-react";
 import { ControlBarProps } from "@/utils/types";
 
 export const ControlBar = memo(function ControlBar({
@@ -21,10 +29,66 @@ export const ControlBar = memo(function ControlBar({
   loaded = true,
   hasEdits = false,
 }: ControlBarProps) {
-  const { videoFile, isCropLocked } = useEditorStore(
+  const {
+    videoFile,
+    isCropLocked,
+    transcodedUrl,
+    needsTranscode,
+    selfHealingState,
+    globalLoadingState,
+    originalBitrateMbps,
+    originalFps,
+    proxyBitrateMbps,
+    proxyFps,
+  } = useEditorStore(
     "videoFile",
     "isCropLocked",
+    "transcodedUrl",
+    "needsTranscode",
+    "selfHealingState",
+    "globalLoadingState",
+    "originalBitrateMbps",
+    "originalFps",
+    "proxyBitrateMbps",
+    "proxyFps",
   );
+
+  const isTranscoding = Boolean(
+    isVideo && (needsTranscode || selfHealingState || globalLoadingState),
+  );
+  const isGenerateDisabled = Boolean(
+    processing || (isVideo && !loaded) || !hasEdits || isTranscoding,
+  );
+
+  const [showQualityPopover, setShowQualityPopover] = useState(false);
+  const [selectedQuality, setSelectedQuality] = useState<
+    "standard" | "original"
+  >("original");
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const generateBtnRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showQualityPopover) return;
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node;
+      if (
+        popoverRef.current &&
+        !popoverRef.current.contains(target) &&
+        generateBtnRef.current &&
+        !generateBtnRef.current.contains(target)
+      ) {
+        setShowQualityPopover(false);
+      }
+    };
+    window.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("touchstart", handleClickOutside, {
+      passive: true,
+    });
+    return () => {
+      window.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("touchstart", handleClickOutside);
+    };
+  }, [showQualityPopover]);
 
   // Cinema swipe drag logic
   const dragStartY = useRef<number | null>(null);
@@ -82,15 +146,61 @@ export const ControlBar = memo(function ControlBar({
     if (!outputUrl) return;
     const a = document.createElement("a");
     a.href = outputUrl;
-    a.download = videoFile
-      ? `edited_${videoFile.name}`
-      : isVideo
-        ? "edited_video.mp4"
-        : "edited_image.jpg";
+    if (videoFile) {
+      const lastDot = videoFile.name.lastIndexOf(".");
+      const base =
+        lastDot > 0 ? videoFile.name.slice(0, lastDot) : videoFile.name;
+      const ext = isVideo ? ".mp4" : ".jpg";
+      const qualitySuffix =
+        isVideo && selectedQuality === "standard" ? "_standard" : "";
+      a.download = `${base}_edited${qualitySuffix}${ext}`;
+    } else {
+      a.download = isVideo
+        ? `video_edited_${selectedQuality}.mp4`
+        : "image_edited.jpg";
+    }
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
   };
+
+  const handleGenerateClick = () => {
+    if (processing || isGenerateDisabled) return;
+    if (transcodedUrl) {
+      setShowQualityPopover((prev) => !prev);
+    } else {
+      handleProcess("original");
+    }
+  };
+
+  const handleSelectQuality = (quality: "standard" | "original") => {
+    setSelectedQuality(quality);
+    setShowQualityPopover(false);
+    handleProcess(quality);
+  };
+
+  const qualityOptions = [
+    {
+      key: "standard" as const,
+      label: "Standard",
+      bitrate: proxyBitrateMbps ? `~${proxyBitrateMbps} Mbps` : "~3.5 Mbps",
+      fps: proxyFps || 30,
+      icon: Video,
+      iconBg: "bg-blue-500/15",
+      iconColor: "text-blue-400",
+      iconClass: "translate-x-[0.5px]",
+    },
+    {
+      key: "original" as const,
+      label: "Original",
+      bitrate: originalBitrateMbps ? `~${originalBitrateMbps} Mbps` : "Native",
+      fps: originalFps || 30,
+      icon: Film,
+      iconBg: "bg-purple-500/15",
+      iconColor: "text-purple-400",
+      iconClass: "",
+    },
+  ];
 
   return (
     <div className="relative flex shrink-0 flex-col">
@@ -179,13 +289,13 @@ export const ControlBar = memo(function ControlBar({
                   togglePlay();
                   e.currentTarget.blur();
                 }}
-                className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-blue-600 text-white shadow-md transition-colors hover:bg-blue-500 active:bg-blue-700"
+                className="relative flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full bg-blue-600 text-white shadow-md transition-colors after:absolute after:-inset-2 after:content-[''] hover:bg-blue-500 active:bg-blue-700 sm:h-6 sm:w-6"
                 aria-label={isPaused ? "Play video" : "Pause video"}
               >
                 {isPaused ? (
-                  <Play className="pointer-events-none h-2.5 w-2.5 translate-x-[1px] fill-current" />
+                  <Play className="pointer-events-none h-2 w-2 translate-x-[0.5px] fill-current sm:translate-x-[1px]" />
                 ) : (
-                  <Pause className="pointer-events-none h-2.5 w-2.5 translate-x-[0.5px] fill-current" />
+                  <Pause className="pointer-events-none h-2 w-2 fill-current" />
                 )}
               </Button>
             )}
@@ -199,42 +309,125 @@ export const ControlBar = memo(function ControlBar({
                 size="none"
                 type="button"
                 onClick={handleDownload}
-                className="flex h-5 w-[70px] items-center justify-start overflow-hidden whitespace-nowrap rounded bg-green-800 text-white shadow-md transition-colors hover:bg-green-700 sm:h-6 sm:w-[80px]"
+                className="flex h-5 w-[70px] max-w-[70px] shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded bg-green-900 pt-[1.5px] text-center text-[7.5px] font-semibold uppercase text-white shadow-md transition-colors hover:bg-green-800 sm:h-6 sm:w-[80px] sm:max-w-[80px] sm:pt-[1px] sm:text-[9px]"
               >
-                <div className="flex h-full w-full items-center px-1 sm:px-1.5">
-                  <div className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] bg-white/20 sm:h-4 sm:w-4 sm:rounded">
-                    <Download
-                      className="h-2.5 w-2.5 text-white sm:h-2.5 sm:w-2.5"
-                      strokeWidth={2.5}
-                    />
-                  </div>
-                  <span className="flex-1 pl-[1px] pt-0.5 text-center text-[7.5px] font-black uppercase tracking-tight text-white sm:text-[9px] sm:tracking-normal">
-                    Download
-                  </span>
-                </div>
+                Download
               </Button>
             ) : (
-              <Button
-                variant="none"
-                size="none"
-                type="button"
-                disabled={processing || (isVideo && !loaded) || !hasEdits}
-                title={
-                  !hasEdits && !processing
-                    ? "Add a cut, mask, or crop to generate"
-                    : undefined
-                }
-                onClick={handleProcess}
-                className={`flex h-5 w-[70px] items-center overflow-hidden whitespace-nowrap rounded text-white shadow-md transition-colors sm:h-6 sm:w-[80px] ${
-                  processing || (isVideo && !loaded) || !hasEdits
-                    ? "cursor-not-allowed justify-center bg-blue-800 text-[9px] font-bold uppercase tracking-wider opacity-60 sm:text-[10px]"
-                    : "justify-center bg-blue-600 text-[9px] font-bold uppercase tracking-wider hover:bg-blue-500 sm:text-[10px]"
-                }`}
-              >
-                <span className="translate-y-[0.5px]">
-                  {processing ? `Gen... ${Math.round(progress)}%` : "Generate"}
-                </span>
-              </Button>
+              <div className="relative flex items-center">
+                <div ref={generateBtnRef} className="inline-flex">
+                  <Button
+                    variant="none"
+                    size="none"
+                    type="button"
+                    disabled={!processing && isGenerateDisabled}
+                    title={
+                      isTranscoding
+                        ? "Optimizing video stream..."
+                        : !hasEdits && !processing
+                          ? "Add a cut, mask, or crop to generate"
+                          : undefined
+                    }
+                    onClick={handleGenerateClick}
+                    className={`flex h-5 w-[70px] max-w-[70px] shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded text-white shadow-md transition-colors sm:h-6 sm:w-[80px] sm:max-w-[80px] ${
+                      processing
+                        ? "cursor-wait border border-blue-400/30 bg-blue-500/20"
+                        : isGenerateDisabled
+                          ? "cursor-not-allowed bg-blue-800 opacity-60"
+                          : "bg-blue-600 hover:bg-blue-500 active:bg-blue-700"
+                    }`}
+                  >
+                    {processing ? (
+                      <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
+                        <div
+                          className="absolute inset-y-0 left-0 bg-green-900 transition-all duration-150 ease-out"
+                          style={{
+                            width: `${Math.min(100, Math.max(0, progress))}%`,
+                          }}
+                        />
+                        <span className="relative z-10 flex h-full translate-y-[1px] items-center justify-center text-center text-[8.5px] font-bold leading-none tracking-tight text-white sm:translate-y-[1.5px] sm:text-[9.5px]">
+                          {Math.round(progress)}%
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center gap-1 px-1">
+                        <span
+                          className={`text-[8px] font-bold uppercase leading-none tracking-tight ${
+                            isVideo && transcodedUrl
+                              ? "sm:translate-y-[1.5px] sm:text-[9.5px]"
+                              : "sm:translate-y-[0.5px] sm:text-[11px]"
+                          }`}
+                        >
+                          Generate
+                        </span>
+                        {isVideo && transcodedUrl && (
+                          <>
+                            <span className="h-2.5 w-px shrink-0 bg-white/25 sm:h-3" />
+                            <ChevronDown
+                              className={`h-2.5 w-2.5 shrink-0 text-white transition-transform duration-200 sm:h-2.5 sm:w-2.5 ${
+                                showQualityPopover ? "rotate-180" : ""
+                              }`}
+                            />
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </Button>
+                </div>
+
+                {showQualityPopover && !processing && (
+                  <div
+                    ref={popoverRef}
+                    className="absolute bottom-full right-0 z-[110] mb-2.5 w-max rounded-lg border border-gray-800 bg-[#1a1b1e] p-1 shadow-2xl backdrop-blur-xl sm:mb-1.5 sm:p-1.5"
+                  >
+                    <div className="px-2 py-0.5 text-[8px] font-semibold uppercase tracking-wider text-gray-400 sm:px-2.5 sm:text-[8.5px]">
+                      Quality{" "}
+                      <span className="font-normal text-gray-500">
+                        (Bitrate, Framerate)
+                      </span>
+                    </div>
+
+                    <div className="mt-0.5 flex flex-col gap-0.5 sm:mt-1 sm:gap-1">
+                      {qualityOptions.map(
+                        ({
+                          key,
+                          label,
+                          bitrate,
+                          fps,
+                          icon: Icon,
+                          iconBg,
+                          iconColor,
+                          iconClass,
+                        }) => (
+                          <Button
+                            key={key}
+                            variant="none"
+                            size="none"
+                            type="button"
+                            onClick={() => handleSelectQuality(key)}
+                            className="group flex min-h-[28px] w-full items-center gap-1.5 rounded px-2 py-1 text-left transition-colors hover:bg-white/10 active:bg-white/15 sm:min-h-[32px] sm:gap-2 sm:px-2.5 sm:py-1.5"
+                          >
+                            <div
+                              className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full sm:h-4 sm:w-4 ${iconBg}`}
+                            >
+                              <Icon
+                                className={`block h-2 w-2 shrink-0 sm:h-2.5 sm:w-2.5 ${iconColor} ${iconClass}`}
+                              />
+                            </div>
+                            <span className="flex-1 whitespace-nowrap text-[11px] font-medium text-white sm:text-xs">
+                              {label}{" "}
+                              <span className="text-[9px] font-normal text-gray-400 sm:text-[10px]">
+                                ({bitrate}, {fps} fps)
+                              </span>
+                            </span>
+                            <ChevronRight className="ml-1 h-2.5 w-2.5 shrink-0 text-gray-500 transition-colors group-hover:text-gray-300 sm:ml-1.5 sm:h-3 sm:w-3" />
+                          </Button>
+                        ),
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>

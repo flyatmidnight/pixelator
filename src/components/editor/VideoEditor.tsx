@@ -49,6 +49,7 @@ export default function VideoEditor({
     setMarkers,
     setCropBox,
     setAspectRatio,
+    transcodedUrl,
   } = useEditorStore(
     "masks",
     "cuts",
@@ -61,6 +62,7 @@ export default function VideoEditor({
     "setMarkers",
     "setCropBox",
     "setAspectRatio",
+    "transcodedUrl",
   );
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -122,6 +124,7 @@ export default function VideoEditor({
     handleProcess,
   } = useProcessor({
     videoFile,
+    transcodedUrl,
     masks,
     cuts,
     cutsEnabled,
@@ -129,14 +132,23 @@ export default function VideoEditor({
     isVideo,
   });
 
+  useEffect(() => {
+    if (transcodedUrl) {
+      setHardwareError(false);
+      setOutputUrl((prev) => (prev !== null ? null : prev));
+    }
+  }, [transcodedUrl, videoUrl, setOutputUrl]);
+
   const isFirstMountRef = useRef(true);
+  const hasActiveCuts = cutsEnabled && cuts.length > 0;
+
   useEffect(() => {
     if (isFirstMountRef.current) {
       isFirstMountRef.current = false;
       return;
     }
     setOutputUrl((prev) => (prev !== null ? null : prev));
-  }, [masks, cuts, cropBox, aspectRatio, setOutputUrl]);
+  }, [masks, cuts, hasActiveCuts, cropBox, aspectRatio, setOutputUrl]);
 
   const masksRef = useRef<Mask[]>(masks);
   masksRef.current = masks;
@@ -148,15 +160,23 @@ export default function VideoEditor({
       getMediaDimensions(media);
     if (!mediaWidth || !mediaHeight) return;
 
-    if (
-      useEditorStore.getState().aspectRatio === "Original" &&
-      useEditorStore.getState().cropBox === null
-    ) {
+    const storeState = useEditorStore.getState();
+    const currentCrop = storeState.cropBox;
+    const isUncropped =
+      !currentCrop ||
+      (currentCrop.x <= 1 &&
+        currentCrop.y <= 1 &&
+        Math.abs(currentCrop.width - mediaWidth) <= 2 &&
+        Math.abs(currentCrop.height - mediaHeight) <= 2);
+
+    if (storeState.aspectRatio === "Original" && isUncropped) {
       const matched = matchAspectRatio(mediaWidth, mediaHeight);
-      useEditorStore.getState().set({
-        aspectRatio: matched,
-        cropBox: calculateCenteredCropBox(mediaWidth, mediaHeight, matched),
-      });
+      if (matched !== "Original") {
+        storeState.set({
+          aspectRatio: matched,
+          cropBox: calculateCenteredCropBox(mediaWidth, mediaHeight, matched),
+        });
+      }
     }
   }, []);
 

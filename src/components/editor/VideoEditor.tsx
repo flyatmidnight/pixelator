@@ -15,22 +15,27 @@ import { useDragInteractions } from "@/hooks/useDragInteractions";
 import { usePixelationCanvas } from "@/hooks/usePixelationCanvas";
 import { useVideoSync } from "@/hooks/useVideoSync";
 import { useEditorShortcuts } from "@/hooks/useEditorShortcuts";
+import { useFullscreen } from "@/hooks/useFullscreen";
+import { useMediaLayout } from "@/hooks/useMediaLayout";
+import { useMaskHitTest } from "@/hooks/useMaskHitTest";
+import { usePlaybackToggle } from "@/hooks/usePlaybackToggle";
+import { useFrameLoading } from "@/hooks/useFrameLoading";
 
 import Timeline from "@/components/timeline/Timeline";
 import { ControlBar } from "@/components/editor/ControlBar";
 import { TopMenuBar } from "@/components/editor/TopMenuBar";
 import { WorkspaceArea } from "@/components/editor/WorkspaceArea";
+import { FullscreenPlayerOverlay } from "@/components/editor/FullscreenPlayerOverlay";
+import { ProcessingBlocker } from "@/components/common/ProcessingBlocker";
 import { openMaskSettings } from "@/hooks/useSettingsState";
 
-import { getMediaCurrentTime, getMediaDimensions } from "@/utils/media";
+import { getMediaCurrentTime } from "@/utils/media";
 import {
-  calculateAspectFit,
-  calculateCenteredCropBox,
-  matchAspectRatio,
-  toVideoSpace as toVideoSpaceUtil,
-  hitTestMask,
-} from "@/utils/geometry";
-import { BoundingBox, Dimensions, Mask, VideoEditorProps } from "@/utils/types";
+  BoundingBox,
+  Mask,
+  TrackedMediaElement,
+  VideoEditorProps,
+} from "@/utils/types";
 
 export default function VideoEditor({
   videoFile,
@@ -71,15 +76,35 @@ export default function VideoEditor({
   const timeDisplayRef = useRef<HTMLDivElement>(null);
   const masksContainerRef = useRef<HTMLDivElement>(null);
   const lastScrubTimeRef = useRef<number | undefined>(undefined);
+  const editorRootRef = useRef<HTMLDivElement>(null);
 
   const [isPaused, setIsPaused] = useState(true);
+  const { isFrameLoading, setFrameLoading } = useFrameLoading();
+
   const [duration, setDuration] = useState(0);
-  const [videoRect, setVideoRect] = useState<DOMRect | null>(null);
-  const [mediaRes, setMediaRes] = useState<Dimensions | null>(null);
   const [selectedMaskId, setSelectedMaskId] = useState<string | null>(null);
   const [hardwareError, setHardwareError] = useState(false);
-  const [isCinema, setIsCinema] = useState(false);
   const [drawBox, setDrawBox] = useState<BoundingBox | null>(null);
+
+  const masksRef = useRef<Mask[]>(masks);
+  masksRef.current = masks;
+
+  const updateVideoRectRef = useRef<() => void>(() => {});
+  const { isFullscreen, enterFullscreen, exitFullscreen } = useFullscreen({
+    rootRef: editorRootRef,
+    onLayoutChange: useCallback(() => updateVideoRectRef.current(), []),
+  });
+
+  const { videoRect, mediaRes, initializeMediaLayout, updateVideoRect } =
+    useMediaLayout({ playerRef, containerRef, isFullscreen });
+  updateVideoRectRef.current = updateVideoRect;
+
+  const { toVideoSpace, hitTest } = useMaskHitTest({
+    playerRef,
+    masksRef,
+    videoRect,
+    isVideo,
+  });
 
   useEffect(() => {
     if (selectedMaskId && !masks.some((m) => m.id === selectedMaskId)) {
@@ -103,18 +128,6 @@ export default function VideoEditor({
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [selectedMaskId]);
 
-  const enterCinema = useCallback(() => setIsCinema(true), []);
-  const exitCinema = useCallback(() => setIsCinema(false), []);
-
-  useEffect(() => {
-    if (!isCinema) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsCinema(false);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isCinema]);
-
   const {
     loaded,
     processing,
@@ -122,6 +135,7 @@ export default function VideoEditor({
     outputUrl,
     setOutputUrl,
     handleProcess,
+    cancelProcess,
   } = useProcessor({
     videoFile,
     transcodedUrl,
@@ -140,7 +154,15 @@ export default function VideoEditor({
   }, [transcodedUrl, videoUrl, setOutputUrl]);
 
   const isFirstMountRef = useRef(true);
-  const hasActiveCuts = cutsEnabled && cuts.length > 0;
+  const prevFileRef = useRef(videoFile);
+
+  useEffect(() => {
+    if (prevFileRef.current !== videoFile) {
+      prevFileRef.current = videoFile;
+      lastScrubTimeRef.current = undefined;
+      setIsPaused(true);
+    }
+  }, [videoFile]);
 
   useEffect(() => {
     if (isFirstMountRef.current) {
@@ -148,100 +170,17 @@ export default function VideoEditor({
       return;
     }
     setOutputUrl((prev) => (prev !== null ? null : prev));
-  }, [masks, cuts, hasActiveCuts, cropBox, aspectRatio, setOutputUrl]);
-
-  const masksRef = useRef<Mask[]>(masks);
-  masksRef.current = masks;
-
-  const initializeMediaLayout = useCallback(() => {
-    const media = playerRef.current;
-    if (!media) return;
-    const { width: mediaWidth, height: mediaHeight } =
-      getMediaDimensions(media);
-    if (!mediaWidth || !mediaHeight) return;
-
-    const storeState = useEditorStore.getState();
-    const currentCrop = storeState.cropBox;
-    const isUncropped =
-      !currentCrop ||
-      (currentCrop.x <= 1 &&
-        currentCrop.y <= 1 &&
-        Math.abs(currentCrop.width - mediaWidth) <= 2 &&
-        Math.abs(currentCrop.height - mediaHeight) <= 2);
-
-    if (storeState.aspectRatio === "Original" && isUncropped) {
-      const matched = matchAspectRatio(mediaWidth, mediaHeight);
-      if (matched !== "Original") {
-        storeState.set({
-          aspectRatio: matched,
-          cropBox: calculateCenteredCropBox(mediaWidth, mediaHeight, matched),
-        });
-      }
-    }
-  }, []);
-
-  const updateVideoRect = useCallback(() => {
-    const media = playerRef.current;
-    const container = containerRef.current;
-
-    if (media && container) {
-      const dimensions = getMediaDimensions(media);
-      if (dimensions.width && dimensions.height) {
-        const cRect = container.getBoundingClientRect();
-        const fit = calculateAspectFit(
-          cRect.width,
-          cRect.height,
-          dimensions.width,
-          dimensions.height,
-        );
-
-        setVideoRect((prev) => {
-          if (
-            prev &&
-            prev.left === fit.left &&
-            prev.top === fit.top &&
-            prev.width === fit.width &&
-            prev.height === fit.height
-          ) {
-            return prev;
-          }
-          return new DOMRect(fit.left, fit.top, fit.width, fit.height);
-        });
-
-        setMediaRes((prev) => {
-          if (
-            prev &&
-            prev.width === dimensions.width &&
-            prev.height === dimensions.height
-          ) {
-            return prev;
-          }
-          return dimensions;
-        });
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    window.addEventListener("resize", updateVideoRect);
-    let resizeObserver: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined" && containerRef.current) {
-      resizeObserver = new ResizeObserver(() => {
-        updateVideoRect();
-      });
-      resizeObserver.observe(containerRef.current);
-    }
-    return () => {
-      window.removeEventListener("resize", updateVideoRect);
-      resizeObserver?.disconnect();
-    };
-  }, [updateVideoRect]);
+  }, [masks, cuts, cutsEnabled, cropBox, aspectRatio, setOutputUrl]);
 
   usePixelationCanvas({
     canvasRef,
     playerRef,
     masksRef,
     isVideo,
+    lastScrubTimeRef,
+    selectedMaskId,
+    isPaused,
+    isFrameLoading,
   });
 
   useVideoSync({
@@ -256,36 +195,10 @@ export default function VideoEditor({
     timeDisplayRef,
     setIsPaused,
     setHardwareError,
+    setIsFrameLoading: setFrameLoading,
+    isFrameLoading,
     lastScrubTimeRef,
   });
-
-  const toVideoSpace = useCallback(
-    (px: number, py: number) => {
-      return toVideoSpaceUtil(
-        px,
-        py,
-        videoRect,
-        getMediaDimensions(playerRef.current),
-      );
-    },
-    [videoRect],
-  );
-
-  const hitTest = useCallback(
-    (px: number, py: number): Mask | null => {
-      const media = playerRef.current;
-      const ct = media ? getMediaCurrentTime(media) : undefined;
-      return hitTestMask(
-        px,
-        py,
-        masksRef.current,
-        videoRect,
-        getMediaDimensions(media),
-        isVideo ? ct : undefined,
-      );
-    },
-    [videoRect, isVideo],
-  );
 
   const {
     handleMouseDown,
@@ -309,29 +222,14 @@ export default function VideoEditor({
     hitTest,
   });
 
-  const togglePlay = useCallback(() => {
-    const video = playerRef.current;
-    if (video && isVideo && video instanceof HTMLVideoElement) {
-      if (video.paused) {
-        video.play().catch((error) => {
-          if (error.name === "NotAllowedError") {
-            console.warn(
-              "[VideoEditor] Play blocked by autoplay policy, muting and retrying...",
-            );
-            video.muted = true;
-            video.play().catch((err) => {
-              if (err.name !== "AbortError")
-                console.error("[VideoEditor] Muted playback also failed:", err);
-            });
-          } else if (error.name !== "AbortError") {
-            console.error("[VideoEditor] Playback failed:", error);
-          }
-        });
-      } else {
-        video.pause();
-      }
-    }
-  }, [isVideo]);
+  const { togglePlay } = usePlaybackToggle({
+    playerRef,
+    isVideo,
+    duration,
+    isPaused,
+    setIsPaused,
+    lastScrubTimeRef,
+  });
 
   useEditorShortcuts({
     togglePlay,
@@ -339,30 +237,50 @@ export default function VideoEditor({
     playerRef,
     isVideo,
     duration,
+    processing,
   });
 
-  const hasCropOrAspectChange = Boolean(
+  const hasCropChange = Boolean(
+    cropBox &&
     mediaRes &&
-    ((cropBox &&
-      (cropBox.x > 1 ||
-        cropBox.y > 1 ||
-        Math.abs(cropBox.width - mediaRes.width) > 1 ||
-        Math.abs(cropBox.height - mediaRes.height) > 1)) ||
-      (aspectRatio &&
-        aspectRatio !== "Original" &&
-        aspectRatio !== matchAspectRatio(mediaRes.width, mediaRes.height))),
+    (cropBox.x > 4 ||
+      cropBox.y > 4 ||
+      Math.abs(cropBox.width - mediaRes.width) > 4 ||
+      Math.abs(cropBox.height - mediaRes.height) > 4),
   );
 
   const hasEdits =
-    masks.length > 0 ||
-    (cutsEnabled && cuts.length > 0) ||
-    hasCropOrAspectChange;
+    masks.length > 0 || (cutsEnabled && cuts.length > 0) || hasCropChange;
+
+  const handleSelectMask = useCallback(
+    (id: string) => {
+      setSelectedMaskId(id);
+      if (!isCropLocked) setIsCropLocked(true);
+      const targetMask = masks.find((m) => m.id === id);
+      if (targetMask && playerRef.current instanceof HTMLVideoElement) {
+        const ct = getMediaCurrentTime(playerRef.current);
+        if (ct < targetMask.startTime || ct > targetMask.endTime) {
+          const delegator = (playerRef.current as TrackedMediaElement)
+            .__delegatedSeek;
+          if (typeof delegator === "function")
+            delegator(targetMask.startTime, true);
+          else playerRef.current.currentTime = targetMask.startTime;
+          if (lastScrubTimeRef) lastScrubTimeRef.current = targetMask.startTime;
+        }
+      }
+      openMaskSettings();
+    },
+    [isCropLocked, setIsCropLocked, masks, lastScrubTimeRef],
+  );
 
   return (
-    <div className="relative flex flex-1 select-none flex-col overflow-hidden bg-[#0a0a0a]">
-      <div className="z-50 shrink-0">
+    <div
+      ref={editorRootRef}
+      className="relative flex flex-1 select-none flex-col overflow-hidden bg-[#0a0a0a] outline-none focus:outline-none focus-visible:outline-none [&:fullscreen]:outline-none"
+    >
+      <div className={`z-50 shrink-0 ${isFullscreen ? "hidden" : ""}`}>
         <TopMenuBar
-          isFullscreen={false}
+          isFullscreen={isFullscreen}
           isVideo={isVideo}
           isPaused={isPaused}
           mediaRes={mediaRes}
@@ -373,87 +291,92 @@ export default function VideoEditor({
         />
       </div>
 
-      <WorkspaceArea
-        containerRef={containerRef}
-        hardwareError={hardwareError}
-        setHardwareError={setHardwareError}
-        playerRef={playerRef}
-        isVideo={isVideo}
-        videoUrl={videoUrl}
-        isPaused={isPaused}
-        setIsPaused={setIsPaused}
-        setDuration={setDuration}
-        updateVideoRect={updateVideoRect}
-        initializeMediaLayout={initializeMediaLayout}
-        videoRect={videoRect}
-        handleMouseDown={handleMouseDown}
-        cropBox={cropBox}
-        isCropLocked={isCropLocked}
-        handleCropMouseDown={handleCropMouseDown}
-        handleCropResizeStart={handleCropResizeStart}
-        canvasRef={canvasRef}
-        drawBox={drawBox}
-        masks={masks}
-        masksContainerRef={masksContainerRef}
-        selectedMaskId={selectedMaskId}
-        setSelectedMaskId={setSelectedMaskId}
-        setMasks={setMasks}
-        handleResizeStart={handleResizeStart}
-        isCinema={isCinema}
-      />
+      <div
+        className={`relative flex flex-1 flex-col overflow-hidden ${processing ? "cursor-not-allowed" : ""}`}
+      >
+        <WorkspaceArea
+          containerRef={containerRef}
+          hardwareError={hardwareError}
+          setHardwareError={setHardwareError}
+          playerRef={playerRef}
+          isVideo={isVideo}
+          videoUrl={videoUrl}
+          isPaused={isPaused}
+          setIsPaused={setIsPaused}
+          isFrameLoading={isFrameLoading}
+          setIsFrameLoading={setFrameLoading}
+          duration={duration}
+          setDuration={setDuration}
+          updateVideoRect={updateVideoRect}
+          initializeMediaLayout={initializeMediaLayout}
+          videoRect={videoRect}
+          handleMouseDown={handleMouseDown}
+          cropBox={cropBox}
+          isCropLocked={isCropLocked}
+          handleCropMouseDown={handleCropMouseDown}
+          handleCropResizeStart={handleCropResizeStart}
+          canvasRef={canvasRef}
+          drawBox={drawBox}
+          masks={masks}
+          masksContainerRef={masksContainerRef}
+          selectedMaskId={selectedMaskId}
+          setSelectedMaskId={setSelectedMaskId}
+          setMasks={setMasks}
+          handleResizeStart={handleResizeStart}
+          isFullscreen={isFullscreen}
+          lastScrubTimeRef={lastScrubTimeRef}
+        />
+        {processing && <ProcessingBlocker />}
+      </div>
+
+      {isFullscreen && (
+        <FullscreenPlayerOverlay
+          isFullscreen={isFullscreen}
+          isVideo={isVideo}
+          onExitFullscreen={exitFullscreen}
+          playerRef={playerRef}
+          isPaused={isPaused}
+          isFrameLoading={isFrameLoading}
+          togglePlay={togglePlay}
+          duration={duration}
+          lastScrubTimeRef={lastScrubTimeRef}
+        />
+      )}
 
       <ControlBar
         isVideo={isVideo}
         togglePlay={togglePlay}
         isPaused={isPaused}
+        isFrameLoading={isFrameLoading}
         timeDisplayRef={timeDisplayRef as RefObject<HTMLDivElement>}
         processing={processing}
         progress={progress}
         outputUrl={outputUrl}
+        setOutputUrl={setOutputUrl}
         handleProcess={handleProcess}
-        isCinema={isCinema}
-        onEnterCinema={enterCinema}
-        onExitCinema={exitCinema}
+        cancelProcess={cancelProcess}
+        isFullscreen={isFullscreen}
         loaded={loaded}
         hasEdits={hasEdits}
+        hardwareError={hardwareError}
+        playerRef={
+          playerRef as RefObject<HTMLVideoElement | HTMLImageElement | null>
+        }
       />
 
       {isVideo && (
         <div
-          className={`overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out ${
-            isCinema
-              ? "pointer-events-none max-h-0 opacity-0"
-              : "max-h-full opacity-100"
-          }`}
+          className={`relative shrink-0 overflow-hidden ${isFullscreen ? "hidden" : ""}`}
         >
           <Timeline
             playerRef={playerRef as MutableRefObject<HTMLVideoElement | null>}
             duration={duration}
-            onEnterCinema={enterCinema}
+            onEnterFullscreen={enterFullscreen}
             lastScrubTimeRef={lastScrubTimeRef}
             selectedMaskId={selectedMaskId}
-            onSelectMask={(id) => {
-              setSelectedMaskId(id);
-              if (!isCropLocked) {
-                setIsCropLocked(true);
-              }
-              const targetMask = masks.find((m) => m.id === id);
-              if (targetMask && playerRef.current) {
-                const media = playerRef.current;
-                const ct = getMediaCurrentTime(media);
-                if (
-                  media instanceof HTMLVideoElement &&
-                  (ct < targetMask.startTime || ct > targetMask.endTime)
-                ) {
-                  media.currentTime = targetMask.startTime;
-                  if (lastScrubTimeRef) {
-                    lastScrubTimeRef.current = targetMask.startTime;
-                  }
-                }
-              }
-              openMaskSettings();
-            }}
+            onSelectMask={handleSelectMask}
           />
+          {processing && <ProcessingBlocker preventWheel />}
         </div>
       )}
     </div>

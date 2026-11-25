@@ -13,7 +13,7 @@ import type {
 import { setDragCursor } from "@/utils/timeline";
 
 export function useTimelineResize(
-  onEnterCinema?: () => void,
+  onEnterFullscreen?: () => void,
   tracksCount: number = 2,
   rootRef?: RefObject<HTMLDivElement | null>,
 ): UseTimelineResizeResult {
@@ -188,8 +188,8 @@ export function useTimelineResize(
         document.removeEventListener("pointerup", onEnd);
         document.removeEventListener("pointercancel", onEnd);
 
-        if (wasReady && onEnterCinema) {
-          onEnterCinema();
+        if (wasReady && onEnterFullscreen) {
+          onEnterFullscreen();
           return;
         }
 
@@ -207,7 +207,7 @@ export function useTimelineResize(
     },
     [
       effectiveHeight,
-      onEnterCinema,
+      onEnterFullscreen,
       minHeight,
       defaultHeight,
       maxAllowedHeight,

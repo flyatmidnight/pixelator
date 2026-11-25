@@ -7,8 +7,11 @@ import { VideoTranscoderProps } from "@/utils/types";
 
 export default function VideoTranscoder(props: VideoTranscoderProps) {
   const { status, errorMsg } = useVideoTranscoder(props);
+  const currentVideoUrl = useEditorStore((s) => s.videoUrl);
 
-  if (status === "error") {
+  // If the user already has the video loaded and working in the workspace, background optimization
+  // errors must never block or halt the editor UI.
+  if (status === "error" && !currentVideoUrl) {
     return (
       <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0a0a0a] p-8 text-center">
         <div className="w-full max-w-xs space-y-3">

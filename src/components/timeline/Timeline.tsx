@@ -22,7 +22,7 @@ import { TimelineProps, Mask } from "@/utils/types";
 export default function Timeline({
   playerRef,
   duration,
-  onEnterCinema,
+  onEnterFullscreen,
   lastScrubTimeRef,
   selectedMaskId,
   onSelectMask,
@@ -39,6 +39,7 @@ export default function Timeline({
     setCuts,
     setCutsEnabled,
     setMarkers,
+    isProcessing,
   } = useEditorStore(
     "masks",
     "cuts",
@@ -51,6 +52,7 @@ export default function Timeline({
     "setCuts",
     "setCutsEnabled",
     "setMarkers",
+    "isProcessing",
   );
 
   const timelineRootRef = useRef<HTMLDivElement>(null);
@@ -69,15 +71,13 @@ export default function Timeline({
     dragIntent,
     elasticOffset,
     handleResizeStart,
-  } = useTimelineResize(onEnterCinema, tracksCount, timelineRootRef);
+  } = useTimelineResize(onEnterFullscreen, tracksCount, timelineRootRef);
 
   const prevOrderedMasksRef = useRef<Mask[]>([]);
-  const timeOrderedMasksRef = useRef<Mask[]>([]);
 
   const timeOrderedMasks = useMemo(() => {
     if (masks.length <= 1) {
       prevOrderedMasksRef.current = masks;
-      timeOrderedMasksRef.current = masks;
       return masks;
     }
 
@@ -91,11 +91,7 @@ export default function Timeline({
         maskMap.has(m.id),
       );
       if (allExist) {
-        const updated = prevOrderedMasksRef.current.map((m) =>
-          maskMap.get(m.id)!,
-        );
-        timeOrderedMasksRef.current = updated;
-        return updated;
+        return prevOrderedMasksRef.current.map((m) => maskMap.get(m.id)!);
       }
     }
 
@@ -104,7 +100,6 @@ export default function Timeline({
       prevOrderedMasksRef.current,
     );
     prevOrderedMasksRef.current = sorted;
-    timeOrderedMasksRef.current = sorted;
     return sorted;
   }, [masks]);
 
@@ -114,7 +109,6 @@ export default function Timeline({
     startDrag,
     startCutDrag,
     startMarkerDrag,
-    draggingMaskId,
     draggingCutIdRef,
     draggingCutTypeRef,
     hasCutDragMovedRef,
@@ -170,43 +164,47 @@ export default function Timeline({
       }`}
       style={{ height: `${effectiveHeight}px` }}
     >
-      <div
-        className="absolute left-0 top-0 z-50 flex h-4 w-full cursor-ns-resize touch-none items-center justify-center bg-gray-800/20 hover:bg-gray-800/40"
-        onPointerDown={handleResizeStart}
-        onContextMenu={(e) => e.preventDefault()}
-        title="Drag up to expand · Drag down for full screen"
-        aria-label="Resize timeline or enter full screen"
-      >
+      {!isProcessing && (
         <div
-          className={`relative flex items-center justify-center ${
-            isDragging ? "" : "transition-transform duration-200 ease-out"
-          }`}
-          style={{ transform: `translateY(${elasticOffset}px)` }}
+          className="absolute left-0 top-0 z-50 flex h-4 w-full cursor-ns-resize touch-none items-center justify-center bg-gray-800/20 hover:bg-gray-800/40"
+          onPointerDown={handleResizeStart}
+          onContextMenu={(e) => e.preventDefault()}
+          title="Drag up to expand · Drag down for full screen"
+          aria-label="Resize timeline or enter full screen"
         >
           <div
-            className={`h-1 w-12 rounded-full bg-gray-600 transition-opacity duration-150 ${
-              isDragging && dragIntent !== "idle" ? "opacity-0" : "opacity-100"
+            className={`relative flex items-center justify-center ${
+              isDragging ? "" : "transition-transform duration-200 ease-out"
             }`}
-          />
-          {isDragging && dragIntent !== "idle" && (
+            style={{ transform: `translateY(${elasticOffset}px)` }}
+          >
             <div
-              className={`pointer-events-none absolute whitespace-nowrap text-[10px] font-medium tracking-tight ${
-                dragIntent === "fullscreen-ready"
-                  ? "font-semibold text-blue-400"
-                  : "text-gray-300"
+              className={`h-1 w-12 rounded-full bg-gray-600 transition-opacity duration-150 ${
+                isDragging && dragIntent !== "idle"
+                  ? "opacity-0"
+                  : "opacity-100"
               }`}
-            >
-              {dragIntent === "fullscreen-ready"
-                ? "↓ Release for full screen"
-                : dragIntent === "fullscreen-pending"
-                  ? "↓ Pull for full screen"
-                  : dragIntent === "collapse"
-                    ? "↓ Collapse"
-                    : "↑ Expand"}
-            </div>
-          )}
+            />
+            {isDragging && dragIntent !== "idle" && (
+              <div
+                className={`pointer-events-none absolute whitespace-nowrap text-[10px] font-medium tracking-tight ${
+                  dragIntent === "fullscreen-ready"
+                    ? "font-semibold text-blue-400"
+                    : "text-gray-300"
+                }`}
+              >
+                {dragIntent === "fullscreen-ready"
+                  ? "↓ Release for full screen"
+                  : dragIntent === "fullscreen-pending"
+                    ? "↓ Pull for full screen"
+                    : dragIntent === "collapse"
+                      ? "↓ Collapse"
+                      : "↑ Expand"}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <TimelineHeader
         playerRef={playerRef}
@@ -251,7 +249,6 @@ export default function Timeline({
               />
               <TimelinePlayHead playheadRef={playheadRef} />
 
-              {/* Markers */}
               <TimelineMarkers
                 markers={markers}
                 duration={duration}
@@ -259,7 +256,6 @@ export default function Timeline({
                 setMarkers={setMarkers}
               />
 
-              {/* Tracks */}
               <div className="mt-2 flex flex-1 flex-col gap-1.5 sm:gap-2">
                 <CutTrackRow
                   cutsEnabled={cutsEnabled}
@@ -304,8 +300,6 @@ export default function Timeline({
                       mask={mask}
                       index={originalIndex !== -1 ? originalIndex : visualIndex}
                       duration={duration}
-                      draggingMaskId={draggingMaskId}
-                      masks={masks}
                       startDrag={startDrag}
                       setMasks={setMasks}
                       isSelected={selectedMaskId === mask.id}

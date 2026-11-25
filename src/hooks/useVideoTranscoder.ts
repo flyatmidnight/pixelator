@@ -1,9 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
-import { fetchFile, toBlobURL } from "@ffmpeg/util";
-import { retry } from "@/utils/libs";
-import { checkHardwarePlaybackCapability } from "@/utils/media";
+import { fetchFile } from "@ffmpeg/util";
 import { useEditorStore } from "@/store/editorStore";
+import { evaluateTranscodeTier } from "@/utils/transcodeStrategy";
+import {
+  saveChunk,
+  saveCompletedProxy,
+  getCompletedProxy,
+  getCompletedChunkIndices,
+  getAllCompletedChunks,
+  clearSliceChunks,
+  computeFileHash,
+} from "@/utils/chunkStorage";
+import {
+  planVideoChunks,
+  buildChunkFFmpegArgs,
+  computeChunkProgressFraction,
+} from "@/utils/chunkPlanner";
+import { normalizeFps } from "@/utils/ffmpegBuilder";
+import { checkHardwarePlaybackCapability } from "@/utils/media";
+import {
+  assembleLosslessProxy,
+  loadFFmpegWasm,
+  probeMediaStream,
+} from "@/utils/chunkAssembler";
 import {
   TranscoderStatus,
   UseVideoTranscoderResult,
@@ -18,13 +38,19 @@ export function useVideoTranscoder({
   const [errorMsg, setErrorMsg] = useState("");
   const [progress, setProgress] = useState(0);
 
-  const { needsTranscode } = useEditorStore("needsTranscode");
+  const { needsTranscode, isTranscodeCancelled } = useEditorStore(
+    "needsTranscode",
+    "isTranscodeCancelled",
+  );
+
   const ffmpegRef = useRef<FFmpeg | null>(null);
   const getFFmpeg = () => (ffmpegRef.current ??= new FFmpeg());
 
   const currentFileRef = useRef<File | null>(null);
   const hasTranscodedProxyRef = useRef<boolean>(false);
   const proxyUrlRef = useRef<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const highestPctRef = useRef<number>(0);
 
   if (currentFileRef.current !== file) {
     if (proxyUrlRef.current) {
@@ -41,241 +67,405 @@ export function useVideoTranscoder({
   useEffect(() => {
     let isCancelled = false;
 
-    // Skip if not a video file
     if (!file?.type?.startsWith("video/")) {
       setStatus("done");
       return;
     }
 
-    // Skip if active proxy exists
     if (hasTranscodedProxyRef.current && !needsTranscode) {
+      return;
+    }
+
+    if (isTranscodeCancelled && !needsTranscode) {
+      setStatus("done");
       return;
     }
 
     (async () => {
       setStatus("checking");
-      setProgress(0);
       setErrorMsg("");
 
-      const {
-        supported,
-        isHardwareConstrained,
-        bitrateMbps,
-        duration = 1,
-      } = await checkHardwarePlaybackCapability(file);
+      const fileKey = await computeFileHash(file);
       if (isCancelled) return;
 
-      useEditorStore.getState().set({
-        isHardwareConstrained,
-        originalBitrateMbps:
-          bitrateMbps > 0 ? parseFloat(bitrateMbps.toFixed(1)) : null,
-      });
+      // 1. Instant 24-Hour Cache Check: Return immediately if completed proxy exists
+      const cachedProxy = await getCompletedProxy(fileKey);
+      if (cachedProxy && !isCancelled) {
+        const url = URL.createObjectURL(cachedProxy);
+        hasTranscodedProxyRef.current = true;
+        proxyUrlRef.current = url;
+        setStatus("done");
+
+        // Measure proxy duration to accurately compute proxyBitrateMbps
+        let proxyDur = 0;
+        try {
+          const tempVid = document.createElement("video");
+          tempVid.preload = "metadata";
+          tempVid.src = url;
+          await new Promise<void>((res) => {
+            tempVid.onloadedmetadata = () => {
+              if (Number.isFinite(tempVid.duration) && tempVid.duration > 0) {
+                proxyDur = tempVid.duration;
+              }
+              res();
+            };
+            tempVid.onerror = () => res();
+            setTimeout(res, 2000);
+          });
+        } catch {}
+
+        let fallbackDur = proxyDur > 0 ? proxyDur : null;
+        if (!fallbackDur) {
+          try {
+            const hwInfo = await checkHardwarePlaybackCapability(file);
+            if (
+              hwInfo.duration &&
+              Number.isFinite(hwInfo.duration) &&
+              hwInfo.duration > 0
+            ) {
+              fallbackDur = hwInfo.duration;
+            }
+          } catch {}
+        }
+
+        let proxyBitrate: number | null = null;
+        if (fallbackDur && fallbackDur > 0) {
+          proxyBitrate = parseFloat(
+            ((cachedProxy.size * 8) / fallbackDur / 1_000_000).toFixed(1),
+          );
+        }
+        const curFps = useEditorStore.getState().originalFps;
+
+        useEditorStore.getState().set({
+          transcodedUrl: url,
+          needsTranscode: false,
+          isHardwareConstrained: false,
+          selfHealingState: null,
+          selfHealingProgress: null,
+          proxyBitrateMbps:
+            proxyBitrate !== null && proxyBitrate > 0 ? proxyBitrate : null,
+          proxyFps: curFps ? normalizeFps(curFps) : null,
+        });
+        onReadyRef.current(url);
+        return;
+      }
+
+      const existingKeyframes = useEditorStore.getState().videoKeyframes;
+      const strategy = await evaluateTranscodeTier(file, existingKeyframes);
+      if (isCancelled) return;
+
+      if (strategy.keyframes.length > 0 && !existingKeyframes) {
+        useEditorStore.getState().set({ videoKeyframes: strategy.keyframes });
+      }
 
       const currentNeedsTranscode =
         useEditorStore.getState().needsTranscode || needsTranscode;
+      const existingReason = useEditorStore.getState().transcodeReason;
+      const activeReason =
+        existingReason ||
+        (strategy.needsTranscode
+          ? strategy.reason
+          : currentNeedsTranscode
+            ? "Keyframes in this video are spaced far apart"
+            : strategy.reason);
 
-      if (supported && !currentNeedsTranscode) {
+      useEditorStore.getState().set({
+        isHardwareConstrained: strategy.isHardwareConstrained,
+        originalBitrateMbps:
+          strategy.bitrateMbps > 0
+            ? parseFloat(strategy.bitrateMbps.toFixed(1))
+            : null,
+        transcodeReason: activeReason,
+      });
+
+      // Direct native playback if no transcode is needed or previously cancelled
+      if (!strategy.needsTranscode && !currentNeedsTranscode) {
+        setStatus("done");
+        useEditorStore
+          .getState()
+          .set({ selfHealingState: null, selfHealingProgress: null });
+        return;
+      }
+      if (
+        useEditorStore.getState().isTranscodeCancelled &&
+        !currentNeedsTranscode
+      ) {
         setStatus("done");
         return;
       }
 
+      const chunkPlans = planVideoChunks(strategy.duration);
+      const totalChunks = chunkPlans.length;
+
+      const completedIndices = await getCompletedChunkIndices(fileKey);
+      if (isCancelled) return;
+
+      const completedSet = new Set(completedIndices);
+      const initialPct = Math.min(
+        100,
+        Math.round((completedSet.size / totalChunks) * 100),
+      );
+
       setStatus("transcoding");
+      highestPctRef.current = initialPct;
+      setProgress(initialPct);
+      useEditorStore.getState().set({
+        selfHealingState: "Self-Healing Stream",
+        selfHealingProgress: initialPct,
+      });
+
+      abortControllerRef.current = new AbortController();
+      const signal = abortControllerRef.current.signal;
 
       try {
-        const baseURL = `${window.location.origin}/ffmpeg`;
         const ffmpeg = getFFmpeg();
-
-        ffmpeg.on("progress", ({ progress: p }) => {
-          if (!isCancelled) {
-            setProgress(Math.round(p * 100));
-          }
-        });
-
-        await retry(
-          async () => {
-            await ffmpeg.load({
-              coreURL: await toBlobURL(
-                `${baseURL}/ffmpeg-core.js`,
-                "text/javascript",
-              ),
-              wasmURL: await toBlobURL(
-                `${baseURL}/ffmpeg-core.wasm`,
-                "application/wasm",
-              ),
-              workerURL: await toBlobURL(
-                `${baseURL}/ffmpeg-core.worker.js`,
-                "text/javascript",
-              ),
-            });
-          },
-          {
-            maxRetries: 3,
-            baseDelayMs: 1000,
-            onRetry: (err, attempt) =>
-              console.warn(
-                `FFmpeg transcoder load failed, retrying (${attempt}/3)...`,
-                err,
-              ),
-          },
-        );
-
-        if (isCancelled) return;
-
-        await ffmpeg.writeFile("input_raw", await fetchFile(file));
-        if (isCancelled) return;
-
-        let detectedFps = 30;
-        const probeStreamLog = ({ message }: { message: string }) => {
-          if (message.includes("Stream #0:") && message.includes("Video:")) {
-            const fpsMatch = message.match(/,\s*(\d+(?:\.\d+)?)\s*fps/);
-            if (fpsMatch) {
-              const fps = Math.round(parseFloat(fpsMatch[1]));
-              if (fps > 0 && fps <= 120) {
-                detectedFps = fps;
-                useEditorStore.getState().set({ originalFps: fps });
-              }
-            }
-          }
-        };
-        ffmpeg.on("log", probeStreamLog);
-        try {
-          await ffmpeg.exec(["-i", "input_raw"]);
-        } catch {
-          /* probe container streams only */
+        await loadFFmpegWasm(ffmpeg, signal);
+        if (isCancelled || signal.aborted) {
+          return;
         }
-        ffmpeg.off("log", probeStreamLog);
-
-        if (isCancelled) return;
-
-        // Cap framerate at 30 fps without upsampling (e.g. 24 fps stays 24 fps, no duplicated frames)
-        const targetFps = Math.min(detectedFps, 30);
-
-        // Preview proxy (capped at targetFps, crisp CRF 23 YouTube standard, dense 6-frame GOP for instant cut seeking)
-        await ffmpeg.exec([
-          "-threads",
-          "1",
-          "-i",
-          "input_raw",
-          "-r",
-          `${targetFps}`,
-          "-c:v",
-          "libx264",
-          "-preset",
-          "superfast",
-          "-crf",
-          "23",
-          "-pix_fmt",
-          "yuv420p",
-          "-g",
-          "6",
-          "-vf",
-          "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-          "-c:a",
-          "copy",
-          "-movflags",
-          "+faststart",
-          "output_h264.mp4",
-        ]);
-
-        if (isCancelled) return;
-
-        const data = await ffmpeg.readFile("output_h264.mp4");
-        const blob = new Blob([(data as Uint8Array).buffer as ArrayBuffer], {
-          type: "video/mp4",
-        });
-        const url = URL.createObjectURL(blob);
-
-        const actualDur = duration > 0 ? duration : 1;
-        const proxyBitrate = parseFloat(
-          ((blob.size * 8) / actualDur / 1_000_000).toFixed(1),
-        );
 
         try {
           await ffmpeg.deleteFile("input_raw");
-        } catch {
-          /* ignore */
-        }
-        try {
-          await ffmpeg.deleteFile("output_h264.mp4");
-        } catch {
-          /* ignore */
-        }
-
-        if (isCancelled) {
-          URL.revokeObjectURL(url);
+        } catch {}
+        await ffmpeg.writeFile("input_raw", await fetchFile(file), { signal });
+        if (isCancelled || signal.aborted) {
           return;
         }
+
+        const { detectedFps, hasAudio, audioBitrateKbps, audioSampleRate } =
+          await probeMediaStream(ffmpeg, "input_raw", signal);
+        if (detectedFps > 0 && detectedFps <= 120) {
+          useEditorStore.getState().set({ originalFps: detectedFps });
+        }
+        if (isCancelled || signal.aborted) {
+          return;
+        }
+
+        const targetFps = normalizeFps(detectedFps);
+
+        for (let i = 0; i < totalChunks; i++) {
+          if (
+            isCancelled ||
+            signal.aborted ||
+            useEditorStore.getState().isTranscodeCancelled
+          ) {
+            return;
+          }
+          if (completedSet.has(i)) {
+            continue;
+          }
+
+          const chunk = chunkPlans[i];
+          const chunkArgs = buildChunkFFmpegArgs({
+            chunk,
+            hasAudio,
+            targetFps,
+            audioBitrateKbps,
+            audioSampleRate,
+          });
+
+          const t0 = performance.now();
+          try {
+            await ffmpeg.deleteFile(chunk.fileName);
+          } catch {}
+
+          const basePct = Math.round((i / totalChunks) * 100);
+          const maxIntraPct = Math.min(
+            99,
+            Math.round(((i + 1) / totalChunks) * 100) - 1,
+          );
+          const intraSpan = Math.max(1, maxIntraPct - basePct);
+
+          const updateIntraProgress = (fraction: number) => {
+            const rawPct = Math.min(
+              maxIntraPct,
+              Math.max(basePct, Math.round(basePct + fraction * intraSpan)),
+            );
+            if (rawPct > highestPctRef.current) {
+              highestPctRef.current = rawPct;
+              setProgress(rawPct);
+              useEditorStore.getState().set({ selfHealingProgress: rawPct });
+            }
+          };
+
+          const onProgressFrac = (timeSec: number, p: number) => {
+            if (
+              isCancelled ||
+              signal.aborted ||
+              useEditorStore.getState().isTranscodeCancelled
+            )
+              return;
+            const frac = computeChunkProgressFraction({
+              timeSec,
+              p,
+              chunkStartTime: chunk.startTime,
+              chunkDuration: chunk.duration,
+              durationLimit: strategy.duration,
+              elapsedWallSec: (performance.now() - t0) / 1000,
+            });
+            updateIntraProgress(frac);
+          };
+
+          const onChunkProgress = ({
+            progress: p,
+            time,
+          }: {
+            progress: number;
+            time?: number;
+          }) => onProgressFrac(time && time > 0 ? time / 1_000_000 : 0, p);
+
+          const onChunkLog = ({ message }: { message: string }) => {
+            const m = message.match(/\btime=(\d+):(\d+):(\d+(?:\.\d+)?)/);
+            if (m) onProgressFrac(+m[1] * 3600 + +m[2] * 60 + +m[3], 0);
+          };
+
+          ffmpeg.on("progress", onChunkProgress);
+          ffmpeg.on("log", onChunkLog);
+
+          try {
+            await ffmpeg.exec(chunkArgs, undefined, { signal });
+          } finally {
+            ffmpeg.off("progress", onChunkProgress);
+            ffmpeg.off("log", onChunkLog);
+            await new Promise((r) => setTimeout(r, 60));
+          }
+
+          if (
+            isCancelled ||
+            signal.aborted ||
+            useEditorStore.getState().isTranscodeCancelled
+          ) {
+            return;
+          }
+
+          const chunkData = await ffmpeg.readFile(chunk.fileName);
+          const chunkBlob = new Blob(
+            [(chunkData as Uint8Array).buffer as ArrayBuffer],
+            {
+              type: "video/mp4",
+            },
+          );
+
+          await saveChunk(fileKey, i, chunkBlob);
+          completedSet.add(i);
+
+          try {
+            await ffmpeg.deleteFile(chunk.fileName);
+          } catch {}
+
+          const chunkFinishedPct = Math.min(
+            100,
+            Math.round(((i + 1) / totalChunks) * 100),
+          );
+          highestPctRef.current = Math.max(
+            highestPctRef.current,
+            chunkFinishedPct,
+          );
+          setProgress(highestPctRef.current);
+          useEditorStore
+            .getState()
+            .set({ selfHealingProgress: highestPctRef.current });
+        }
+
+        if (
+          isCancelled ||
+          signal.aborted ||
+          useEditorStore.getState().isTranscodeCancelled
+        ) {
+          return;
+        }
+
+        // Final Assembly: Lossless Concat (-c copy)
+        const allChunks = await getAllCompletedChunks(fileKey);
+        const finalBlob = await assembleLosslessProxy({
+          ffmpeg,
+          chunks: allChunks,
+          signal,
+        });
+
+        try {
+          await ffmpeg.deleteFile("input_raw");
+        } catch {}
+
+        if (
+          isCancelled ||
+          signal.aborted ||
+          useEditorStore.getState().isTranscodeCancelled
+        ) {
+          return;
+        }
+
+        const url = URL.createObjectURL(finalBlob);
+        let validDur = strategy.duration > 0 ? strategy.duration : null;
+
+        if (!validDur) {
+          try {
+            const hwInfo = await checkHardwarePlaybackCapability(file);
+            if (
+              hwInfo.duration &&
+              Number.isFinite(hwInfo.duration) &&
+              hwInfo.duration > 0
+            ) {
+              validDur = hwInfo.duration;
+            }
+          } catch {}
+        }
+
+        let proxyBitrate: number | null = null;
+        if (validDur && validDur > 0) {
+          proxyBitrate = parseFloat(
+            ((finalBlob.size * 8) / validDur / 1_000_000).toFixed(1),
+          );
+        }
+
+        // Save proxy with 24-hr TTL and wipe temporary slice chunks
+        await saveCompletedProxy(fileKey, finalBlob);
+        await clearSliceChunks(fileKey);
 
         hasTranscodedProxyRef.current = true;
         proxyUrlRef.current = url;
         setStatus("done");
         useEditorStore.getState().set({
           needsTranscode: false,
+          isHardwareConstrained: false,
           selfHealingState: null,
           selfHealingProgress: null,
-          proxyBitrateMbps: proxyBitrate > 0 ? proxyBitrate : 3.5,
-          proxyFps: targetFps,
+          proxyBitrateMbps:
+            proxyBitrate !== null && proxyBitrate > 0 ? proxyBitrate : null,
+          proxyFps: normalizeFps(useEditorStore.getState().originalFps),
         });
         onReadyRef.current(url);
       } catch (err) {
-        if (isCancelled) return;
-        console.error("Transcoding failed:", err);
+        if (
+          isCancelled ||
+          signal.aborted ||
+          useEditorStore.getState().isTranscodeCancelled
+        ) {
+          return;
+        }
         setErrorMsg(err instanceof Error ? err.message : "Unknown error");
-        setStatus("error");
+        setStatus("done");
+        useEditorStore.getState().set({
+          selfHealingState: null,
+          selfHealingProgress: null,
+          needsTranscode: false,
+        });
       }
     })();
 
     return () => {
       isCancelled = true;
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      if (useEditorStore.getState().isTranscodeCancelled && ffmpegRef.current) {
+        try {
+          ffmpegRef.current.terminate();
+        } catch {}
+        ffmpegRef.current = null;
+      }
     };
-  }, [file, needsTranscode]);
-
-  useEffect(() => {
-    const setStore = useEditorStore.getState().set;
-    const currentStore = useEditorStore.getState();
-    const isSelfHealing = Boolean(currentStore.videoUrl || needsTranscode);
-
-    if (status === "checking") {
-      if (!isSelfHealing) {
-        setStore({
-          globalLoadingState: "Analyzing hardware capabilities...",
-          globalLoadingProgress: null,
-          selfHealingState: null,
-          selfHealingProgress: null,
-        });
-      }
-    } else if (status === "transcoding") {
-      if (isSelfHealing) {
-        setStore({
-          globalLoadingState: null,
-          globalLoadingProgress: null,
-          selfHealingState: "Self-Healing Stream",
-          selfHealingProgress: progress,
-        });
-      } else {
-        setStore({
-          globalLoadingState: "Optimizing video for smooth editing...",
-          globalLoadingProgress: progress,
-          selfHealingState: null,
-          selfHealingProgress: null,
-        });
-      }
-    } else {
-      setStore({
-        globalLoadingState: null,
-        globalLoadingProgress: null,
-        selfHealingState: null,
-        selfHealingProgress: null,
-      });
-    }
-    return () =>
-      setStore({
-        globalLoadingState: null,
-        globalLoadingProgress: null,
-        selfHealingState: null,
-        selfHealingProgress: null,
-      });
-  }, [status, progress, needsTranscode]);
+  }, [file, needsTranscode, isTranscodeCancelled]);
 
   return { status, errorMsg, progress };
 }

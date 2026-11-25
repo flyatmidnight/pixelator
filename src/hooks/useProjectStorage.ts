@@ -1,11 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useEditorStore } from "@/store/editorStore";
+import { scanUniversalVideoKeyframes } from "@/utils/universalScanner";
+import { computeFileHash } from "@/utils/chunkStorage";
 import type {
   SavedProjectPayload,
   UseProjectStorageResult,
 } from "@/utils/types";
 
 export function useProjectStorage(): UseProjectStorageResult {
+  const isRestoringRef = useRef(false);
   const {
     masks,
     cuts,
@@ -26,17 +29,22 @@ export function useProjectStorage(): UseProjectStorageResult {
     "set",
   );
 
-  // Save masks, cuts, markers, and settings to localStorage whenever they change
   useEffect(() => {
+    if (isRestoringRef.current) return;
     if (videoId) {
       const key = `pixelator-${videoId}`;
+      const hasRealCrop = Boolean(
+        cropBox &&
+        (cropBox.x > 4 ||
+          cropBox.y > 4 ||
+          cropBox.width > 0 ||
+          cropBox.height > 0),
+      );
       const hasContent =
         masks.length > 0 ||
         cuts.length > 0 ||
         markers.length > 0 ||
-        aspectRatio !== "Original" ||
-        isCropLocked ||
-        cropBox !== null;
+        hasRealCrop;
 
       if (hasContent) {
         const payload: SavedProjectPayload = {
@@ -55,7 +63,6 @@ export function useProjectStorage(): UseProjectStorageResult {
     }
   }, [masks, cuts, markers, aspectRatio, isCropLocked, cropBox, videoId]);
 
-  // Purge expired keys
   useEffect(() => {
     try {
       const toRemove: string[] = [];
@@ -72,12 +79,11 @@ export function useProjectStorage(): UseProjectStorageResult {
         }
       }
       toRemove.forEach((k) => localStorage.removeItem(k));
-    } catch {
-      // Ignore storage errors
-    }
+    } catch {}
   }, []);
 
   const handleVideoUpload = (file: File) => {
+    isRestoringRef.current = true;
     useEditorStore.temporal.getState().pause();
 
     const current = useEditorStore.getState();
@@ -87,32 +93,46 @@ export function useProjectStorage(): UseProjectStorageResult {
       URL.revokeObjectURL(current.transcodedUrl);
 
     set({
+      videoId: null,
       videoFile: file,
       videoUrl: URL.createObjectURL(file),
       transcodedUrl: null,
       needsTranscode: false,
+      isTranscodeCancelled: false,
+      transcodeReason: null,
+      videoKeyframes: null,
+      aspectRatio: "Original",
+      cropBox: null,
+      isCropLocked: false,
+      masks: [],
+      cuts: [],
+      cutsEnabled: false,
+      markers: [],
     });
 
-    setTimeout(async () => {
+    scanUniversalVideoKeyframes(file, file.name).then((res) => {
+      const updates: {
+        videoKeyframes?: number[];
+        originalFps?: number;
+        proxyFps?: number;
+      } = {};
+      if (res.keyframes.length > 0) {
+        updates.videoKeyframes = res.keyframes;
+      }
+      if (res.fps && res.fps > 0) {
+        updates.originalFps = res.fps;
+        if (!useEditorStore.getState().proxyFps) {
+          updates.proxyFps = res.fps;
+        }
+      }
+      if (Object.keys(updates).length > 0) {
+        set(updates);
+      }
+    });
+
+    (async () => {
       try {
-        const metadata = `${file.name}-${file.size}-${file.lastModified}`;
-        const chunk = file.slice(0, Math.min(file.size, 1024 * 1024));
-        const chunkBuffer = await chunk.arrayBuffer();
-        const encoder = new TextEncoder();
-        const metaBuffer = encoder.encode(metadata);
-        const combined = new Uint8Array(
-          metaBuffer.byteLength + chunkBuffer.byteLength,
-        );
-        combined.set(metaBuffer, 0);
-        combined.set(new Uint8Array(chunkBuffer), metaBuffer.byteLength);
-
-        const hashBuffer = await crypto.subtle.digest("SHA-1", combined);
-        const hashHex = Array.from(new Uint8Array(hashBuffer))
-          .map((b) => b.toString(16).padStart(2, "0"))
-          .join("");
-
-        set({ videoId: hashHex });
-
+        const hashHex = await computeFileHash(file);
         const key = `pixelator-${hashHex}`;
         const savedRaw = localStorage.getItem(key);
         if (savedRaw) {
@@ -123,29 +143,60 @@ export function useProjectStorage(): UseProjectStorageResult {
             parsed.expiresAt &&
             Date.now() <= parsed.expiresAt
           ) {
+            const restoredMasks = (parsed.masks || [])
+              .map((m: Record<string, unknown>) => ({
+                ...m,
+                startTime:
+                  typeof m.startTime === "number" && !isNaN(m.startTime)
+                    ? m.startTime
+                    : 0,
+                endTime:
+                  typeof m.endTime === "number" && !isNaN(m.endTime)
+                    ? m.endTime
+                    : 9999,
+              }))
+              .filter(
+                (m: { startTime: number; endTime: number }) =>
+                  m.endTime - m.startTime >= 0.01,
+              );
+            const restoredCuts = (parsed.cuts || []).filter(
+              (c: { startTime: number; endTime: number }) =>
+                c.endTime - c.startTime >= 0.01,
+            );
+            const restoredMarkers = parsed.markers || [];
+            const hasRestoredCrop = Boolean(
+              parsed.cropBox &&
+              (parsed.cropBox.x > 4 ||
+                parsed.cropBox.y > 4 ||
+                parsed.cropBox.width > 0 ||
+                parsed.cropBox.height > 0),
+            );
+
+            if (
+              restoredMasks.length === 0 &&
+              restoredCuts.length === 0 &&
+              restoredMarkers.length === 0 &&
+              !hasRestoredCrop
+            ) {
+              localStorage.removeItem(key);
+              set({
+                videoId: hashHex,
+                masks: [],
+                cuts: [],
+                cutsEnabled: false,
+                markers: [],
+                cropBox: null,
+                isCropLocked: false,
+              });
+              return;
+            }
+
             const updateObj: Record<string, unknown> = {
-              masks: (parsed.masks || [])
-                .map((m: Record<string, unknown>) => ({
-                  ...m,
-                  startTime:
-                    typeof m.startTime === "number" && !isNaN(m.startTime)
-                      ? m.startTime
-                      : 0,
-                  endTime:
-                    typeof m.endTime === "number" && !isNaN(m.endTime)
-                      ? m.endTime
-                      : 9999,
-                }))
-                .filter(
-                  (m: { startTime: number; endTime: number }) =>
-                    m.endTime - m.startTime >= 0.01,
-                ),
-              cuts: (parsed.cuts || []).filter(
-                (c: { startTime: number; endTime: number }) =>
-                  c.endTime - c.startTime >= 0.01,
-              ),
-              cutsEnabled: Boolean(parsed.cuts && parsed.cuts.length > 0),
-              markers: parsed.markers || [],
+              videoId: hashHex,
+              masks: restoredMasks,
+              cuts: restoredCuts,
+              cutsEnabled: Boolean(restoredCuts.length > 0),
+              markers: restoredMarkers,
             };
             if (parsed.aspectRatio !== undefined) {
               updateObj.aspectRatio = parsed.aspectRatio;
@@ -157,19 +208,31 @@ export function useProjectStorage(): UseProjectStorageResult {
             set(updateObj);
           } else {
             localStorage.removeItem(key);
-            set({ masks: [], cuts: [], cutsEnabled: false, markers: [] });
+            set({
+              videoId: hashHex,
+              masks: [],
+              cuts: [],
+              cutsEnabled: false,
+              markers: [],
+            });
           }
         } else {
-          set({ masks: [], cuts: [], cutsEnabled: false, markers: [] });
+          set({
+            videoId: hashHex,
+            masks: [],
+            cuts: [],
+            cutsEnabled: false,
+            markers: [],
+          });
         }
-      } catch (e) {
-        console.error("Failed to parse from localStorage", e);
+      } catch {
         set({ masks: [], cuts: [], cutsEnabled: false, markers: [] });
       } finally {
+        isRestoringRef.current = false;
         useEditorStore.temporal.getState().clear();
         useEditorStore.temporal.getState().resume();
       }
-    }, 100);
+    })();
   };
 
   return { handleVideoUpload };

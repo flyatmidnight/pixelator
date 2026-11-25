@@ -7,36 +7,28 @@ export function usePixelationCanvas({
   playerRef,
   masksRef,
   isVideo,
+  lastScrubTimeRef,
+  selectedMaskId,
+  isPaused,
+  isFrameLoading,
 }: UsePixelationCanvasProps) {
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
     const offscreen = document.createElement("canvas");
-    const offCtx = offscreen.getContext("2d", { willReadFrequently: true })!;
+    const offCtx = offscreen.getContext("2d");
 
     const tick = () => {
       rafRef.current = requestAnimationFrame(tick);
       const canvas = canvasRef.current;
       const media = playerRef.current;
 
-      if (!media) return;
+      if (!media || !offCtx) return;
 
       const { width: mediaWidth, height: mediaHeight } =
         getMediaDimensions(media);
 
       if (!canvas || !mediaWidth) return;
-      if (isVideo && media instanceof HTMLVideoElement && media.readyState < 2)
-        return;
-
-      // Skip rendering if no masks exist
-      if (masksRef.current.length === 0) {
-        if (canvas.width !== 0) {
-          canvas.width = 0;
-          canvas.height = 0;
-        }
-        return;
-      }
-
       const cw = canvas.clientWidth;
       const ch = canvas.clientHeight;
       if (!cw || !ch) return;
@@ -49,12 +41,44 @@ export function usePixelationCanvas({
       if (!ctx) return;
       ctx.clearRect(0, 0, cw, ch);
 
-      const now = isVideo ? getMediaCurrentTime(media) : 0;
+      const vidTime = getMediaCurrentTime(media);
+      if (
+        isVideo &&
+        media instanceof HTMLVideoElement &&
+        (media.readyState < 2 || media.seeking || Boolean(isFrameLoading))
+      )
+        return;
+
+      // Skip rendering if no masks exist
+      if (masksRef.current.length === 0) {
+        if (canvas.width !== 0) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+        return;
+      }
+
+      const now = isVideo
+        ? lastScrubTimeRef && lastScrubTimeRef.current !== undefined
+          ? lastScrubTimeRef.current
+          : vidTime
+        : 0;
       const scaleX = cw / mediaWidth;
       const scaleY = ch / mediaHeight;
 
       masksRef.current.forEach((mask) => {
-        if (now < mask.startTime - 0.001 || now > mask.endTime + 0.001) return;
+        const inVidTime =
+          vidTime >= mask.startTime - 0.05 && vidTime <= mask.endTime + 0.05;
+        const inNowTime =
+          now >= mask.startTime - 0.05 && now <= mask.endTime + 0.05;
+        if (
+          isVideo &&
+          media instanceof HTMLVideoElement &&
+          !inVidTime &&
+          !inNowTime
+        ) {
+          return;
+        }
 
         const dx = mask.x * scaleX;
         const dy = mask.y * scaleY;
@@ -84,8 +108,8 @@ export function usePixelationCanvas({
         const bw = Math.max(1, Math.floor(mask.width / pixelSize));
         const bh = Math.max(1, Math.floor(mask.height / pixelSize));
 
-        offscreen.width = bw;
-        offscreen.height = bh;
+        if (offscreen.width !== bw) offscreen.width = bw;
+        if (offscreen.height !== bh) offscreen.height = bh;
 
         try {
           offCtx.drawImage(
@@ -108,9 +132,7 @@ export function usePixelationCanvas({
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(offscreen, 0, 0, bw, bh, dx, dy, dw, dh);
           ctx.restore();
-        } catch {
-          // Ignore canvas tainted errors if they occur
-        }
+        } catch {}
       });
     };
 
@@ -118,5 +140,14 @@ export function usePixelationCanvas({
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [isVideo, canvasRef, playerRef, masksRef]);
+  }, [
+    isVideo,
+    canvasRef,
+    playerRef,
+    masksRef,
+    lastScrubTimeRef,
+    selectedMaskId,
+    isPaused,
+    isFrameLoading,
+  ]);
 }

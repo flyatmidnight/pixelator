@@ -1,12 +1,15 @@
 import { Cut, BoundingBox, PixelateScale } from "@/utils/types";
+import { getCoalescedCuts } from "@/utils/media";
 
 /**
- * Calculates cumulative cut duration up to a given original timestamp.
+ * Calculates cumulative cut duration up to a given original timestamp,
+ * correctly coalescing any overlapping cut intervals.
  */
 export function computeCutOffset(originalTime: number, cuts: Cut[]): number {
-  const sortedCuts = [...cuts].sort((a, b) => a.startTime - b.startTime);
+  if (!cuts || cuts.length === 0) return 0;
+  const coalesced = getCoalescedCuts(cuts, 0);
   let cutSoFar = 0;
-  for (const cut of sortedCuts) {
+  for (const cut of coalesced) {
     if (cut.endTime <= originalTime) {
       cutSoFar += cut.endTime - cut.startTime;
     } else if (cut.startTime < originalTime) {

@@ -190,7 +190,6 @@ export const TimelineRuler = memo(function TimelineRuler({
           );
         })}
 
-        {/* Major ticks with text */}
         {majorMarkers.map((m) => {
           const isAtStart = m === 0;
           const pxToEnd = (duration - m) / timePerPixel;

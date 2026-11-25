@@ -15,7 +15,6 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
   const processFile = useCallback((file: File | null | undefined) => {
     if (!file) return;
 
-    // Deduplicate rapid successive events
     const key = `${file.name}-${file.size}-${file.lastModified}`;
     if (lastFileKey.current === key) return;
     lastFileKey.current = key;
@@ -44,13 +43,11 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
     };
 
     const pending =
-      window.__pixelatorPending ||
-      (input.files && input.files.length > 0 ? input.files[0] : null);
+      input.files && input.files.length > 0 ? input.files[0] : null;
 
     if (pending) {
       processFile(pending);
       resetInput(input);
-      window.__pixelatorPending = null;
     }
 
     const captureFromInput = () => {

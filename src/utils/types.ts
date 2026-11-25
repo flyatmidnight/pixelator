@@ -12,8 +12,6 @@ import type {
   ButtonHTMLAttributes,
 } from "react";
 
-// Geometry & Primitive Types
-
 export interface Point {
   x: number;
   y: number;
@@ -47,11 +45,6 @@ export interface PixelateScale {
   sh: number;
 }
 
-export interface PanPosition {
-  clientX: number;
-  scrollLeft: number;
-}
-
 export type RegionDragHandle = "start" | "end" | "both" | "create";
 
 export type ResizeHandleType =
@@ -60,11 +53,21 @@ export type ResizeHandleType =
 export type MediaElement =
   HTMLVideoElement | HTMLImageElement | null | undefined;
 
-// Domain Entity Types
+export interface TrackedMediaElement extends HTMLVideoElement {
+  __isTimelineDragging?: boolean;
+  __wasPlayingPriorToSeek?: boolean;
+  __isTransitioning?: boolean;
+  __draggingCutId?: string | null;
+  __delegatedSeek?: ((time: number, isDrag?: boolean) => void) | null;
+  __isPlaybackEnded?: boolean;
+  __prewarmStartTime?: number;
+  __prewarmTarget?: number;
+  __directSeekStartTime?: number;
+}
 
 export type MaskType = "pixelate" | "color";
 
-export interface MaskVisualSettings {
+interface MaskVisualSettings {
   type: MaskType;
   color?: string;
   radius?: number;
@@ -103,8 +106,6 @@ export type Marker = {
   time: number;
 };
 
-// Store & Utility Types
-
 export interface RetryOptions {
   maxRetries?: number;
   baseDelayMs?: number;
@@ -117,6 +118,9 @@ export interface HardwareCapabilityResult {
   isHardwareConstrained: boolean;
   bitrateMbps: number;
   duration?: number;
+  needsProxy?: boolean;
+  width?: number;
+  height?: number;
 }
 
 export interface EditorStoreState {
@@ -137,11 +141,15 @@ export interface EditorStoreState {
   selfHealingProgress: number | null;
   zoom: number;
   isHardwareConstrained: boolean;
+  videoKeyframes: number[] | null;
   needsTranscode: boolean;
   originalBitrateMbps: number | null;
   originalFps: number | null;
   proxyBitrateMbps: number | null;
   proxyFps: number | null;
+  isTranscodeCancelled?: boolean;
+  transcodeReason?: string | null;
+  isProcessing?: boolean;
   set: (partial: Partial<EditorStoreState>) => void;
   setMasks: (arg: SetStateAction<Mask[]>) => void;
   setCuts: (arg: SetStateAction<Cut[]>) => void;
@@ -154,8 +162,6 @@ export interface EditorStoreState {
 }
 
 export type ActiveSettings = Partial<MaskVisualSettings>;
-
-// UI Component Props
 
 export type ButtonProps<E extends ElementType = "button"> = {
   as?: E;
@@ -175,16 +181,8 @@ export interface LoadingOverlayProps {
   progress: number | null;
 }
 
-// Editor & Transcoder Props
-
 export interface VideoUploaderProps {
   onUpload: (file: File) => void;
-}
-
-declare global {
-  interface Window {
-    __pixelatorPending?: File | null;
-  }
 }
 
 export type TranscoderStatus = "checking" | "transcoding" | "done" | "error";
@@ -210,16 +208,19 @@ export interface ControlBarProps {
   isVideo: boolean;
   togglePlay: () => void;
   isPaused: boolean;
+  isFrameLoading?: boolean;
   timeDisplayRef: RefObject<HTMLDivElement>;
   processing: boolean;
   progress?: number;
   outputUrl: string | null;
-  handleProcess: (quality?: "standard" | "original") => void;
-  isCinema: boolean;
-  onEnterCinema: () => void;
-  onExitCinema: () => void;
+  setOutputUrl?: (url: string | null) => void;
+  handleProcess: (quality?: "standard" | "original") => Promise<string | null>;
+  cancelProcess?: () => void;
+  isFullscreen: boolean;
   loaded?: boolean;
   hasEdits?: boolean;
+  hardwareError?: boolean;
+  playerRef?: RefObject<HTMLVideoElement | HTMLImageElement | null>;
 }
 
 export interface TopMenuBarProps {
@@ -240,6 +241,9 @@ export interface WorkspaceAreaProps {
   videoUrl: string;
   isPaused: boolean;
   setIsPaused: (val: boolean) => void;
+  isFrameLoading?: boolean;
+  setIsFrameLoading?: (val: boolean) => void;
+  duration?: number;
   setDuration: (val: number) => void;
   updateVideoRect: () => void;
   initializeMediaLayout: () => void;
@@ -264,7 +268,8 @@ export interface WorkspaceAreaProps {
     id: string,
     type: ResizeHandleType,
   ) => void;
-  isCinema?: boolean;
+  isFullscreen?: boolean;
+  lastScrubTimeRef?: MutableRefObject<number | undefined>;
 }
 
 export interface CropOverlayProps {
@@ -272,6 +277,7 @@ export interface CropOverlayProps {
   playerRef: RefObject<HTMLVideoElement | HTMLImageElement | null>;
   isCropLocked: boolean;
   isPaused: boolean;
+  isFullscreen?: boolean;
   handleCropMouseDown: (e: PointerEvent<HTMLDivElement>) => void;
   handleCropResizeStart: (
     e: PointerEvent<HTMLDivElement>,
@@ -302,6 +308,8 @@ export interface MasksOverlayProps {
   selectedMaskId: string | null;
   setSelectedMaskId: (id: string | null) => void;
   setMasks: Dispatch<SetStateAction<Mask[]>>;
+  lastScrubTimeRef?: MutableRefObject<number | undefined>;
+  isFrameLoading?: boolean;
   handleMouseDown: (e: PointerEvent<HTMLDivElement>, directMask?: Mask) => void;
   handleResizeStart: (
     e: PointerEvent<HTMLDivElement>,
@@ -326,7 +334,7 @@ export interface SettingsOverlayProps {
   selectedMaskId: string | null;
 }
 
-export type SettingsLayout = "horizontal" | "vertical";
+type SettingsLayout = "horizontal" | "vertical";
 
 export interface SettingsState {
   isOpen: boolean;
@@ -368,8 +376,6 @@ export interface RangeControlProps {
   onChange: (value: number) => void;
   layout: SettingsLayout;
 }
-
-// Timeline Calculation & Utility Types
 
 export interface CalculateRulerTicksParams {
   duration: number;
@@ -435,12 +441,10 @@ export interface UseTimelineResizeResult {
   maxHeight: number;
 }
 
-// Timeline Component Props
-
 export interface TimelineProps {
   playerRef: MutableRefObject<HTMLVideoElement | null>;
   duration: number;
-  onEnterCinema?: () => void;
+  onEnterFullscreen?: () => void;
   lastScrubTimeRef: MutableRefObject<number | undefined>;
   selectedMaskId?: string | null;
   onSelectMask?: (maskId: string) => void;
@@ -543,8 +547,6 @@ export interface MaskTrackRowProps {
   mask: Mask;
   index: number;
   duration: number;
-  draggingMaskId: string | null;
-  masks: Mask[];
   startDrag: (
     e: PointerEvent<HTMLDivElement>,
     id: string,
@@ -554,8 +556,6 @@ export interface MaskTrackRowProps {
   isSelected?: boolean;
   onSelect?: (id: string) => void;
 }
-
-// Hook Props
 
 export interface UseProcessorProps {
   videoFile: File | null;
@@ -603,6 +603,10 @@ export interface UsePixelationCanvasProps {
   playerRef: RefObject<HTMLVideoElement | HTMLImageElement | null>;
   masksRef: MutableRefObject<Mask[]>;
   isVideo: boolean;
+  lastScrubTimeRef?: MutableRefObject<number | undefined>;
+  selectedMaskId?: string | null;
+  isPaused?: boolean;
+  isFrameLoading?: boolean;
 }
 
 export interface UseVideoSyncProps {
@@ -617,6 +621,8 @@ export interface UseVideoSyncProps {
   timeDisplayRef: RefObject<HTMLDivElement | null>;
   setIsPaused: Dispatch<SetStateAction<boolean>>;
   setHardwareError: Dispatch<SetStateAction<boolean>>;
+  setIsFrameLoading?: (loading: boolean) => void;
+  isFrameLoading?: boolean;
   lastScrubTimeRef?: MutableRefObject<number | undefined>;
 }
 
@@ -626,6 +632,7 @@ export interface UseEditorShortcutsProps {
   playerRef: RefObject<HTMLVideoElement | HTMLImageElement | null>;
   isVideo: boolean;
   duration: number;
+  processing?: boolean;
 }
 
 export interface UseTimelineVerticalFollowProps {
@@ -699,6 +706,7 @@ export interface UseProcessorResult {
   progress: number;
   outputUrl: string | null;
   setOutputUrl: Dispatch<SetStateAction<string | null>>;
-  handleProcess: (quality?: "standard" | "original") => Promise<void>;
+  handleProcess: (quality?: "standard" | "original") => Promise<string | null>;
+  cancelProcess?: () => void;
   selectedQuality?: "standard" | "original";
 }

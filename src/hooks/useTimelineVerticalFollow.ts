@@ -19,7 +19,6 @@ export function useTimelineVerticalFollow({
   const rafRef = useRef<number | null>(null);
   const prevCutsEnabledRef = useRef(cutsEnabled);
 
-  // Scroll to top when cuts are enabled
   useEffect(() => {
     if (!prevCutsEnabledRef.current && cutsEnabled) {
       requestAnimationFrame(() => {
@@ -35,7 +34,6 @@ export function useTimelineVerticalFollow({
     prevCutsEnabledRef.current = cutsEnabled;
   }, [cutsEnabled, scrollContainerRef]);
 
-  // Pause auto-follow during direct user interaction
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
@@ -50,14 +48,10 @@ export function useTimelineVerticalFollow({
     container.addEventListener("pointerdown", handleUserInteraction, {
       passive: true,
     });
-    container.addEventListener("touchstart", handleUserInteraction, {
-      passive: true,
-    });
 
     return () => {
       container.removeEventListener("wheel", handleUserInteraction);
       container.removeEventListener("pointerdown", handleUserInteraction);
-      container.removeEventListener("touchstart", handleUserInteraction);
     };
   }, [scrollContainerRef]);
 
@@ -148,7 +142,6 @@ export function useTimelineVerticalFollow({
     }
   }, [selectedMaskId, scrollContainerRef]);
 
-  // Auto-follow active track during playback
   useEffect(() => {
     const followLoop = () => {
       rafRef.current = requestAnimationFrame(followLoop);

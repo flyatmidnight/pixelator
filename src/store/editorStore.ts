@@ -25,11 +25,15 @@ const useBaseEditorStore = create<EditorStoreState>()(
       selfHealingProgress: null,
       zoom: 1,
       isHardwareConstrained: false,
+      videoKeyframes: null,
       needsTranscode: false,
       originalBitrateMbps: null,
       originalFps: null,
       proxyBitrateMbps: null,
       proxyFps: null,
+      isTranscodeCancelled: false,
+      transcodeReason: null,
+      isProcessing: false,
       set: (partial) => set((state) => ({ ...state, ...partial })),
       setMasks: (arg) =>
         set((state) => ({

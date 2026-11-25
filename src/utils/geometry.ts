@@ -123,15 +123,20 @@ export function hitTestMask(
 
 /**
  * Matches an aspect ratio string based on width and height.
+ * If original/source dimensions are provided, detects whether current dimensions
+ * match the original aspect ratio or are a Custom crop.
  */
 export function matchAspectRatio(
   mediaWidth: number,
   mediaHeight: number,
+  origWidth?: number,
+  origHeight?: number,
   tolerance: number = 0.05,
 ): string {
-  if (!mediaWidth || !mediaHeight) return "Original";
+  if (!mediaWidth || !mediaHeight || mediaWidth <= 1 || mediaHeight <= 1)
+    return "Original";
   const ratio = mediaWidth / mediaHeight;
-  let matched = "Original";
+  let matched = "Custom";
   let bestDiff = tolerance;
 
   for (const p of ASPECT_RATIO_PRESETS) {
@@ -141,12 +146,48 @@ export function matchAspectRatio(
       bestDiff = diff;
     }
   }
+
+  if (matched === "Custom") {
+    if (origWidth && origHeight && origWidth > 0 && origHeight > 0) {
+      const origRatio = origWidth / origHeight;
+      if (
+        Math.abs(ratio - origRatio) < tolerance ||
+        (Math.abs(mediaWidth - origWidth) < 5 &&
+          Math.abs(mediaHeight - origHeight) < 5)
+      ) {
+        matched = "Original";
+      }
+    } else {
+      matched = "Original";
+    }
+  }
+
   return matched;
 }
 
 /**
- * Calculates a centered crop box conforming to a specified aspect ratio.
+ * Resolves an aspect ratio (preset name, "w:h" string, or number) to a numeric float ratio.
  */
+export function parseAspectRatioValue(
+  aspectRatio: string | number,
+  fallbackRatio = 1,
+): number {
+  if (typeof aspectRatio === "number") {
+    return aspectRatio > 0 ? aspectRatio : fallbackRatio;
+  }
+  const preset = ASPECT_RATIO_PRESETS.find(
+    (p) => p.name.toLowerCase() === aspectRatio.toLowerCase(),
+  );
+  if (preset) {
+    return preset.val;
+  }
+  const [num, den] = aspectRatio.split(":").map(Number);
+  if (num && den && den > 0) {
+    return num / den;
+  }
+  return fallbackRatio;
+}
+
 export function calculateCenteredCropBox(
   mediaWidth: number,
   mediaHeight: number,
@@ -160,20 +201,7 @@ export function calculateCenteredCropBox(
     return { x: 0, y: 0, width: mediaWidth, height: mediaHeight };
   }
 
-  let ratioVal: number;
-  if (typeof aspectRatio === "number") {
-    ratioVal = aspectRatio;
-  } else {
-    const preset = ASPECT_RATIO_PRESETS.find(
-      (p) => p.name.toLowerCase() === aspectRatio.toLowerCase(),
-    );
-    if (preset) {
-      ratioVal = preset.val;
-    } else {
-      const [num, den] = aspectRatio.split(":").map(Number);
-      ratioVal = num && den ? num / den : mediaWidth / mediaHeight;
-    }
-  }
+  const ratioVal = parseAspectRatioValue(aspectRatio, mediaWidth / mediaHeight);
 
   let cw = mediaWidth;
   let ch = Math.round(cw / ratioVal);
@@ -220,4 +248,21 @@ export function calculateDrawingBox(start: Point, current: Point): BoundingBox {
     w: Math.abs(current.x - start.x),
     h: Math.abs(current.y - start.y),
   };
+}
+
+/**
+ * Determines whether a crop box effectively matches full frame bounds (within 4px tolerance).
+ */
+export function isFullFrameCrop(
+  cropBox: CropBox | null | undefined,
+  width: number,
+  height: number,
+): boolean {
+  if (!cropBox) return true;
+  return (
+    cropBox.x <= 2 &&
+    cropBox.y <= 2 &&
+    Math.abs(cropBox.width - width) <= 4 &&
+    Math.abs(cropBox.height - height) <= 4
+  );
 }

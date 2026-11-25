@@ -1,5 +1,16 @@
 import { memo } from "react";
+import { Loader2 } from "lucide-react";
 import { LoadingOverlayProps } from "@/utils/types";
+
+export function FrameLoadingIndicator() {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
+      <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-neutral-900/80 shadow-lg backdrop-blur-md sm:h-9 sm:w-9">
+        <Loader2 className="sm:h-4.5 sm:w-4.5 h-4 w-4 animate-spin text-white" />
+      </div>
+    </div>
+  );
+}
 
 export const LoadingOverlay = memo(function LoadingOverlay({
   message,

@@ -31,11 +31,12 @@ export function useEditorShortcuts({
   playerRef,
   isVideo,
   duration,
+  processing,
 }: UseEditorShortcutsProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Early exit if user is typing in a text input or textarea
-      if (isTextInputElement(e.target)) return;
+      // Early exit if processing generation or typing in a text input or textarea
+      if (processing || isTextInputElement(e.target)) return;
 
       const target = e.target;
       // Prevent focused button from double-toggling on Space
@@ -136,5 +137,5 @@ export function useEditorShortcuts({
       window.removeEventListener("keydown", handleKeyDown, true);
       window.removeEventListener("keyup", handleKeyUp, true);
     };
-  }, [togglePlay, isVideo, setMarkers, duration, playerRef]);
+  }, [togglePlay, isVideo, setMarkers, duration, playerRef, processing]);
 }

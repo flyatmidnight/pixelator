@@ -42,7 +42,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 3. **Add Markers**: Scrub through the video and press `M` (or **double-tap the top time scale** on mobile) to add timeline markers. Double-click a marker to remove it, or press `Shift+M` (**long-press the time scale** on mobile) to clear all markers.
 4. **Add Pixelation Masks**: With the framing locked, drag directly on the video to draw pixelation masks.
 5. **Trim & Cut**: Enable cuts on the timeline and drag regions to trim unwanted parts of your video.
-6. **Generate**: Click `GENERATE` to process your media entirely locally. Once finished, click `DOWNLOAD` to save the edited file.
+6. **Save**: Click `SAVE` to process and save your edited media entirely locally. Once finished, click `SAVE` to download the file to your device.
 
 ## Development Scripts
 

@@ -1,8 +1,9 @@
 import { memo } from "react";
 import { Lock, X } from "lucide-react";
 import { Button } from "@/components/common/Button";
+import { useEditorStore } from "@/store/editorStore";
 import { ResizeHandles } from "@/components/crop/ResizeHandles";
-import { getMediaDimensions } from "@/utils/media";
+import { getMediaDimensions, getMediaCurrentTime } from "@/utils/media";
 import { calculateMaskRadius } from "@/utils/processor";
 import { MasksOverlayProps } from "@/utils/types";
 
@@ -18,7 +19,19 @@ export const MasksOverlay = memo(function MasksOverlay({
   setMasks,
   handleMouseDown,
   handleResizeStart,
+  lastScrubTimeRef,
+  isFrameLoading,
 }: MasksOverlayProps) {
+  const { isProcessing, globalLoadingState, selfHealingState, needsTranscode } =
+    useEditorStore(
+      "isProcessing",
+      "globalLoadingState",
+      "selfHealingState",
+      "needsTranscode",
+    );
+  const isInteractionDisabled = Boolean(
+    isProcessing || globalLoadingState || selfHealingState || needsTranscode,
+  );
   if (!videoRect) return null;
 
   const media = playerRef.current;
@@ -33,6 +46,27 @@ export const MasksOverlay = memo(function MasksOverlay({
   return (
     <div ref={masksContainerRef}>
       {masks.map((mask, index) => {
+        let isNotReady = false;
+        let inMaskTime = true;
+        if (media instanceof HTMLVideoElement) {
+          const vidTime = getMediaCurrentTime(media);
+          isNotReady =
+            media.readyState < 2 || media.seeking || Boolean(isFrameLoading);
+
+          const ct =
+            lastScrubTimeRef?.current !== undefined
+              ? lastScrubTimeRef.current
+              : vidTime;
+          const inVidTime =
+            vidTime >= mask.startTime - 0.05 && vidTime <= mask.endTime + 0.05;
+          const inCtTime =
+            ct >= mask.startTime - 0.05 && ct <= mask.endTime + 0.05;
+          inMaskTime = inVidTime || inCtTime;
+        }
+
+        const isVisible = !isNotReady && inMaskTime;
+        const isSelected =
+          isCropLocked && selectedMaskId === mask.id && !isInteractionDisabled;
         const dl = mask.x * sx;
         const dt = mask.y * sy;
         const dw = mask.width * sx;
@@ -45,22 +79,24 @@ export const MasksOverlay = memo(function MasksOverlay({
             className={`pixelator-mask group absolute touch-none border transition-colors ${
               isPaused
                 ? isCropLocked
-                  ? selectedMaskId === mask.id
+                  ? isSelected
                     ? "z-10 cursor-move border-blue-500"
                     : "cursor-move border-gray-500/60"
                   : "cursor-not-allowed border-gray-500/60"
                 : "border-transparent"
-            }`}
+            } ${isInteractionDisabled ? "pointer-events-none cursor-not-allowed" : ""}`}
             style={{
               left: dl,
               top: dt,
               width: dw,
               height: dh,
+              display: isVisible ? "block" : "none",
               borderRadius: `${calculateMaskRadius(dw, dh, mask.radius)}px`,
-              pointerEvents: isPaused ? "auto" : "none",
+              pointerEvents:
+                isPaused && !isInteractionDisabled ? "auto" : "none",
             }}
             onPointerDown={(e) => {
-              if (!isCropLocked) {
+              if (isInteractionDisabled || !isCropLocked) {
                 e.stopPropagation();
                 e.preventDefault();
                 return;
@@ -84,7 +120,7 @@ export const MasksOverlay = memo(function MasksOverlay({
                 <div className="pointer-events-none absolute left-1 top-1 rounded bg-blue-600 px-1 py-0.5 text-[9px] font-bold leading-none text-white opacity-90 shadow-sm">
                   {index + 1}
                 </div>
-                {isCropLocked && selectedMaskId === mask.id && (
+                {isSelected && !isInteractionDisabled && (
                   <Button
                     variant="none"
                     size="none"
@@ -107,7 +143,7 @@ export const MasksOverlay = memo(function MasksOverlay({
                     <X className="h-3 w-3" />
                   </Button>
                 )}
-                {isCropLocked && selectedMaskId === mask.id && (
+                {isSelected && !isInteractionDisabled && (
                   <ResizeHandles
                     color="blue"
                     width={dw}

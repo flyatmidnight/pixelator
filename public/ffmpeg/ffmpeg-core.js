@@ -39,7 +39,10 @@ var createFFmpegCore = (() => {
       Module["logger"]({ type: "stdout", message: message });
     }
     function printErr(message) {
-      if (!message.startsWith("Aborted(native code called abort())"))
+      if (
+        typeof message === "string" &&
+        !message.startsWith("Aborted(native code called abort())")
+      )
         Module["logger"]({ type: "stderr", message: message });
     }
     function exec(..._args) {
@@ -47,7 +50,11 @@ var createFFmpegCore = (() => {
       try {
         Module["_ffmpeg"](args.length, stringsToPtr(args));
       } catch (e) {
-        if (!e.message.startsWith("Aborted")) {
+        const msg =
+          e && typeof e === "object" && typeof e.message === "string"
+            ? e.message
+            : String(e);
+        if (!msg.startsWith("Aborted")) {
           throw e;
         }
       }

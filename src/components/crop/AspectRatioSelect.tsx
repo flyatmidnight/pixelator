@@ -31,13 +31,14 @@ export const AspectRatioSelect = memo(function AspectRatioSelect({
   const isVideo = useEditorStore(
     (s) => !s.videoFile || Boolean(s.videoFile.type?.startsWith("video/")),
   );
+  const isProcessing = useEditorStore((s) => s.isProcessing);
   const options = isVideo ? VIDEO_ASPECT_RATIOS : IMAGE_ASPECT_RATIOS;
 
   return (
     <select
       id="aspect-ratio-select"
       name="aspect-ratio"
-      disabled={isCropLocked}
+      disabled={isCropLocked || isProcessing}
       title={
         isCropLocked
           ? "Unlock crop to change aspect ratio"
@@ -46,14 +47,18 @@ export const AspectRatioSelect = memo(function AspectRatioSelect({
       value={aspectRatio}
       onChange={(e) => {
         const ratio = e.target.value;
-        let newCropBox: CropBox | undefined;
-        if (ratio !== "Custom" && playerRef.current) {
+        if (ratio === "Custom") {
+          setStore({ aspectRatio: ratio });
+          return;
+        }
+        let newCropBox: CropBox | null = null;
+        if (playerRef.current) {
           const { width: w, height: h } = getMediaDimensions(playerRef.current);
           newCropBox = calculateCenteredCropBox(w, h, ratio);
         }
         setStore({
           aspectRatio: ratio,
-          ...(newCropBox ? { cropBox: newCropBox } : {}),
+          cropBox: newCropBox,
         });
       }}
       className="h-6 w-full cursor-pointer appearance-none rounded-md border border-gray-700 bg-transparent px-1 pt-0.5 text-center text-[10px] font-medium leading-none text-gray-300 outline-none transition-colors hover:bg-[#25262b] hover:text-white focus:border-blue-500 disabled:cursor-not-allowed disabled:border-gray-800 disabled:text-gray-500 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-gray-500 sm:h-7 sm:w-auto sm:px-1.5 sm:pt-0 sm:text-xs"

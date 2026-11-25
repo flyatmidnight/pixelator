@@ -8,12 +8,31 @@ import { MobileDrawer } from "./MobileDrawer";
 import { DesktopDropdown } from "./DesktopDropdown";
 
 export function SettingsOverlay({ selectedMaskId }: SettingsOverlayProps) {
-  const isCropLocked = useEditorStore((s) => s.isCropLocked);
-  const masksLength = useEditorStore((s) => s.masks.length);
+  const {
+    isCropLocked,
+    masks,
+    isProcessing,
+    globalLoadingState,
+    selfHealingState,
+  } = useEditorStore(
+    "isCropLocked",
+    "masks",
+    "isProcessing",
+    "globalLoadingState",
+    "selfHealingState",
+  );
   const isDesktop = useIsDesktop();
   const state = useSettingsState(selectedMaskId);
 
-  if (!isCropLocked || masksLength === 0) return null;
+  if (
+    !isCropLocked ||
+    masks.length === 0 ||
+    isProcessing ||
+    globalLoadingState ||
+    selfHealingState
+  ) {
+    return null;
+  }
 
   return (
     <div data-mask-settings className="contents">

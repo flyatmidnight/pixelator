@@ -8,10 +8,6 @@ import type {
 } from "@/utils/types";
 
 /**
- * Timeline, ruler, and playback marker calculations.
- */
-
-/**
  * Calculates a dynamic, human-friendly "nice" time interval using logarithmic progression.
  */
 export function getDynamicInterval(target: number): number {

@@ -1,6 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { getMediaCurrentTime, getMediaPaused } from "@/utils/media";
-import { UseTimelineSyncProps } from "@/utils/types";
+import {
+  getMediaCurrentTime,
+  getMediaPaused,
+  isPlaybackEnded,
+} from "@/utils/media";
+import { UseTimelineSyncProps, TrackedMediaElement } from "@/utils/types";
 import { useEditorStore } from "@/store/editorStore";
 
 export function useTimelineSync({
@@ -34,10 +38,17 @@ export function useTimelineSync({
 
     if (prevZoom === zoom) return;
 
+    const isVideoEnded = isPlaybackEnded(
+      player instanceof HTMLVideoElement ? player : null,
+      duration,
+    );
+
     const currentTime =
       lastScrubTimeRef.current !== undefined
         ? lastScrubTimeRef.current
-        : getMediaCurrentTime(player);
+        : isVideoEnded
+          ? duration
+          : getMediaCurrentTime(player);
     const playheadPct = Math.max(0, Math.min(1, currentTime / duration));
     const cw = scrollContainer.getBoundingClientRect().width;
     if (cw <= 0) return;
@@ -98,14 +109,62 @@ export function useTimelineSync({
         return;
 
       const isPaused = getMediaPaused(playerRef.current);
-      if (!isPaused && lastScrubTimeRef.current !== undefined) {
+
+      const isVideoEnded = isPlaybackEnded(
+        playerRef.current instanceof HTMLVideoElement
+          ? playerRef.current
+          : null,
+        duration,
+      );
+
+      const isUserDragging = Boolean(
+        playerRef.current instanceof HTMLVideoElement &&
+        (playerRef.current as TrackedMediaElement).__isTimelineDragging,
+      );
+
+      const isVideoPlaying =
+        !isPaused &&
+        playerRef.current instanceof HTMLVideoElement &&
+        !playerRef.current.seeking &&
+        !isUserDragging;
+
+      if (isVideoPlaying && lastScrubTimeRef?.current !== undefined) {
         lastScrubTimeRef.current = undefined;
       }
 
-      let targetTime = getMediaCurrentTime(playerRef.current);
-      if (lastScrubTimeRef.current !== undefined) {
-        targetTime = lastScrubTimeRef.current;
-      }
+      const targetTime =
+        lastScrubTimeRef.current !== undefined && !isVideoPlaying
+          ? isVideoEnded && lastScrubTimeRef.current >= duration - 0.005
+            ? duration
+            : lastScrubTimeRef.current
+          : isVideoEnded && !isUserDragging
+            ? duration
+            : draggingCutIdRef?.current && draggingCutTypeRef?.current
+              ? (() => {
+                  const c = cutsRef.current.find(
+                    (item) => item.id === draggingCutIdRef.current,
+                  );
+                  if (c) {
+                    return draggingCutTypeRef.current === "start"
+                      ? c.startTime
+                      : c.endTime;
+                  }
+                  return getMediaCurrentTime(playerRef.current);
+                })()
+              : draggingIdRef?.current && draggingTypeRef?.current
+                ? (() => {
+                    const m = masksRef.current.find(
+                      (item) => item.id === draggingIdRef.current,
+                    );
+                    if (m) {
+                      return draggingTypeRef.current === "start"
+                        ? m.startTime
+                        : m.endTime;
+                    }
+                    return getMediaCurrentTime(playerRef.current);
+                  })()
+                : getMediaCurrentTime(playerRef.current);
+
       const width = containerRef.current.getBoundingClientRect().width;
 
       let sl = 0;
@@ -226,20 +285,11 @@ export function useTimelineSync({
         );
         if (
           draggingCut &&
+          hasCutDragMovedRef?.current &&
           Math.abs(draggingCut.endTime - draggingCut.startTime) <=
             deleteThreshold
         ) {
-          if (
-            draggingCutTypeRef?.current === "start" ||
-            draggingCutTypeRef?.current === "end"
-          ) {
-            isCutDeleting = true;
-          } else if (
-            draggingCutTypeRef?.current === "create" &&
-            hasCutDragMovedRef?.current
-          ) {
-            isCutDeleting = true;
-          }
+          isCutDeleting = true;
         }
       }
 
@@ -298,36 +348,29 @@ export function useTimelineSync({
       if (playheadRef.current.style.transform !== targetTransform) {
         playheadRef.current.style.transform = targetTransform;
       }
-
       if (playheadRef.current.style.backgroundColor !== playheadColor) {
         playheadRef.current.style.backgroundColor = playheadColor;
       }
 
+      const sc = scrollContainerRef.current;
       if (
         newScrollLeft !== undefined &&
-        scrollContainerRef.current &&
-        scrollContainerRef.current.scrollLeft !== newScrollLeft
+        sc &&
+        sc.scrollLeft !== newScrollLeft
       ) {
-        scrollContainerRef.current.scrollLeft = newScrollLeft;
-      } else if (
-        zoom <= 1 &&
-        scrollContainerRef.current &&
-        scrollContainerRef.current.scrollLeft !== 0
-      ) {
-        scrollContainerRef.current.scrollLeft = 0;
+        sc.scrollLeft = newScrollLeft;
+      } else if (zoom <= 1 && sc && sc.scrollLeft !== 0) {
+        sc.scrollLeft = 0;
       }
 
       if (customScrollbarThumbRef.current) {
-        if (customScrollbarThumbRef.current.style.display !== thumbDisplay) {
-          customScrollbarThumbRef.current.style.display = thumbDisplay;
+        const thumb = customScrollbarThumbRef.current;
+        if (thumb.style.display !== thumbDisplay) {
+          thumb.style.display = thumbDisplay;
         }
         if (thumbDisplay === "block") {
-          if (customScrollbarThumbRef.current.style.left !== thumbLeft) {
-            customScrollbarThumbRef.current.style.left = thumbLeft;
-          }
-          if (customScrollbarThumbRef.current.style.width !== thumbWidth) {
-            customScrollbarThumbRef.current.style.width = thumbWidth;
-          }
+          if (thumb.style.left !== thumbLeft) thumb.style.left = thumbLeft;
+          if (thumb.style.width !== thumbWidth) thumb.style.width = thumbWidth;
         }
       }
     };

@@ -1,15 +1,15 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { FFmpeg } from "@ffmpeg/ffmpeg";
-import { fetchFile, toBlobURL } from "@ffmpeg/util";
+import { fetchFile } from "@ffmpeg/util";
 import type { UseProcessorProps, UseProcessorResult } from "@/utils/types";
 import { useEditorStore } from "@/store/editorStore";
-import { retry } from "@/utils/libs";
+import { processImageEdits } from "@/utils/imageExport";
+import { useFFmpegLoader } from "@/hooks/useFFmpegLoader";
 import {
-  computeCutOffset,
-  calculateEvenBounds,
-  calculatePixelateScale,
-  calculateMaskRadius,
-} from "@/utils/processor";
+  buildKeepSegments,
+  buildFilterGraph,
+  buildEncodingArgs,
+  normalizeFps,
+} from "@/utils/ffmpegBuilder";
 
 export function useProcessor({
   videoFile,
@@ -20,92 +20,60 @@ export function useProcessor({
   cropBox = null,
   isVideo = true,
 }: UseProcessorProps): UseProcessorResult {
-  const [loaded, setLoaded] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
   const [selectedQuality, setSelectedQuality] = useState<
     "standard" | "original"
   >("original");
-  const ffmpegRef = useRef<FFmpeg | null>(null);
-  const getFFmpeg = () => (ffmpegRef.current ??= new FFmpeg());
+
+  const outputsByQualityRef = useRef<{
+    standard?: string | null;
+    original?: string | null;
+  }>({});
   const videoDurationRef = useRef(0);
   const videoWidthRef = useRef(0);
   const videoHeightRef = useRef(0);
   const outputDurationRef = useRef(0);
-  const outputUrlRef = useRef<string | null>(null);
-  outputUrlRef.current = outputUrl;
   const isExecutingRef = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const execStartTimeRef = useRef(0);
+  const lastLoggedPctRef = useRef(-1);
 
   useEffect(() => {
     return () => {
-      if (outputUrlRef.current?.startsWith("blob:")) {
-        URL.revokeObjectURL(outputUrlRef.current);
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
       }
+      Object.values(outputsByQualityRef.current).forEach((u) => {
+        if (u?.startsWith("blob:")) URL.revokeObjectURL(u);
+      });
     };
   }, []);
 
-  const loadingPromiseRef = useRef<Promise<void> | null>(null);
-
-  const loadFFmpeg = useCallback(async () => {
-    const ffmpeg = getFFmpeg();
-    if (ffmpeg.loaded) {
-      setLoaded(true);
-      return;
-    }
-    if (loadingPromiseRef.current) {
-      return loadingPromiseRef.current;
-    }
-
-    loadingPromiseRef.current = (async () => {
-      const baseURL = `${window.location.origin}/ffmpeg`;
-
-      ffmpeg.on("log", ({ message }) => {
-        if (!isExecutingRef.current) return;
-        const match = message.match(/\btime=(\d+):(\d+):(\d+(?:\.\d+)?)/);
-        const totalDur = outputDurationRef.current || videoDurationRef.current;
-        if (match && totalDur > 0) {
-          const sec = +match[1] * 3600 + +match[2] * 60 + +match[3];
-          const pct = Math.min(99, Math.round((sec / totalDur) * 100));
-          setProgress((prev) => Math.max(prev, pct));
-        }
-      });
-
-      await retry(
-        async () => {
-          await ffmpeg.load({
-            coreURL: await toBlobURL(
-              `${baseURL}/ffmpeg-core.js`,
-              "text/javascript",
-            ),
-            wasmURL: await toBlobURL(
-              `${baseURL}/ffmpeg-core.wasm`,
-              "application/wasm",
-            ),
-            workerURL: await toBlobURL(
-              `${baseURL}/ffmpeg-core.worker.js`,
-              "text/javascript",
-            ),
-          });
-        },
-        {
-          maxRetries: 3,
-          baseDelayMs: 1000,
-          onRetry: (err, attempt) =>
-            console.warn(`FFmpeg load failed, retrying (${attempt}/3)...`, err),
-        },
-      );
-      setLoaded(true);
-    })().finally(() => {
-      loadingPromiseRef.current = null;
+  // Invalidate export cache whenever edits or source file change
+  useEffect(() => {
+    Object.values(outputsByQualityRef.current).forEach((u) => {
+      if (u?.startsWith("blob:")) URL.revokeObjectURL(u);
     });
+    outputsByQualityRef.current = {};
+    setOutputUrl(null);
+  }, [masks, cuts, cutsEnabled, cropBox, videoFile]);
 
-    return loadingPromiseRef.current;
+  const handleFFmpegLog = useCallback((message: string) => {
+    if (!isExecutingRef.current) return;
+    const match = message.match(/\btime=(\d+):(\d+):(\d+(?:\.\d+)?)/);
+    const totalDur = outputDurationRef.current || videoDurationRef.current;
+    if (match && totalDur > 0) {
+      const sec = +match[1] * 3600 + +match[2] * 60 + +match[3];
+      const pct = Math.min(99, Math.round((sec / totalDur) * 100));
+      setProgress((prev) => Math.max(prev, pct));
+    }
   }, []);
 
-  useEffect(() => {
-    loadFFmpeg();
-  }, [loadFFmpeg]);
+  const { loaded, ffmpegRef, getFFmpeg, loadFFmpeg } = useFFmpegLoader({
+    onLog: handleFFmpegLog,
+  });
 
   useEffect(() => {
     if (!processing) return;
@@ -118,14 +86,49 @@ export function useProcessor({
 
   const handleProcess = async (
     quality: "standard" | "original" = "original",
-  ) => {
-    if (!videoFile) return;
-    if (masks.length === 0 && (!cutsEnabled || cuts.length === 0) && !cropBox) {
+  ): Promise<string | null> => {
+    if (!videoFile) return null;
+    const isStandard = quality === "standard";
+    const hasCropChange = Boolean(
+      cropBox &&
+      (cropBox.x > 4 ||
+        cropBox.y > 4 ||
+        (videoWidthRef.current > 0 &&
+          Math.abs(cropBox.width - videoWidthRef.current) > 4) ||
+        (videoHeightRef.current > 0 &&
+          Math.abs(cropBox.height - videoHeightRef.current) > 4)),
+    );
+    const hasEdits =
+      masks.length > 0 || (cutsEnabled && cuts.length > 0) || hasCropChange;
+
+    const existing = outputsByQualityRef.current[quality];
+    if (existing) {
+      setSelectedQuality(quality);
+      setOutputUrl(existing);
+      return existing;
+    }
+
+    if (!hasEdits) {
+      if (isStandard && transcodedUrl) {
+        setSelectedQuality("standard");
+        setOutputUrl(transcodedUrl);
+        setProgress(100);
+        return transcodedUrl;
+      }
+      if (!isStandard) {
+        alert(
+          "Original video has no edits. Select Standard to download the converted stream, or add edits first.",
+        );
+        return null;
+      }
       alert("Please add at least one mask, cut, or crop.");
-      return;
+      return null;
     }
     setSelectedQuality(quality);
+    abortControllerRef.current = new AbortController();
+    const signal = abortControllerRef.current.signal;
     setProcessing(true);
+    useEditorStore.getState().set({ isProcessing: true });
     setProgress(0);
     setOutputUrl((prev) => {
       if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
@@ -151,91 +154,25 @@ export function useProcessor({
 
     if (!isVideo) {
       try {
-        const img = new Image();
-        const imgBlobUrl = URL.createObjectURL(videoFile);
-        img.src = imgBlobUrl;
-        await new Promise<void>((resolve, reject) => {
-          img.onload = () => {
-            URL.revokeObjectURL(imgBlobUrl);
-            resolve();
-          };
-          img.onerror = (err) => {
-            URL.revokeObjectURL(imgBlobUrl);
-            reject(err);
-          };
+        const dataUrl = await processImageEdits({
+          imageFile: videoFile,
+          masks,
+          cropBox,
         });
-
-        const canvas = document.createElement("canvas");
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("No 2d context");
-
-        ctx.drawImage(img, 0, 0);
-        ctx.imageSmoothingEnabled = false;
-
-        masks.forEach((m) => {
-          ctx.save();
-          const r = calculateMaskRadius(m.width, m.height, m.radius);
-          if (m.type === "color") {
-            ctx.fillStyle = m.color || "#ffffff";
-            if (r > 0) {
-              ctx.beginPath();
-              ctx.roundRect(m.x, m.y, m.width, m.height, r);
-              ctx.fill();
-            } else {
-              ctx.fillRect(m.x, m.y, m.width, m.height);
-            }
-          } else {
-            const { sw: sx, sh: sy } = calculatePixelateScale(
-              m.width,
-              m.height,
-              m.pixelSize,
-            );
-
-            const offscreen = document.createElement("canvas");
-            offscreen.width = sx;
-            offscreen.height = sy;
-            const offCtx = offscreen.getContext("2d");
-            if (!offCtx) {
-              ctx.restore();
-              return;
-            }
-
-            offCtx.drawImage(img, m.x, m.y, m.width, m.height, 0, 0, sx, sy);
-
-            if (r > 0) {
-              ctx.beginPath();
-              ctx.roundRect(m.x, m.y, m.width, m.height, r);
-              ctx.clip();
-            }
-            ctx.drawImage(offscreen, 0, 0, sx, sy, m.x, m.y, m.width, m.height);
-          }
-          ctx.restore();
-        });
-
-        let finalCanvas = canvas;
-        if (cropBox) {
-          finalCanvas = document.createElement("canvas");
-          finalCanvas.width = Math.max(1, Math.round(cropBox.width));
-          finalCanvas.height = Math.max(1, Math.round(cropBox.height));
-          finalCanvas
-            .getContext("2d")!
-            .drawImage(canvas, -Math.round(cropBox.x), -Math.round(cropBox.y));
-        }
-
-        const dataUrl = finalCanvas.toDataURL("image/jpeg", 0.95);
+        outputsByQualityRef.current[quality] = dataUrl;
         setOutputUrl(dataUrl);
         setProgress(100);
-      } catch (e) {
-        console.error(e);
+        return dataUrl;
+      } catch {
         alert("Error processing image.");
+        return null;
       } finally {
+        abortControllerRef.current = null;
         isExecutingRef.current = false;
         setProcessing(false);
+        useEditorStore.getState().set({ isProcessing: false });
         setProgress(0);
       }
-      return;
     }
 
     try {
@@ -266,15 +203,12 @@ export function useProcessor({
       probeVideo.src = URL.createObjectURL(inputSource);
       await new Promise<void>((resolve) => {
         probeVideo.onloadedmetadata = () => {
-          if (videoDurationRef.current <= 0) {
+          if (videoDurationRef.current <= 0)
             videoDurationRef.current = probeVideo.duration;
-          }
-          if (videoWidthRef.current <= 0) {
+          if (videoWidthRef.current <= 0)
             videoWidthRef.current = probeVideo.videoWidth;
-          }
-          if (videoHeightRef.current <= 0) {
+          if (videoHeightRef.current <= 0)
             videoHeightRef.current = probeVideo.videoHeight;
-          }
           resolve();
         };
         probeVideo.onerror = () => resolve();
@@ -283,9 +217,12 @@ export function useProcessor({
 
       // Probe audio stream
       let hasAudio = false;
+      let detectedAudioBitrate = 0;
       const detectAudioLog = ({ message }: { message: string }) => {
         if (/Stream.*Audio:/i.test(message) || /Audio:\s/i.test(message)) {
           hasAudio = true;
+          const match = message.match(/Audio:.*?,.*?,\s*(\d+)\s*kb\/s/);
+          if (match) detectedAudioBitrate = parseInt(match[1], 10);
         }
       };
       ffmpeg.on("log", detectAudioLog);
@@ -296,347 +233,141 @@ export function useProcessor({
       }
       ffmpeg.off("log", detectAudioLog);
 
-      let keepSegments: { start: number; end: number }[] = [];
-      if (cutsEnabled && cuts.length > 0) {
-        const sortedCuts = [...cuts].sort((a, b) => a.startTime - b.startTime);
-        let cursor = 0;
-        for (const cut of sortedCuts) {
-          if (cut.startTime > cursor + 0.05) {
-            keepSegments.push({ start: cursor, end: cut.startTime });
-          }
-          cursor = Math.max(cursor, cut.endTime);
-        }
-        const videoDur = videoDurationRef.current;
-        if (videoDur > 0 && cursor < videoDur - 0.05) {
-          keepSegments.push({ start: cursor, end: videoDur });
-        }
-      } else {
-        keepSegments = [{ start: 0, end: videoDurationRef.current || 1e9 }];
-      }
-      const cutDur = keepSegments.reduce(
-        (s, seg) => s + Math.max(0, seg.end - seg.start),
-        0,
+      const { keepSegments, outputDuration } = buildKeepSegments(
+        cuts,
+        cutsEnabled,
+        videoDurationRef.current,
       );
-      outputDurationRef.current =
-        cutsEnabled && cuts.length > 0 && cutDur > 0 && cutDur < 1e8
-          ? cutDur
-          : videoDurationRef.current;
+      outputDurationRef.current = outputDuration;
 
-      const filterParts: string[] = [];
-      let chainInput = "0:v";
-
-      // Select keep segments for cuts
-      if (keepSegments.length > 1) {
-        const selectExpr = keepSegments
-          .map((seg) => `between(t,${seg.start},${seg.end})`)
-          .join("+");
-        filterParts.push(
-          `[0:v]select='${selectExpr}',setpts=N/FRAME_RATE/TB[cutv]`,
-        );
-        chainInput = "cutv";
-      } else if (keepSegments.length === 1 && cutsEnabled && cuts.length > 0) {
-        const seg = keepSegments[0];
-        filterParts.push(
-          `[0:v]trim=start=${seg.start}:end=${seg.end},setpts=PTS-STARTPTS[trimv]`,
-        );
-        chainInput = "trimv";
-      }
-
-      const extraInputs: string[] = [];
-      let inputIndexCounter = 1;
-      const tmpCanvas = document.createElement("canvas");
-      const tmpCtx = tmpCanvas.getContext("2d", { willReadFrequently: true })!;
-
-      for (let idx = 0; idx < masks.length; idx++) {
-        const m = masks[idx];
-        const vw = videoWidthRef.current;
-        const vh = videoHeightRef.current;
-
-        const { x, y, w, h } = calculateEvenBounds(
-          m.x,
-          m.y,
-          m.width,
-          m.height,
-          vw,
-          vh,
-        );
-        if (w < 2 || h < 2) continue;
-
-        const chainOut = `ov${idx}`;
-        const { sw, sh } = calculatePixelateScale(w, h, m.pixelSize);
-        const radius = calculateMaskRadius(w, h, m.radius);
-        const hasRoundness = radius > 0;
-        const isColor = m.type === "color";
-        const activeCuts = cutsEnabled ? cuts : [];
-        const remappedStart =
-          m.startTime - computeCutOffset(m.startTime, activeCuts);
-        const remappedEnd = m.endTime - computeCutOffset(m.endTime, activeCuts);
-
-        // Color mask (no roundness): use drawbox
-        if (isColor && !hasRoundness) {
-          const ffmpegColor = (m.color || "#ffffff").replace("#", "0x");
-          filterParts.push(
-            `[${chainInput}]drawbox=x=${x}:y=${y}:w=${w}:h=${h}:color=${ffmpegColor}@1.0:t=fill:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
-          );
-          chainInput = chainOut;
-          continue;
-        }
-
-        // Color or pixelate mask with rounded corners: use PNG alpha overlay
-        if (isColor || hasRoundness) {
-          tmpCanvas.width = w;
-          tmpCanvas.height = h;
-          tmpCtx.clearRect(0, 0, w, h);
-          if (isColor) {
-            tmpCtx.fillStyle = m.color || "#ffffff";
-            tmpCtx.beginPath();
-            tmpCtx.roundRect(0, 0, w, h, radius);
-            tmpCtx.fill();
-          } else {
-            tmpCtx.fillStyle = "black";
-            tmpCtx.fillRect(0, 0, w, h);
-            tmpCtx.fillStyle = "white";
-            tmpCtx.beginPath();
-            tmpCtx.roundRect(0, 0, w, h, radius);
-            tmpCtx.fill();
-          }
-
-          const blob = await new Promise<Blob>((resolve) =>
-            tmpCanvas.toBlob((b) => resolve(b!), "image/png"),
-          );
-          const arrayBuffer = await blob.arrayBuffer();
-          const fileName = `mask_${idx}.png`;
-          await ffmpeg.writeFile(fileName, new Uint8Array(arrayBuffer));
-          extraInputs.push("-loop", "1", "-i", fileName);
-          const inputId = inputIndexCounter++;
-
-          if (isColor) {
-            // Rounded color mask: overlay the color PNG with alpha mask
-            filterParts.push(
-              `[${chainInput}][${inputId}:v]overlay=x=${x}:y=${y}:shortest=1:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
-            );
-            chainInput = chainOut;
-            continue;
-          } else {
-            // Pixelate mask with roundness: use alpha-merge to clip to rounded rect
-            const sA = `sa${idx}`;
-            const sB = `sb${idx}`;
-            const crop = `cr${idx}`;
-            const down = `dn${idx}`;
-            const up = `up${idx}`;
-            filterParts.push(`[${chainInput}]split[${sA}][${sB}]`);
-            filterParts.push(`[${sA}]crop=${w}:${h}:${x}:${y}[${crop}]`);
-            filterParts.push(`[${crop}]scale=${sw}:${sh}[${down}]`);
-            filterParts.push(`[${down}]scale=${w}:${h}:flags=neighbor[${up}]`);
-            filterParts.push(`[${up}]format=rgba[up_rgba${idx}]`);
-            filterParts.push(
-              `[up_rgba${idx}][${inputId}:v]alphamerge[masked_patch${idx}]`,
-            );
-            filterParts.push(
-              `[${sB}][masked_patch${idx}]overlay=x=${x}:y=${y}:shortest=1:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
-            );
-            chainInput = chainOut;
-            continue;
-          }
-        }
-
-        const sA = `sa${idx}`;
-        const sB = `sb${idx}`;
-        const crop = `cr${idx}`;
-        const down = `dn${idx}`;
-        const up = `up${idx}`;
-
-        filterParts.push(`[${chainInput}]split[${sA}][${sB}]`);
-        filterParts.push(`[${sA}]crop=${w}:${h}:${x}:${y}[${crop}]`);
-        filterParts.push(`[${crop}]scale=${sw}:${sh}[${down}]`);
-        filterParts.push(`[${down}]scale=${w}:${h}:flags=neighbor[${up}]`);
-
-        filterParts.push(
-          `[${sB}][${up}]overlay=x=${x}:y=${y}:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
-        );
-
-        chainInput = chainOut;
-      }
-
-      if (cropBox) {
-        let cx = cropBox.x;
-        let cy = cropBox.y;
-        let cw = cropBox.width;
-        let ch = cropBox.height;
-
-        const vw = videoWidthRef.current;
-        const vh = videoHeightRef.current;
-
-        if (vw > 0 && vh > 0) {
-          if (cx < 0) {
-            cw += cx;
-            cx = 0;
-          }
-          if (cy < 0) {
-            ch += cy;
-            cy = 0;
-          }
-          if (cx + cw > vw) {
-            cw = vw - cx;
-          }
-          if (cy + ch > vh) {
-            ch = vh - cy;
-          }
-        }
-
-        if (cw >= 2 && ch >= 2) {
-          cx = Math.max(0, Math.round(cx / 2) * 2);
-          cy = Math.max(0, Math.round(cy / 2) * 2);
-          cw = Math.max(2, Math.round(cw / 2) * 2);
-          ch = Math.max(2, Math.round(ch / 2) * 2);
-
-          if (vw > 0 && vh > 0) {
-            if (cx + cw > vw) {
-              cw = Math.max(2, Math.floor((vw - cx) / 2) * 2);
-              if (cx + cw > vw) cx = Math.max(0, Math.floor((vw - cw) / 2) * 2);
-            }
-            if (cy + ch > vh) {
-              ch = Math.max(2, Math.floor((vh - cy) / 2) * 2);
-              if (cy + ch > vh) cy = Math.max(0, Math.floor((vh - ch) / 2) * 2);
-            }
-          }
-
-          filterParts.push(
-            `[${chainInput}]crop=${cw}:${ch}:${cx}:${cy}[cropout]`,
-          );
-          chainInput = "cropout";
-        }
-      }
-
-      filterParts.push(
-        `[${chainInput}]scale=trunc(iw/2)*2:trunc(ih/2)*2[outv]`,
+      const { originalFps, proxyFps, originalBitrateMbps } =
+        useEditorStore.getState();
+      const targetFps = normalizeFps(
+        isStandard ? proxyFps || originalFps : originalFps,
       );
 
-      let audioMapArg: string | null =
-        hasAudio || !cutsEnabled || cuts.length === 0 ? "0:a?" : null;
+      const { filterComplex, extraInputs, audioMapArg } =
+        await buildFilterGraph({
+          ffmpeg,
+          masks,
+          cuts,
+          cutsEnabled,
+          cropBox,
+          videoWidth: videoWidthRef.current,
+          videoHeight: videoHeightRef.current,
+          keepSegments,
+          hasAudio,
+        });
+
+      let videoBitrateMbps =
+        originalBitrateMbps && originalBitrateMbps > 0
+          ? originalBitrateMbps
+          : inputSource.size > 0 && videoDurationRef.current > 0
+            ? (inputSource.size * 8) / (videoDurationRef.current * 1_000_000)
+            : null;
       if (
-        hasAudio &&
-        cutsEnabled &&
-        cuts.length > 0 &&
-        keepSegments.length > 0
+        videoBitrateMbps &&
+        cropBox &&
+        videoWidthRef.current > 0 &&
+        videoHeightRef.current > 0
       ) {
-        if (keepSegments.length === 1) {
-          const seg = keepSegments[0];
-          filterParts.push(
-            `[0:a]atrim=start=${seg.start}:end=${seg.end},asetpts=PTS-STARTPTS[outa]`,
+        const aR =
+          (cropBox.width * cropBox.height) /
+          (videoWidthRef.current * videoHeightRef.current);
+        if (aR > 0 && aR < 0.98)
+          videoBitrateMbps = parseFloat(
+            (videoBitrateMbps * Math.pow(aR, 0.75)).toFixed(1),
           );
-        } else {
-          // Use aselect+asetpts instead of atrim+aconcat
-          const audioSelectExpr = keepSegments
-            .map((seg) => `between(t,${seg.start},${seg.end})`)
-            .join("+");
-          filterParts.push(
-            `[0:a]aselect='${audioSelectExpr}',asetpts=N/SR/TB[outa]`,
-          );
-        }
-        audioMapArg = "[outa]";
       }
 
-      const hasCutProcessing = filterParts.length > 0;
-      const filterStr = hasCutProcessing
-        ? filterParts.join(";")
-        : "[0:v]scale=trunc(iw/2)*2:trunc(ih/2)*2[outv]";
-
-      const execArgs = [
-        "-filter_threads",
-        "1",
-        "-filter_complex_threads",
-        "1",
-        "-i",
+      const execArgs = buildEncodingArgs({
         inputName,
-        ...extraInputs,
-        "-filter_complex",
-        filterStr,
-        "-map",
-        "[outv]",
-      ];
-      if (audioMapArg) {
-        execArgs.push("-map", audioMapArg);
-      }
-      const standardFps =
-        useEditorStore.getState().proxyFps ||
-        Math.min(useEditorStore.getState().originalFps || 30, 30);
-
-      execArgs.push(
-        "-c:v",
-        "libx264",
-        "-crf",
-        isStandard ? "23" : "18",
-        ...(isStandard ? ["-r", `${standardFps}`] : []),
-        "-preset",
-        isStandard ? "superfast" : "ultrafast",
-        "-pix_fmt",
-        "yuv420p",
-      );
-      if (audioMapArg) {
-        execArgs.push(
-          ...(audioMapArg === "[outa]"
-            ? ["-c:a", "aac", "-b:a", "192k"]
-            : ["-c:a", "copy"]),
-        );
-      }
-      execArgs.push(outputName);
-
-      // Watchdog timeout
-      let execDone = false;
-      const watchdogTimer = setTimeout(
-        () => {
-          if (!execDone)
-            console.warn(
-              "[FFmpeg] Warning: exec has been running for >10 minutes",
-            );
-        },
-        10 * 60 * 1000,
-      );
+        outputName,
+        extraInputs,
+        filterComplex,
+        audioMapArg,
+        isStandard,
+        targetFps,
+        videoBitrateMbps,
+        audioBitrateKbps: detectedAudioBitrate,
+      });
 
       setProgress(0);
+      execStartTimeRef.current = performance.now();
+      lastLoggedPctRef.current = -1;
       isExecutingRef.current = true;
-      const ret = await ffmpeg.exec(execArgs);
+      const ret = await ffmpeg.exec(execArgs, undefined, { signal });
       isExecutingRef.current = false;
-      execDone = true;
-      clearTimeout(watchdogTimer);
+
+      if (signal.aborted) return null;
 
       setProgress(100);
 
       let data: Uint8Array | string;
       try {
         data = await ffmpeg.readFile(outputName);
-      } catch {
+      } catch (readErr) {
+        console.error("[useProcessor ReadFile Error]", readErr);
+        if (signal.aborted) return null;
         throw new Error(`FFmpeg exec failed with code ${ret}`);
       }
 
       const url = URL.createObjectURL(
         new Blob([data as unknown as BlobPart], { type: "video/mp4" }),
       );
-      setOutputUrl((prev) => {
-        if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
-        return url;
-      });
-    } catch (e) {
-      console.error(e);
+      outputsByQualityRef.current[quality] = url;
+      setOutputUrl(url);
+      return url;
+    } catch (processErr) {
+      if (
+        signal?.aborted ||
+        (processErr instanceof Error && processErr.name === "AbortError")
+      ) {
+        return null;
+      }
+      console.error("[useProcessor Fatal Error]", processErr);
       alert("Error processing video.");
+      return null;
     } finally {
+      abortControllerRef.current = null;
       isExecutingRef.current = false;
       setProcessing(false);
+      useEditorStore.getState().set({ isProcessing: false });
       setProgress(0);
       outputDurationRef.current = 0;
       try {
-        if (ffmpegRef.current) {
+        if (ffmpegRef.current && ffmpegRef.current.loaded) {
           const ffmpeg = ffmpegRef.current;
-          await ffmpeg.deleteFile("input.mp4");
-          await ffmpeg.deleteFile("output.mp4");
+          await ffmpeg.deleteFile("input.mp4").catch(() => {});
+          await ffmpeg.deleteFile("output.mp4").catch(() => {});
           for (let i = 0; i < masks.length; i++) {
             await ffmpeg.deleteFile(`mask_${i}.png`).catch(() => {});
           }
         }
       } catch {}
     }
+    return null;
   };
+
+  const cancelProcess = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    if (ffmpegRef.current) {
+      try {
+        ffmpegRef.current.terminate();
+      } catch {
+        /* ignore */
+      }
+      ffmpegRef.current = null;
+    }
+    isExecutingRef.current = false;
+    setProcessing(false);
+    useEditorStore.getState().set({ isProcessing: false });
+    setProgress(0);
+    outputDurationRef.current = 0;
+  }, [ffmpegRef]);
 
   return {
     loaded,
@@ -645,6 +376,7 @@ export function useProcessor({
     outputUrl,
     setOutputUrl,
     handleProcess,
+    cancelProcess,
     selectedQuality,
   };
 }

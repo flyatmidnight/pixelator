@@ -1,13 +1,18 @@
 import { useEffect, useRef } from "react";
 import { useEditorStore } from "@/store/editorStore";
 import { formatDuration } from "@/utils/formatters";
+import {
+  isTransientVideoPause,
+  TrackedMediaElement,
+  getOutputTimeAfterCuts,
+  isPlaybackEnded,
+} from "@/utils/media";
 import { UseVideoSyncProps } from "@/utils/types";
 
 interface TimeElementsCache {
   container: HTMLElement | null;
   currentEl: HTMLElement | null;
   totalEl: HTMLElement | null;
-  expectedEl: HTMLElement | null;
 }
 
 export function useVideoSync({
@@ -22,14 +27,17 @@ export function useVideoSync({
   timeDisplayRef,
   setIsPaused,
   setHardwareError,
+  setIsFrameLoading,
+  isFrameLoading,
   lastScrubTimeRef,
 }: UseVideoSyncProps) {
   const hardwareErrorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isFrameLoadingRef = useRef(isFrameLoading);
+  isFrameLoadingRef.current = isFrameLoading;
   const timeElementsCacheRef = useRef<TimeElementsCache>({
     container: null,
     currentEl: null,
     totalEl: null,
-    expectedEl: null,
   });
 
   useEffect(() => {
@@ -38,8 +46,7 @@ export function useVideoSync({
       return;
     }
 
-    const video = playerRef.current;
-    if (!video || !(video instanceof HTMLVideoElement)) return;
+    let attachedVideo: HTMLVideoElement | null = null;
 
     const clearWatchdog = () => {
       if (hardwareErrorTimeoutRef.current) {
@@ -52,24 +59,45 @@ export function useVideoSync({
       if (e?.target && playerRef.current && e.target !== playerRef.current) {
         return;
       }
+      const active = playerRef.current;
+      if (active instanceof HTMLVideoElement) {
+        (active as TrackedMediaElement).__isPlaybackEnded = false;
+      }
+      const isDragging = Boolean(
+        (active as TrackedMediaElement)?.__isTimelineDragging,
+      );
+      if (lastScrubTimeRef && !isDragging) {
+        lastScrubTimeRef.current = undefined;
+      }
       setIsPaused(false);
       clearWatchdog();
     };
 
     const handlePause = (e?: Event) => {
+      clearWatchdog();
       if (e?.target && playerRef.current && e.target !== playerRef.current) {
         return;
       }
+      const active = playerRef.current;
+      if (!(active instanceof HTMLVideoElement)) return;
+      if (isTransientVideoPause(active)) {
+        return;
+      }
       setIsPaused(true);
-      clearWatchdog();
     };
+
+    const handleSeeking = () => {};
 
     const handleWaiting = (e?: Event) => {
       if (e?.target && playerRef.current && e.target !== playerRef.current) {
         return;
       }
+      const active = playerRef.current;
+      setIsFrameLoading?.(true);
       clearWatchdog();
-      if (video.paused) return;
+      if (!(active instanceof HTMLVideoElement)) return;
+
+      if (active.paused || active.seeking) return;
 
       const currentStore = useEditorStore.getState();
       if (currentStore.selfHealingState || currentStore.needsTranscode) return;
@@ -77,15 +105,20 @@ export function useVideoSync({
       hardwareErrorTimeoutRef.current = setTimeout(() => {
         const store = useEditorStore.getState();
         if (store.selfHealingState || store.needsTranscode) return;
-        const active = playerRef.current;
+        const currentActive = playerRef.current;
         if (
-          active instanceof HTMLVideoElement &&
-          !active.paused &&
-          active.readyState < 3
+          currentActive instanceof HTMLVideoElement &&
+          !currentActive.paused &&
+          !currentActive.seeking &&
+          currentActive.readyState < 2
         ) {
           setHardwareError(true);
         }
-      }, 5000);
+      }, 8000);
+    };
+
+    const handleCanPlay = () => {
+      handleClearWaiting();
     };
 
     const handlePlaying = (e?: Event) => {
@@ -93,56 +126,94 @@ export function useVideoSync({
         return;
       }
       setIsPaused(false);
-      setHardwareError(false);
+      setIsFrameLoading?.(false);
       clearWatchdog();
     };
 
-    const handleClearWaiting = (e?: Event) => {
-      if (e?.target && playerRef.current && e.target !== playerRef.current) {
-        return;
-      }
+    const handleClearWaiting = () => {
       clearWatchdog();
+      setIsFrameLoading?.(false);
+    };
+
+    const handleSeeked = () => {
+      handleClearWaiting();
       const active = playerRef.current;
-      if (active instanceof HTMLVideoElement && active.readyState >= 3) {
-        setHardwareError(false);
+      if (active instanceof HTMLVideoElement) {
+        (active as TrackedMediaElement).__isPlaybackEnded = false;
+      }
+      const isDragging = Boolean(
+        (active as TrackedMediaElement)?.__isTimelineDragging,
+      );
+      if (lastScrubTimeRef && !isDragging) {
+        if (
+          !(active instanceof HTMLVideoElement) ||
+          (!active.paused &&
+            (lastScrubTimeRef.current === undefined ||
+              Math.abs(active.currentTime - lastScrubTimeRef.current) < 0.05))
+        ) {
+          lastScrubTimeRef.current = undefined;
+        }
       }
     };
 
     const handleError = (e?: Event) => {
+      clearWatchdog();
+      setIsFrameLoading?.(false);
       if (e?.target && playerRef.current && e.target !== playerRef.current) {
         return;
       }
-      if (video.error?.code === 3) return;
-      console.error(
-        "[VideoSync] Video error:",
-        video.error?.code,
-        video.error?.message,
-      );
     };
 
-    video.addEventListener("play", handlePlay);
-    video.addEventListener("pause", handlePause);
-    video.addEventListener("waiting", handleWaiting);
-    video.addEventListener("playing", handlePlaying);
-    video.addEventListener("seeked", handleClearWaiting);
-    video.addEventListener("canplay", handleClearWaiting);
-    video.addEventListener("canplaythrough", handleClearWaiting);
-    video.addEventListener("timeupdate", handleClearWaiting);
-    video.addEventListener("error", handleError);
+    const bindVideo = (target: HTMLVideoElement) => {
+      if (attachedVideo === target) return;
+      if (attachedVideo) {
+        attachedVideo.removeEventListener("play", handlePlay);
+        attachedVideo.removeEventListener("pause", handlePause);
+        attachedVideo.removeEventListener("seeking", handleSeeking);
+        attachedVideo.removeEventListener("waiting", handleWaiting);
+        attachedVideo.removeEventListener("playing", handlePlaying);
+        attachedVideo.removeEventListener("seeked", handleSeeked);
+        attachedVideo.removeEventListener("canplay", handleCanPlay);
+        attachedVideo.removeEventListener("canplaythrough", handleClearWaiting);
+        attachedVideo.removeEventListener("timeupdate", handleClearWaiting);
+        attachedVideo.removeEventListener("error", handleError);
+      }
+      clearWatchdog();
+      attachedVideo = target;
+      (target as TrackedMediaElement).__isPlaybackEnded = false;
+      target.addEventListener("play", handlePlay);
+      target.addEventListener("pause", handlePause);
+      target.addEventListener("seeking", handleSeeking);
+      target.addEventListener("waiting", handleWaiting);
+      target.addEventListener("playing", handlePlaying);
+      target.addEventListener("seeked", handleSeeked);
+      target.addEventListener("canplay", handleCanPlay);
+      target.addEventListener("canplaythrough", handleClearWaiting);
+      target.addEventListener("timeupdate", handleClearWaiting);
+      target.addEventListener("error", handleError);
+    };
 
-    const totalFormatted = formatDuration(duration, duration);
-    let expectedText = "";
-    if (cutsEnabled && cuts.length > 0) {
-      let totalCutTime = 0;
-      for (let i = 0; i < cuts.length; i++) {
-        const span = Math.abs(cuts[i].endTime - cuts[i].startTime);
-        if (span > 1e-4) totalCutTime += span;
-      }
-      if (totalCutTime > 0) {
-        const expectedDuration = Math.max(0, duration - totalCutTime);
-        expectedText = `(~${formatDuration(expectedDuration, duration)})`;
-      }
+    if (playerRef.current instanceof HTMLVideoElement) {
+      bindVideo(playerRef.current);
     }
+
+    const {
+      outputTime: initialOutputTime,
+      outputDuration: initialOutputDuration,
+    } = getOutputTimeAfterCuts(
+      lastScrubTimeRef?.current ?? 0,
+      cuts,
+      cutsEnabled,
+      duration,
+    );
+    const totalFormatted = formatDuration(
+      initialOutputDuration,
+      initialOutputDuration,
+    );
+    const initialCurrentFormatted = formatDuration(
+      initialOutputTime,
+      initialOutputDuration,
+    );
 
     const syncStaticTimeDisplays = (container: HTMLElement) => {
       if (timeElementsCacheRef.current.container !== container) {
@@ -150,15 +221,14 @@ export function useVideoSync({
           container,
           currentEl: container.querySelector(".current-time"),
           totalEl: container.querySelector(".total-time"),
-          expectedEl: container.querySelector(".expected-time"),
         };
       }
-      const { totalEl, expectedEl } = timeElementsCacheRef.current;
+      const { currentEl, totalEl } = timeElementsCacheRef.current;
       if (totalEl && totalEl.textContent !== totalFormatted) {
         totalEl.textContent = totalFormatted;
       }
-      if (expectedEl && expectedEl.textContent !== expectedText) {
-        expectedEl.textContent = expectedText;
+      if (currentEl && currentEl.textContent !== initialCurrentFormatted) {
+        currentEl.textContent = initialCurrentFormatted;
       }
     };
 
@@ -173,13 +243,43 @@ export function useVideoSync({
         const videoElement = playerRef.current;
         if (!(videoElement instanceof HTMLVideoElement)) return;
 
-        if (!videoElement.paused && lastScrubTimeRef?.current !== undefined) {
+        if (videoElement !== attachedVideo) {
+          bindVideo(videoElement);
+        }
+
+        if (
+          !videoElement.paused &&
+          videoElement.readyState >= 3 &&
+          !videoElement.seeking
+        ) {
+          clearWatchdog();
+        }
+
+        const isVideoEnded = isPlaybackEnded(
+          videoElement,
+          duration,
+          lastScrubTimeRef?.current,
+        );
+
+        const isUserDragging = Boolean(
+          (videoElement as TrackedMediaElement).__isTimelineDragging,
+        );
+
+        const isVideoPlaying =
+          !videoElement.paused && !videoElement.seeking && !isUserDragging;
+
+        if (isVideoPlaying && lastScrubTimeRef?.current !== undefined) {
           lastScrubTimeRef.current = undefined;
         }
+
         const ct =
-          lastScrubTimeRef?.current !== undefined
-            ? lastScrubTimeRef.current
-            : videoElement.currentTime;
+          lastScrubTimeRef?.current !== undefined && !isVideoPlaying
+            ? isVideoEnded && lastScrubTimeRef.current >= duration - 0.005
+              ? duration
+              : lastScrubTimeRef.current
+            : isVideoEnded && !isUserDragging
+              ? duration
+              : videoElement.currentTime;
 
         if (
           videoElement.duration &&
@@ -194,24 +294,45 @@ export function useVideoSync({
           if (timeElementsCacheRef.current.container !== container) {
             syncStaticTimeDisplays(container);
           }
-          const { currentEl } = timeElementsCacheRef.current;
+          const { currentEl, totalEl } = timeElementsCacheRef.current;
+          const { outputTime, outputDuration: liveOutputDuration } =
+            getOutputTimeAfterCuts(ct, cuts, cutsEnabled, duration);
           if (currentEl) {
-            const currentFormatted = formatDuration(ct, duration);
+            const currentFormatted = formatDuration(
+              outputTime,
+              liveOutputDuration,
+            );
             if (currentEl.textContent !== currentFormatted) {
               currentEl.textContent = currentFormatted;
+            }
+          }
+          if (totalEl) {
+            const liveTotalFormatted = formatDuration(
+              liveOutputDuration,
+              liveOutputDuration,
+            );
+            if (totalEl.textContent !== liveTotalFormatted) {
+              totalEl.textContent = liveTotalFormatted;
             }
           }
         }
 
         if (masksContainerRef.current) {
           const maskElements = masksContainerRef.current.children;
+          const isNotReady =
+            Boolean(isFrameLoadingRef.current) ||
+            videoElement.seeking ||
+            videoElement.readyState < 2;
+
           masksRef.current.forEach((m, index) => {
             const el = maskElements[index] as HTMLElement;
             if (el) {
+              const inMaskTime =
+                (ct >= m.startTime - 0.05 && ct <= m.endTime + 0.05) ||
+                (videoElement.currentTime >= m.startTime - 0.05 &&
+                  videoElement.currentTime <= m.endTime + 0.05);
               const targetDisplay =
-                ct >= m.startTime - 0.001 && ct <= m.endTime + 0.001
-                  ? "block"
-                  : "none";
+                !isNotReady && inMaskTime ? "block" : "none";
               if (el.style.display !== targetDisplay) {
                 el.style.display = targetDisplay;
               }
@@ -225,15 +346,18 @@ export function useVideoSync({
     rafId = requestAnimationFrame(updateDOM);
 
     return () => {
-      video.removeEventListener("play", handlePlay);
-      video.removeEventListener("pause", handlePause);
-      video.removeEventListener("waiting", handleWaiting);
-      video.removeEventListener("playing", handlePlaying);
-      video.removeEventListener("seeked", handleClearWaiting);
-      video.removeEventListener("canplay", handleClearWaiting);
-      video.removeEventListener("canplaythrough", handleClearWaiting);
-      video.removeEventListener("timeupdate", handleClearWaiting);
-      video.removeEventListener("error", handleError);
+      if (attachedVideo) {
+        attachedVideo.removeEventListener("play", handlePlay);
+        attachedVideo.removeEventListener("pause", handlePause);
+        attachedVideo.removeEventListener("seeking", handleSeeking);
+        attachedVideo.removeEventListener("waiting", handleWaiting);
+        attachedVideo.removeEventListener("playing", handlePlaying);
+        attachedVideo.removeEventListener("seeked", handleSeeked);
+        attachedVideo.removeEventListener("canplay", handleCanPlay);
+        attachedVideo.removeEventListener("canplaythrough", handleClearWaiting);
+        attachedVideo.removeEventListener("timeupdate", handleClearWaiting);
+        attachedVideo.removeEventListener("error", handleError);
+      }
       clearWatchdog();
       cancelAnimationFrame(rafId);
     };
@@ -246,6 +370,7 @@ export function useVideoSync({
     setDuration,
     setIsPaused,
     setHardwareError,
+    setIsFrameLoading,
     masksRef,
     masksContainerRef,
     timeDisplayRef,

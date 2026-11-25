@@ -24,7 +24,7 @@ export function calculateScrubTargetTime(
     : rawTime;
 }
 
-export interface PerformDropSnappingParams {
+interface PerformDropSnappingParams {
   pxDuration: number;
   isScrubbing: boolean;
   hasScrubMoved: boolean;

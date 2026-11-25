@@ -1,4 +1,10 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+} from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { toBlobURL } from "@ffmpeg/util";
 import { retry } from "@/utils/libs";
@@ -20,7 +26,9 @@ export function useFFmpegLoader({ onLog }: UseFFmpegLoaderOptions = {}) {
   }, []);
 
   const onLogRef = useRef(onLog);
-  onLogRef.current = onLog;
+  useLayoutEffect(() => {
+    onLogRef.current = onLog;
+  }, [onLog]);
 
   const loadFFmpeg = useCallback(async () => {
     const ffmpeg = getFFmpeg();

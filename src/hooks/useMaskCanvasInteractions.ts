@@ -23,8 +23,9 @@ import {
 import { clampBoxPosition, calculateDrawingBox } from "@/utils/geometry";
 import { openMaskSettings } from "@/hooks/useSettingsState";
 import { getBoundingLimits } from "@/utils/dragBounds";
+import { generateId } from "@/utils/libs";
 
-export interface UseMaskCanvasInteractionsProps {
+interface UseMaskCanvasInteractionsProps {
   containerRef: RefObject<HTMLDivElement | null>;
   playerRef: RefObject<MediaElement | null>;
   videoRect: Rect | null;
@@ -217,7 +218,7 @@ export function useMaskCanvasInteractions({
             getMediaDimensions(media);
           const sx = mediaWidth / videoRect.width;
           const sy = mediaHeight / videoRect.height;
-          const newMaskId = Math.random().toString(36).substring(7);
+          const newMaskId = generateId();
 
           const createdMask = {
             id: newMaskId,

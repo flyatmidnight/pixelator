@@ -16,7 +16,7 @@ function TimeLabel({ time, decimals, interval }: TimeLabelProps) {
   return (
     <span className="flex items-baseline justify-center gap-[2px]">
       {formatTimeParts(time, decimals, interval).map((p, i) => (
-        <span key={i} className="flex items-baseline">
+        <span key={`${p.unit}-${i}`} className="flex items-baseline">
           <span className="font-medium tabular-nums">{p.val}</span>
           <span className="ml-[1px] text-[8px] font-normal tracking-wide text-gray-500">
             {p.unit}

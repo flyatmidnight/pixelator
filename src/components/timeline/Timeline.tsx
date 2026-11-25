@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useMemo } from "react";
+import { useRef, useMemo, useLayoutEffect } from "react";
 import { Lock } from "lucide-react";
 import { useEditorStore } from "@/store/editorStore";
 import { useTimelineInteractions } from "@/hooks/useTimelineInteractions";
@@ -77,7 +77,6 @@ export default function Timeline({
 
   const timeOrderedMasks = useMemo(() => {
     if (masks.length <= 1) {
-      prevOrderedMasksRef.current = masks;
       return masks;
     }
 
@@ -95,13 +94,12 @@ export default function Timeline({
       }
     }
 
-    const sorted = sortMasksByNearestNeighbor(
-      masks,
-      prevOrderedMasksRef.current,
-    );
-    prevOrderedMasksRef.current = sorted;
-    return sorted;
+    return sortMasksByNearestNeighbor(masks, prevOrderedMasksRef.current);
   }, [masks]);
+
+  useLayoutEffect(() => {
+    prevOrderedMasksRef.current = timeOrderedMasks;
+  }, [timeOrderedMasks]);
 
   const {
     handleTimelineMouseDown,

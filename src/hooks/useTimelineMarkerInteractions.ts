@@ -1,7 +1,13 @@
-import { useRef, useCallback, PointerEvent as ReactPointerEvent } from "react";
+import {
+  useRef,
+  useCallback,
+  useEffect,
+  PointerEvent as ReactPointerEvent,
+} from "react";
 import type { Marker } from "@/utils/types";
+import { generateId } from "@/utils/libs";
 
-export interface UseTimelineMarkerInteractionsProps {
+interface UseTimelineMarkerInteractionsProps {
   markers: Marker[];
   setMarkers: (val: Marker[] | ((prev: Marker[]) => Marker[])) => void;
   containerRef: React.RefObject<HTMLDivElement | null>;
@@ -22,6 +28,7 @@ export function useTimelineMarkerInteractions({
   markersRef.current = markers;
 
   const draggingMarkerIdRef = useRef<string | null>(null);
+  const lastRulerTapRef = useRef<number>(0);
 
   const startMarkerDrag = useCallback(
     (e: ReactPointerEvent, id: string) => {
@@ -50,15 +57,26 @@ export function useTimelineMarkerInteractions({
     [setMarkers, lastScrubTimeRef, seekVideo],
   );
 
+  const longPressTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    };
+  }, []);
+
   const startMarkerLongPress = useCallback(
     (startX: number, startY: number) => {
       let isCancelled = false;
 
-      const timer = setTimeout(() => {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = setTimeout(() => {
         if (!isCancelled && markersRef.current.length > 0) {
-          setMarkers([]);
+          if (window.confirm("Clear all markers?")) {
+            setMarkers([]);
+          }
         }
-      }, 1000);
+      }, 600);
 
       const onPointerMove = (moveEvent: PointerEvent) => {
         if (
@@ -66,19 +84,41 @@ export function useTimelineMarkerInteractions({
           Math.abs(moveEvent.clientY - startY) > 5
         ) {
           isCancelled = true;
-          clearTimeout(timer);
+          if (longPressTimerRef.current) {
+            clearTimeout(longPressTimerRef.current);
+            longPressTimerRef.current = null;
+          }
           window.removeEventListener("pointermove", onPointerMove);
         }
       };
 
       const cleanup = () => {
-        clearTimeout(timer);
+        isCancelled = true;
+        if (longPressTimerRef.current) {
+          clearTimeout(longPressTimerRef.current);
+          longPressTimerRef.current = null;
+        }
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", cleanup);
+        window.removeEventListener("pointercancel", cleanup);
       };
 
       window.addEventListener("pointermove", onPointerMove);
       window.addEventListener("pointerup", cleanup);
+      window.addEventListener("pointercancel", cleanup);
+    },
+    [setMarkers],
+  );
+
+  const handleRulerDoubleTap = useCallback(
+    (time: number) => {
+      const now = Date.now();
+      if (now - lastRulerTapRef.current < 300) {
+        setMarkers((prev) => [...prev, { id: generateId(), time }]);
+        lastRulerTapRef.current = 0;
+      } else {
+        lastRulerTapRef.current = now;
+      }
     },
     [setMarkers],
   );
@@ -93,6 +133,7 @@ export function useTimelineMarkerInteractions({
     startMarkerDrag,
     handleMarkerMouseMove,
     startMarkerLongPress,
+    handleRulerDoubleTap,
     resetMarkerDrag,
   };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile } from "@ffmpeg/util";
 import { useEditorStore } from "@/store/editorStore";
@@ -52,17 +52,21 @@ export function useVideoTranscoder({
   const abortControllerRef = useRef<AbortController | null>(null);
   const highestPctRef = useRef<number>(0);
 
-  if (currentFileRef.current !== file) {
-    if (proxyUrlRef.current) {
-      URL.revokeObjectURL(proxyUrlRef.current);
-      proxyUrlRef.current = null;
-    }
-    currentFileRef.current = file;
-    hasTranscodedProxyRef.current = false;
-  }
-
   const onReadyRef = useRef(onReady);
-  onReadyRef.current = onReady;
+  useLayoutEffect(() => {
+    onReadyRef.current = onReady;
+  }, [onReady]);
+
+  useLayoutEffect(() => {
+    if (currentFileRef.current !== file) {
+      if (proxyUrlRef.current) {
+        URL.revokeObjectURL(proxyUrlRef.current);
+        proxyUrlRef.current = null;
+      }
+      currentFileRef.current = file;
+      hasTranscodedProxyRef.current = false;
+    }
+  }, [file]);
 
   useEffect(() => {
     let isCancelled = false;

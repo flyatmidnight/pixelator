@@ -4,7 +4,7 @@
  * without decoding video or using FFmpeg.
  */
 
-export interface MP4ScanResult {
+interface MP4ScanResult {
   keyframes: number[];
   maxGap: number;
   fps?: number;

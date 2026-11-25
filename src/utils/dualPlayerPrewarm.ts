@@ -2,7 +2,7 @@ import { MutableRefObject } from "react";
 import { CoalescedCut, TrackedMediaElement } from "@/utils/media";
 import { getDynamicCutPrewarmWindow } from "@/utils/keyframe";
 
-export interface PrewarmStandbyParams {
+interface PrewarmStandbyParams {
   active: HTMLVideoElement;
   standby: HTMLVideoElement;
   activeCut: CoalescedCut | undefined;

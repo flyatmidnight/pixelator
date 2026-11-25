@@ -1,10 +1,11 @@
-import { RefObject } from "react";
+import { RefObject, useMemo } from "react";
 import { useEditorStore } from "@/store/editorStore";
 import { CropOverlay } from "@/components/crop/CropOverlay";
 import { MasksOverlay } from "@/components/mask/MasksOverlay";
 import { StreamHealingOverlay } from "@/components/editor/StreamHealingOverlay";
 import { FrameLoadingIndicator } from "@/components/common/LoadingOverlay";
 import { WorkspaceAreaProps } from "@/utils/types";
+import { calculateFullscreenCropTransform } from "@/utils/geometry";
 import { useDualPlayerPlayback } from "@/hooks/useDualPlayerPlayback";
 import { VideoPlayerElement } from "@/components/editor/VideoPlayerElement";
 
@@ -24,6 +25,7 @@ export function WorkspaceArea({
   updateVideoRect,
   initializeMediaLayout,
   videoRect,
+  mediaRes,
   handleMouseDown,
   cropBox,
   isCropLocked,
@@ -86,6 +88,14 @@ export function WorkspaceArea({
     setHardwareError,
   });
 
+  const fullscreenCropStyle = useMemo(
+    () =>
+      isFullscreen
+        ? calculateFullscreenCropTransform(videoRect, cropBox, mediaRes)
+        : undefined,
+    [isFullscreen, videoRect, cropBox, mediaRes],
+  );
+
   return (
     <div
       className="relative flex min-h-[70px] w-full flex-1 items-center justify-center overflow-hidden bg-black sm:min-h-[120px]"
@@ -117,108 +127,110 @@ export function WorkspaceArea({
         }}
       />
 
-      {isVideo ? (
-        <>
-          <VideoPlayerElement
-            id="video-player-a"
-            videoRef={videoRefA}
-            src={videoUrl}
-            isActive={activePlayer === "A"}
-            {...createVideoHandlers("A")}
-          />
-          <VideoPlayerElement
-            id="video-player-b"
-            videoRef={videoRefB}
-            src={videoUrl}
-            isActive={activePlayer === "B"}
-            {...createVideoHandlers("B")}
-          />
-        </>
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          ref={playerRef as RefObject<HTMLImageElement>}
-          src={videoUrl}
-          className="absolute inset-0 h-full w-full object-contain"
-          onLoad={() => {
-            updateVideoRect();
-            initializeMediaLayout();
-          }}
-          alt="Upload preview"
-        />
-      )}
-
-      {/* Overlay & Canvas strictly bounded to the actual letterboxed video */}
-      {videoRect && (
-        <div
-          className="absolute z-20"
-          style={{
-            left: videoRect.left,
-            top: videoRect.top,
-            width: videoRect.width,
-            height: videoRect.height,
-            cursor:
-              isPaused && !isFullscreen && !isInteractionDisabled
-                ? "crosshair"
-                : "default",
-            pointerEvents:
-              isPaused && !isFullscreen && !isInteractionDisabled
-                ? "auto"
-                : "none",
-            touchAction: "none",
-          }}
-          onPointerDown={handleMouseDown}
-        >
-          {/* Crop Box Overlay */}
-          <CropOverlay
-            cropBox={cropBox}
-            playerRef={playerRef}
-            isCropLocked={isCropLocked}
-            isPaused={isPaused}
-            isFullscreen={isFullscreen}
-            handleCropMouseDown={handleCropMouseDown}
-            handleCropResizeStart={handleCropResizeStart}
-          />
-          {/* Pixelation canvas */}
-          <canvas
-            ref={canvasRef}
-            className="pointer-events-none absolute inset-0"
-            style={{ width: "100%", height: "100%" }}
-          />
-
-          {/* Drawing rectangle */}
-          {drawBox && drawBox.w > 0 && (
-            <div
-              className="pointer-events-none absolute border border-gray-400 bg-blue-500/10"
-              style={{
-                left: drawBox.x,
-                top: drawBox.y,
-                width: drawBox.w,
-                height: drawBox.h,
-              }}
+      <div className="absolute inset-0" style={fullscreenCropStyle}>
+        {isVideo ? (
+          <>
+            <VideoPlayerElement
+              id="video-player-a"
+              videoRef={videoRefA}
+              src={videoUrl}
+              isActive={activePlayer === "A"}
+              {...createVideoHandlers("A")}
             />
-          )}
+            <VideoPlayerElement
+              id="video-player-b"
+              videoRef={videoRefB}
+              src={videoUrl}
+              isActive={activePlayer === "B"}
+              {...createVideoHandlers("B")}
+            />
+          </>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            ref={playerRef as RefObject<HTMLImageElement>}
+            src={videoUrl}
+            className="absolute inset-0 h-full w-full object-contain"
+            onLoad={() => {
+              updateVideoRect();
+              initializeMediaLayout();
+            }}
+            alt="Upload preview"
+          />
+        )}
 
-          {/* Mask Overlays */}
-          {!isFullscreen && (
-            <MasksOverlay
-              masks={masks}
-              masksContainerRef={masksContainerRef}
+        {/* Overlay & Canvas strictly bounded to the actual letterboxed video */}
+        {videoRect && (
+          <div
+            className="absolute z-20"
+            style={{
+              left: videoRect.left,
+              top: videoRect.top,
+              width: videoRect.width,
+              height: videoRect.height,
+              cursor:
+                isPaused && !isFullscreen && !isInteractionDisabled
+                  ? "crosshair"
+                  : "default",
+              pointerEvents:
+                isPaused && !isFullscreen && !isInteractionDisabled
+                  ? "auto"
+                  : "none",
+              touchAction: "none",
+            }}
+            onPointerDown={handleMouseDown}
+          >
+            {/* Crop Box Overlay */}
+            <CropOverlay
+              cropBox={cropBox}
               playerRef={playerRef}
-              videoRect={videoRect}
-              isPaused={isPaused}
               isCropLocked={isCropLocked}
-              selectedMaskId={selectedMaskId}
-              setSelectedMaskId={setSelectedMaskId}
-              setMasks={setMasks}
-              lastScrubTimeRef={lastScrubTimeRef}
-              isFrameLoading={isFrameLoading}
-              handleMouseDown={handleMouseDown}
-              handleResizeStart={handleResizeStart}
+              isPaused={isPaused}
+              isFullscreen={isFullscreen}
+              handleCropMouseDown={handleCropMouseDown}
+              handleCropResizeStart={handleCropResizeStart}
             />
-          )}
-        </div>
-      )}
+            {/* Pixelation canvas */}
+            <canvas
+              ref={canvasRef}
+              className="pointer-events-none absolute inset-0"
+              style={{ width: "100%", height: "100%" }}
+            />
+
+            {/* Drawing rectangle */}
+            {drawBox && drawBox.w > 0 && (
+              <div
+                className="pointer-events-none absolute border border-gray-400 bg-blue-500/10"
+                style={{
+                  left: drawBox.x,
+                  top: drawBox.y,
+                  width: drawBox.w,
+                  height: drawBox.h,
+                }}
+              />
+            )}
+
+            {/* Mask Overlays */}
+            {!isFullscreen && (
+              <MasksOverlay
+                masks={masks}
+                masksContainerRef={masksContainerRef}
+                playerRef={playerRef}
+                videoRect={videoRect}
+                isPaused={isPaused}
+                isCropLocked={isCropLocked}
+                selectedMaskId={selectedMaskId}
+                setSelectedMaskId={setSelectedMaskId}
+                setMasks={setMasks}
+                lastScrubTimeRef={lastScrubTimeRef}
+                isFrameLoading={isFrameLoading}
+                handleMouseDown={handleMouseDown}
+                handleResizeStart={handleResizeStart}
+              />
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Centered Video Frame Loading Indicator */}
       {isFrameLoading &&

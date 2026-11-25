@@ -59,10 +59,10 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
 
       {/* Description with synchronized spacing and dimensions */}
       <p className="mt-0.5 max-w-[280px] whitespace-pre-line text-[10px] leading-relaxed text-gray-300 sm:max-w-sm sm:text-xs">
-        {isOptimizing
-          ? "Rebuilding keyframe index for browser playback.\nScrubbing and cuts will respond instantly."
-          : transcodeReason ||
-            "Sparse keyframes detected, causing decode stalls.\nOptimize the video stream for smooth, instant editing."}
+        {transcodeReason ||
+          (isOptimizing
+            ? "Rebuilding keyframe index for browser playback.\nScrubbing and cuts will respond instantly."
+            : "Sparse keyframes detected, causing decode stalls.\nOptimize the video stream for smooth, instant editing.")}
       </p>
 
       {/* Action buttons with aligned dimensions and typography */}

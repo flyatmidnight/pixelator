@@ -135,23 +135,6 @@ export function useProcessor({
       return null;
     });
 
-    await new Promise<void>((resolve) => {
-      const tmpVideo = document.createElement("video");
-      const videoBlobUrl = URL.createObjectURL(videoFile);
-      tmpVideo.src = videoBlobUrl;
-      const cleanup = () => {
-        URL.revokeObjectURL(videoBlobUrl);
-        resolve();
-      };
-      tmpVideo.onloadedmetadata = () => {
-        videoDurationRef.current = tmpVideo.duration;
-        videoWidthRef.current = tmpVideo.videoWidth;
-        videoHeightRef.current = tmpVideo.videoHeight;
-        cleanup();
-      };
-      tmpVideo.onerror = cleanup;
-    });
-
     if (!isVideo) {
       try {
         const dataUrl = await processImageEdits({
@@ -174,6 +157,29 @@ export function useProcessor({
         setProgress(0);
       }
     }
+
+    await new Promise<void>((resolve) => {
+      const tmpVideo = document.createElement("video");
+      const videoBlobUrl = URL.createObjectURL(videoFile);
+      tmpVideo.src = videoBlobUrl;
+      let settled = false;
+      let timer: NodeJS.Timeout | null = null;
+      const cleanup = () => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        URL.revokeObjectURL(videoBlobUrl);
+        resolve();
+      };
+      tmpVideo.onloadedmetadata = () => {
+        videoDurationRef.current = tmpVideo.duration;
+        videoWidthRef.current = tmpVideo.videoWidth;
+        videoHeightRef.current = tmpVideo.videoHeight;
+        cleanup();
+      };
+      tmpVideo.onerror = cleanup;
+      timer = setTimeout(cleanup, 4000);
+    });
 
     try {
       const ffmpeg = getFFmpeg();
@@ -240,8 +246,7 @@ export function useProcessor({
       );
       outputDurationRef.current = outputDuration;
 
-      const { originalFps, proxyFps, originalBitrateMbps } =
-        useEditorStore.getState();
+      const { originalFps, proxyFps } = useEditorStore.getState();
       const targetFps = normalizeFps(
         isStandard ? proxyFps || originalFps : originalFps,
       );
@@ -259,27 +264,6 @@ export function useProcessor({
           hasAudio,
         });
 
-      let videoBitrateMbps =
-        originalBitrateMbps && originalBitrateMbps > 0
-          ? originalBitrateMbps
-          : inputSource.size > 0 && videoDurationRef.current > 0
-            ? (inputSource.size * 8) / (videoDurationRef.current * 1_000_000)
-            : null;
-      if (
-        videoBitrateMbps &&
-        cropBox &&
-        videoWidthRef.current > 0 &&
-        videoHeightRef.current > 0
-      ) {
-        const aR =
-          (cropBox.width * cropBox.height) /
-          (videoWidthRef.current * videoHeightRef.current);
-        if (aR > 0 && aR < 0.98)
-          videoBitrateMbps = parseFloat(
-            (videoBitrateMbps * Math.pow(aR, 0.75)).toFixed(1),
-          );
-      }
-
       const execArgs = buildEncodingArgs({
         inputName,
         outputName,
@@ -288,7 +272,6 @@ export function useProcessor({
         audioMapArg,
         isStandard,
         targetFps,
-        videoBitrateMbps,
         audioBitrateKbps: detectedAudioBitrate,
       });
 

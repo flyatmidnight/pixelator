@@ -48,6 +48,11 @@ export const FullscreenPlayerOverlay = memo(function FullscreenPlayerOverlay({
   const [isControlsVisible, setIsControlsVisible] = useState(true);
 
   const hideTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const isDraggingRef = useRef(isDragging);
+  isDraggingRef.current = isDragging;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+
   const progressBarRef = useRef<HTMLDivElement>(null);
   const progressBarFillRef = useRef<HTMLDivElement>(null);
   const scrubThumbRef = useRef<HTMLDivElement>(null);
@@ -64,14 +69,14 @@ export const FullscreenPlayerOverlay = memo(function FullscreenPlayerOverlay({
 
     const video = playerRef.current;
     const isPlaying =
-      video instanceof HTMLVideoElement ? !video.paused : !isPaused;
+      video instanceof HTMLVideoElement ? !video.paused : !isPausedRef.current;
 
-    if (isPlaying && !isDragging) {
+    if (isPlaying && !isDraggingRef.current) {
       hideTimerRef.current = setTimeout(() => {
         setIsControlsVisible(false);
       }, 2500);
     }
-  }, [isPaused, isDragging, playerRef]);
+  }, [playerRef]);
 
   // Sync 60fps smooth playhead position, sub-second time readout, and volume
   useEffect(() => {

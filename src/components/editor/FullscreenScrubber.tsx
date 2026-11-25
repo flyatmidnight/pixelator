@@ -8,7 +8,7 @@ import {
 } from "react";
 import type { Cut } from "@/utils/types";
 
-export interface FullscreenScrubberProps {
+interface FullscreenScrubberProps {
   duration: number;
   cuts: Cut[];
   cutsEnabled: boolean;

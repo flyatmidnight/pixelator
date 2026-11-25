@@ -1,6 +1,6 @@
 import { memo, Ref, SyntheticEvent } from "react";
 
-export interface VideoPlayerElementProps {
+interface VideoPlayerElementProps {
   id: string;
   videoRef: Ref<HTMLVideoElement>;
   src: string;

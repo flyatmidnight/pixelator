@@ -7,7 +7,7 @@ import {
   calculateMaskRadius,
 } from "@/utils/processor";
 
-export interface KeepSegmentsResult {
+interface KeepSegmentsResult {
   keepSegments: { start: number; end: number }[];
   outputDuration: number;
 }
@@ -46,7 +46,7 @@ export function buildKeepSegments(
   return { keepSegments, outputDuration };
 }
 
-export interface BuildFilterGraphParams {
+interface BuildFilterGraphParams {
   ffmpeg: FFmpeg;
   masks: Mask[];
   cuts: Cut[];
@@ -58,7 +58,7 @@ export interface BuildFilterGraphParams {
   hasAudio: boolean;
 }
 
-export interface FilterGraphResult {
+interface FilterGraphResult {
   filterComplex: string;
   extraInputs: string[];
   audioMapArg: string | null;
@@ -277,7 +277,7 @@ export async function buildFilterGraph({
   return { filterComplex, extraInputs, audioMapArg };
 }
 
-export interface BuildEncodingArgsParams {
+interface BuildEncodingArgsParams {
   inputName: string;
   outputName: string;
   extraInputs: string[];
@@ -287,7 +287,6 @@ export interface BuildEncodingArgsParams {
   targetFps?: number;
   standardFps?: number;
   audioBitrateKbps?: number;
-  videoBitrateMbps?: number | null;
 }
 
 /**
@@ -331,7 +330,6 @@ export function buildEncodingArgs({
   targetFps,
   standardFps,
   audioBitrateKbps,
-  videoBitrateMbps,
 }: BuildEncodingArgsParams): string[] {
   const threads = getOptimalThreads();
   const fps = normalizeFps(targetFps || standardFps);
@@ -356,44 +354,22 @@ export function buildEncodingArgs({
     execArgs.push("-map", audioMapArg);
   }
 
-  if (!isStandard && videoBitrateMbps && videoBitrateMbps > 0) {
-    const targetK = Math.round(videoBitrateMbps * 1000);
-    const maxK = Math.round(targetK * 1.15);
-    const bufK = Math.round(targetK * 2);
-    execArgs.push(
-      "-c:v",
-      "libx264",
-      "-b:v",
-      `${targetK}k`,
-      "-maxrate",
-      `${maxK}k`,
-      "-bufsize",
-      `${bufK}k`,
-      "-r",
-      `${fps}`,
-      "-preset",
-      "ultrafast",
-      "-tune",
-      "fastdecode",
-      "-pix_fmt",
-      "yuv420p",
-    );
-  } else {
-    execArgs.push(
-      "-c:v",
-      "libx264",
-      "-crf",
-      isStandard ? "26" : "22",
-      "-r",
-      `${fps}`,
-      "-preset",
-      "ultrafast",
-      "-tune",
-      "fastdecode",
-      "-pix_fmt",
-      "yuv420p",
-    );
-  }
+  // CRF mode: 20 for original (lossless fidelity), 26 for standard web.
+  const crf = isStandard ? "26" : "20";
+  execArgs.push(
+    "-c:v",
+    "libx264",
+    "-crf",
+    crf,
+    "-r",
+    `${fps}`,
+    "-preset",
+    "ultrafast",
+    "-tune",
+    "fastdecode",
+    "-pix_fmt",
+    "yuv420p",
+  );
 
   if (audioMapArg) {
     const aBitrate =

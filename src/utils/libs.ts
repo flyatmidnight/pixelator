@@ -3,6 +3,17 @@ import { RetryOptions } from "@/utils/types";
 let measureCanvas: HTMLCanvasElement | null = null;
 let measureContext: CanvasRenderingContext2D | null = null;
 
+/** Generates a unique ID using Web Crypto with Math.random fallback. */
+export function generateId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return Math.random().toString(36).substring(2, 11);
+}
+
 /**
  * Measures text width using an offscreen HTML Canvas with sub-pixel precision.
  */

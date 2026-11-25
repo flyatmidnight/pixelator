@@ -7,7 +7,6 @@
 interface DynamicCapabilityParams {
   width: number;
   height: number;
-  bitrateMbps?: number;
   isHardwareConstrained: boolean;
 }
 
@@ -97,6 +96,7 @@ export function getDynamicKeyframeGapThreshold({
   width = 1920,
   height = 1080,
   fps = 30,
+  bitrateMbps,
   isHardwareConstrained = false,
 }: {
   width?: number;
@@ -112,11 +112,6 @@ export function getDynamicKeyframeGapThreshold({
   const resolutionRatio = pixelCount / baselinePixels;
 
   // 1. Baseline safe GOP: 4.0s for 1080p @ 30fps
-  // Inverse scaling by sqrt(resolutionRatio):
-  // - 360p (ratio ~0.11): ~10-12s safe gap
-  // - 720p (ratio ~0.44): ~6-7s safe gap
-  // - 1080p (ratio 1.0): ~4.0s safe gap
-  // - 4K (ratio 4.0): ~2.0-2.5s safe gap
   const clampedRatio = Math.max(0.1, Math.min(5.0, resolutionRatio));
   let safeGap = 4.0 / Math.sqrt(clampedRatio);
 
@@ -135,7 +130,22 @@ export function getDynamicKeyframeGapThreshold({
     safeGap *= 0.75;
   }
 
-  // Clamp: minimum 1.5s (for high-fps 4K), maximum 12.0s (for low-res lightweight video)
+  // 4. Adaptive Bitrate Factor: low-bitrate streams decode faster across keyframe gaps
+  // when hardware decoding is available; high-bitrate streams tighten the safe gap.
+  if (
+    typeof bitrateMbps === "number" &&
+    bitrateMbps > 0 &&
+    !isHardwareConstrained
+  ) {
+    const baselineBitrate = 4.5 * clampedRatio;
+    const bitrateFactor = Math.max(
+      0.7,
+      Math.min(2.2, Math.sqrt(baselineBitrate / bitrateMbps)),
+    );
+    safeGap *= bitrateFactor;
+  }
+
+  // Clamp: minimum 1.5s (for high-fps 4K), maximum 12.0s (for lightweight streams)
   return parseFloat(Math.min(12.0, Math.max(1.5, safeGap)).toFixed(1));
 }
 

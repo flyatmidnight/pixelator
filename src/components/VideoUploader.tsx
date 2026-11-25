@@ -1,6 +1,12 @@
 "use client";
 
-import { useRef, useCallback, useEffect, DragEvent } from "react";
+import {
+  useRef,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  DragEvent,
+} from "react";
 import { FolderOpen } from "lucide-react";
 
 import { VideoUploaderProps } from "@/utils/types";
@@ -9,8 +15,11 @@ import { resolveMediaFile } from "@/utils/media";
 export default function VideoUploader({ onUpload }: VideoUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const onUploadRef = useRef(onUpload);
-  onUploadRef.current = onUpload;
+  useLayoutEffect(() => {
+    onUploadRef.current = onUpload;
+  }, [onUpload]);
   const lastFileKey = useRef("");
+  const fileKeyTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const processFile = useCallback((file: File | null | undefined) => {
     if (!file) return;
@@ -18,7 +27,8 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
     const key = `${file.name}-${file.size}-${file.lastModified}`;
     if (lastFileKey.current === key) return;
     lastFileKey.current = key;
-    setTimeout(() => {
+    if (fileKeyTimerRef.current) clearTimeout(fileKeyTimerRef.current);
+    fileKeyTimerRef.current = setTimeout(() => {
       lastFileKey.current = "";
     }, 2000);
 
@@ -60,14 +70,18 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
     input.addEventListener("change", captureFromInput);
 
     // Fallback for browsers swallowing change event on refocus
+    let visibleTimer: NodeJS.Timeout | null = null;
     const onVisible = () => {
       if (document.visibilityState === "visible") {
-        setTimeout(captureFromInput, 200);
+        if (visibleTimer) clearTimeout(visibleTimer);
+        visibleTimer = setTimeout(captureFromInput, 200);
       }
     };
     document.addEventListener("visibilitychange", onVisible);
 
     return () => {
+      if (fileKeyTimerRef.current) clearTimeout(fileKeyTimerRef.current);
+      if (visibleTimer) clearTimeout(visibleTimer);
       input.removeEventListener("change", captureFromInput);
       document.removeEventListener("visibilitychange", onVisible);
     };

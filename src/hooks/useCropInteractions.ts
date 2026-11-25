@@ -16,7 +16,7 @@ import { getMediaDimensions } from "@/utils/media";
 import { clampBoxPosition, parseAspectRatioValue } from "@/utils/geometry";
 import { matchPresetAspectRatio } from "@/utils/dragBounds";
 
-export interface UseCropInteractionsProps {
+interface UseCropInteractionsProps {
   containerRef: RefObject<HTMLDivElement | null>;
   playerRef: RefObject<MediaElement | null>;
   videoRect: Rect | null;

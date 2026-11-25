@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type {
   UseDragInteractionsProps,
   UseDragInteractionsResult,
@@ -61,6 +61,19 @@ export function useDragInteractions({
     hitTest,
   });
 
+  const cropBoxRef = useRef(cropBox);
+  useLayoutEffect(() => {
+    cropBoxRef.current = cropBox;
+  }, [cropBox]);
+  const isCropLockedRef = useRef(isCropLocked);
+  useLayoutEffect(() => {
+    isCropLockedRef.current = isCropLocked;
+  }, [isCropLocked]);
+  const videoRectRef = useRef(videoRect);
+  useLayoutEffect(() => {
+    videoRectRef.current = videoRect;
+  }, [videoRect]);
+
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       if (e.buttons === 0 && e.pointerType === "mouse") {
@@ -73,24 +86,22 @@ export function useDragInteractions({
       if (!container) return;
       const rect = container.getBoundingClientRect();
       const media = playerRef.current;
+      const vRect = videoRectRef.current;
 
       const { minX, maxX, minY, maxY } = getInteractionBounds(
-        videoRect,
-        cropBox,
-        isCropLocked,
+        vRect,
+        cropBoxRef.current,
+        isCropLockedRef.current,
         media,
       );
 
       const cx = Math.max(
         minX,
-        Math.min(
-          e.clientX - rect.left - (videoRect ? videoRect.left : 0),
-          maxX,
-        ),
+        Math.min(e.clientX - rect.left - (vRect ? vRect.left : 0), maxX),
       );
       const cy = Math.max(
         minY,
-        Math.min(e.clientY - rect.top - (videoRect ? videoRect.top : 0), maxY),
+        Math.min(e.clientY - rect.top - (vRect ? vRect.top : 0), maxY),
       );
 
       const handledByCrop = handleCropMove(cx, cy);
@@ -101,22 +112,23 @@ export function useDragInteractions({
 
     const onUp = (e: PointerEvent) => {
       const container = containerRef.current;
-      if (container && videoRect && playerRef.current) {
+      const vRect = videoRectRef.current;
+      if (container && vRect && playerRef.current) {
         const rect = container.getBoundingClientRect();
         const { minX, maxX, minY, maxY } = getInteractionBounds(
-          videoRect,
-          cropBox,
-          isCropLocked,
+          vRect,
+          cropBoxRef.current,
+          isCropLockedRef.current,
           playerRef.current,
         );
 
         const cx = Math.max(
           minX,
-          Math.min(e.clientX - rect.left - videoRect.left, maxX),
+          Math.min(e.clientX - rect.left - vRect.left, maxX),
         );
         const cy = Math.max(
           minY,
-          Math.min(e.clientY - rect.top - videoRect.top, maxY),
+          Math.min(e.clientY - rect.top - vRect.top, maxY),
         );
 
         handleMaskUp(cx, cy);
@@ -138,9 +150,6 @@ export function useDragInteractions({
   }, [
     containerRef,
     playerRef,
-    videoRect,
-    cropBox,
-    isCropLocked,
     handleCropMove,
     handleCropUp,
     resetCropInteraction,

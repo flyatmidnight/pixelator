@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { getMediaCurrentTime, getDynamicSeekTime } from "@/utils/media";
 import { UseEditorShortcutsProps } from "@/utils/types";
 import { useEditorStore } from "@/store/editorStore";
+import { generateId } from "@/utils/libs";
 
 const NON_TEXT_INPUT_TYPES = new Set([
   "checkbox",
@@ -87,10 +88,7 @@ export function useEditorShortcuts({
           setMarkers([]);
         } else if (playerRef.current && isVideo) {
           const time = getMediaCurrentTime(playerRef.current);
-          setMarkers((prev) => [
-            ...prev,
-            { id: Math.random().toString(36).substring(7), time },
-          ]);
+          setMarkers((prev) => [...prev, { id: generateId(), time }]);
         }
       } else if (e.code === "ArrowLeft") {
         e.preventDefault();

@@ -1,6 +1,6 @@
 import type { RegionDragHandle } from "@/utils/types";
 
-export interface RegionBounds {
+interface RegionBounds {
   id: string;
   startTime: number;
   endTime: number;

@@ -7,7 +7,7 @@ import {
   Dimensions,
 } from "@/utils/types";
 
-export const ASPECT_RATIO_PRESETS = [
+const ASPECT_RATIO_PRESETS = [
   { name: "16:9", val: 16 / 9 },
   { name: "9:16", val: 9 / 16 },
   { name: "1:1", val: 1 },
@@ -265,4 +265,36 @@ export function isFullFrameCrop(
     Math.abs(cropBox.width - width) <= 4 &&
     Math.abs(cropBox.height - height) <= 4
   );
+}
+
+/**
+ * Computes CSS transform to zoom and center an active crop region to fill a fullscreen container.
+ */
+export function calculateFullscreenCropTransform(
+  videoRect: Rect | null,
+  cropBox: CropBox | null | undefined,
+  mediaRes: { width: number; height: number } | null | undefined,
+): { transform: string; transformOrigin: string } | undefined {
+  if (!videoRect || !cropBox || !mediaRes) return undefined;
+  const { width: mw, height: mh } = mediaRes;
+  if (!mw || !mh || isFullFrameCrop(cropBox, mw, mh)) return undefined;
+
+  const containerW = videoRect.left * 2 + videoRect.width;
+  const containerH = videoRect.top * 2 + videoRect.height;
+  const cropDispW = (cropBox.width / mw) * videoRect.width;
+  const cropDispH = (cropBox.height / mh) * videoRect.height;
+  if (cropDispW <= 0 || cropDispH <= 0) return undefined;
+
+  const scale = Math.min(containerW / cropDispW, containerH / cropDispH);
+  const absCropCenterX =
+    videoRect.left + ((cropBox.x + cropBox.width / 2) / mw) * videoRect.width;
+  const absCropCenterY =
+    videoRect.top + ((cropBox.y + cropBox.height / 2) / mh) * videoRect.height;
+  const dx = containerW / 2 - absCropCenterX;
+  const dy = containerH / 2 - absCropCenterY;
+
+  return {
+    transform: `scale(${scale}) translate(${dx}px, ${dy}px)`,
+    transformOrigin: "center center",
+  };
 }

@@ -21,10 +21,7 @@ export const TimelineRegion = memo(function TimelineRegion({
   const touchStartRef = useRef<TouchPointWithTime | null>(null);
 
   // Unified double-tap detection that works across region body and resize handles
-  const checkDoubleTap = (
-    e: PointerEvent<HTMLDivElement>,
-    isTouch: boolean,
-  ): boolean => {
+  const checkDoubleTap = (isTouch: boolean): boolean => {
     const now = Date.now();
     // 450ms for mobile thumbs, 300ms for desktop mouse
     const DOUBLE_TAP_DELAY = isTouch ? 450 : 300;
@@ -63,7 +60,7 @@ export const TimelineRegion = memo(function TimelineRegion({
     capturePointer(e);
     const isTouch = e.pointerType === "touch";
 
-    if (checkDoubleTap(e, isTouch)) {
+    if (checkDoubleTap(isTouch)) {
       touchStartRef.current = null;
       onDoubleClick(e, id);
       return;
@@ -113,7 +110,7 @@ export const TimelineRegion = memo(function TimelineRegion({
     capturePointer(e);
     const isTouch = e.pointerType === "touch";
 
-    if (checkDoubleTap(e, isTouch)) {
+    if (checkDoubleTap(isTouch)) {
       touchStartRef.current = null;
       onDoubleClick(e, id);
       return;
@@ -126,7 +123,7 @@ export const TimelineRegion = memo(function TimelineRegion({
     capturePointer(e);
     const isTouch = e.pointerType === "touch";
 
-    if (checkDoubleTap(e, isTouch)) {
+    if (checkDoubleTap(isTouch)) {
       touchStartRef.current = null;
       onDoubleClick(e, id);
       return;

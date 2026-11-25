@@ -4,7 +4,7 @@ import { getCoalescedCuts, TrackedMediaElement } from "@/utils/media";
 import { getDynamicWarmTolerance } from "@/utils/keyframe";
 import { getDynamicSeekDelayThreshold } from "@/utils/hardwareCapabilities";
 
-export interface PerformDelegatedSeekParams {
+interface PerformDelegatedSeekParams {
   time: number;
   isDrag?: boolean;
   playerRef: MutableRefObject<HTMLVideoElement | HTMLImageElement | null>;

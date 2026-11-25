@@ -12,6 +12,7 @@ import type {
   TimelineContainerRect,
 } from "@/utils/types";
 import { calculateTimeFromPosition, setDragCursor } from "@/utils/timeline";
+import { generateId } from "@/utils/libs";
 import type { ClosestSnapFinder } from "@/utils/timelineSnap";
 import {
   calculateActiveCutBounds,
@@ -20,7 +21,7 @@ import {
 } from "@/utils/timelineCutHelpers";
 import { TrackedMediaElement } from "@/utils/media";
 
-export interface UseTimelineCutInteractionsProps {
+interface UseTimelineCutInteractionsProps {
   containerRef: RefObject<HTMLDivElement | null>;
   cachedContainerRectRef: MutableRefObject<DOMRect | null>;
   playerRef: MutableRefObject<HTMLVideoElement | HTMLImageElement | null>;
@@ -188,7 +189,7 @@ export function useTimelineCutInteractions({
         const initialX = pendingCutCreateRef.current.clientX;
         pendingCutCreateRef.current = null;
 
-        const newCutId = Math.random().toString(36).substring(7);
+        const newCutId = generateId();
         setCuts((prev) => [
           ...prev,
           {

@@ -71,11 +71,11 @@ function withStore<T>(
       new Promise<T>((resolve, reject) => {
         const tx = db.transaction(STORE_NAME, mode);
         const store = tx.objectStore(STORE_NAME);
-        let result: T = undefined as unknown as T;
+        let result: T | undefined = undefined;
 
         tx.oncomplete = () => {
           db.close();
-          resolve(result);
+          resolve(result as T);
         };
         tx.onerror = () => {
           db.close();
@@ -111,7 +111,8 @@ async function databaseExists(): Promise<boolean> {
       return false;
     }
   }
-  return false;
+  // Fallback for browsers lacking indexedDB.databases() (e.g. Firefox)
+  return true;
 }
 
 /**
@@ -252,6 +253,25 @@ export async function clearSliceChunks(fileKey: string): Promise<void> {
         const records = (req.result as StoredChunkRecord[]) || [];
         for (const r of records) {
           if (r.chunkIndex >= 0) store.delete(r.id);
+        }
+      };
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Purges expired 24h chunks from IndexedDB via key index to avoid hydrating Blobs. */
+export async function cleanExpiredChunks(): Promise<void> {
+  try {
+    if (!(await databaseExists())) return;
+    await withStore("readwrite", (store) => {
+      const index = store.index("expiresAt");
+      const range = IDBKeyRange.upperBound(Date.now());
+      const req = index.getAllKeys(range);
+      req.onsuccess = () => {
+        for (const key of req.result) {
+          store.delete(key);
         }
       };
     });

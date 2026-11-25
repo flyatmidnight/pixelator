@@ -54,6 +54,7 @@ export function useTimelineInteractions({
     startMarkerDrag,
     handleMarkerMouseMove,
     startMarkerLongPress,
+    handleRulerDoubleTap,
     resetMarkerDrag,
   } = useTimelineMarkerInteractions({
     markers,
@@ -145,6 +146,7 @@ export function useTimelineInteractions({
       const time = calculateScrubTargetTime(e.clientX, rect, duration);
 
       startMarkerLongPress(e.clientX, e.clientY);
+      handleRulerDoubleTap(time);
 
       lastScrubTimeRef.current = time;
       seekVideo(time);
@@ -156,6 +158,7 @@ export function useTimelineInteractions({
       lastScrubTimeRef,
       seekVideo,
       startMarkerLongPress,
+      handleRulerDoubleTap,
     ],
   );
 

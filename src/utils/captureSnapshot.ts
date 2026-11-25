@@ -2,7 +2,7 @@ import { Mask, CropBox } from "@/utils/types";
 import { calculateMaskRadius, calculatePixelateScale } from "@/utils/processor";
 import { isFullFrameCrop } from "@/utils/geometry";
 
-export interface CaptureSnapshotOptions {
+interface CaptureSnapshotOptions {
   player: HTMLVideoElement | HTMLImageElement;
   masks: Mask[];
   cropBox: CropBox | null;
@@ -33,7 +33,9 @@ export async function captureAndDownloadSnapshot({
     if (player.seeking || player.readyState < 2) {
       await new Promise<void>((resolve) => {
         let settled = false;
+        let timeoutId: NodeJS.Timeout | null = null;
         const cleanup = () => {
+          if (timeoutId) clearTimeout(timeoutId);
           player.removeEventListener("seeked", check);
           player.removeEventListener("canplay", check);
           player.removeEventListener("timeupdate", check);
@@ -49,7 +51,7 @@ export async function captureAndDownloadSnapshot({
         player.addEventListener("seeked", check);
         player.addEventListener("canplay", check);
         player.addEventListener("timeupdate", check);
-        setTimeout(() => {
+        timeoutId = setTimeout(() => {
           if (!settled) {
             settled = true;
             cleanup();

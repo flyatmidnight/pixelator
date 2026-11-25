@@ -4,11 +4,7 @@ import { memo, useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/common/Button";
 import { useEditorStore } from "@/store/editorStore";
 import { Info, Play, Pause, ChevronDown, X } from "lucide-react";
-import {
-  saveMediaFile,
-  buildExportFileName,
-  requestFilePicker,
-} from "@/utils/fileSaver";
+import { saveMediaFile, buildExportFileName } from "@/utils/fileSaver";
 import { QualityPopover } from "./QualityPopover";
 import { SaveButtonLabel } from "./SaveButtonLabel";
 import { SnapshotButton } from "./SnapshotButton";
@@ -68,7 +64,6 @@ export const ControlBar = memo(function ControlBar({
 
   const [showQualityPopover, setShowQualityPopover] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isSaved, setIsSaved] = useState(false);
   const [selectedQuality, setSelectedQuality] = useState<
     "standard" | "original"
   >("original");
@@ -98,11 +93,7 @@ export const ControlBar = memo(function ControlBar({
   }, [showQualityPopover]);
 
   const executeSave = useCallback(
-    async (
-      targetUrl: string,
-      qualityToUse: "standard" | "original",
-      handle?: FileSystemFileHandle | null,
-    ) => {
+    async (targetUrl: string, qualityToUse: "standard" | "original") => {
       if (!targetUrl || isSaving) return;
       setIsSaving(true);
       try {
@@ -115,19 +106,11 @@ export const ControlBar = memo(function ControlBar({
           url: targetUrl,
           fileName,
           isVideo,
-          fileHandle: handle,
         });
         if (result.success) {
-          setIsSaved(true);
-          setTimeout(() => {
-            setIsSaved(false);
-            setOutputUrl?.(null);
-          }, 2000);
-        } else if (result.cancelled) {
-          setIsSaved(false);
+          setOutputUrl?.(null);
         }
       } catch {
-        setIsSaved(false);
       } finally {
         setIsSaving(false);
       }
@@ -137,21 +120,13 @@ export const ControlBar = memo(function ControlBar({
 
   useEffect(() => {
     if (!outputUrl) {
-      setIsSaved(false);
       setIsSaving(false);
     }
   }, [outputUrl]);
 
   const processAndSave = async (quality: "standard" | "original") => {
-    const fileName = buildExportFileName({
-      originalName: videoFile?.name,
-      isVideo,
-      quality,
-    });
-    const picker = await requestFilePicker(fileName, isVideo);
-    if (picker.cancelled) return;
     const resultUrl = await handleProcess(quality);
-    if (resultUrl) await executeSave(resultUrl, quality, picker.handle);
+    if (resultUrl) await executeSave(resultUrl, quality);
   };
 
   const handleMainButtonClick = async () => {
@@ -170,21 +145,18 @@ export const ControlBar = memo(function ControlBar({
   const handleSelectQuality = async (quality: "standard" | "original") => {
     setSelectedQuality(quality);
     setShowQualityPopover(false);
-    setIsSaved(false);
     await processAndSave(quality);
   };
 
   const mainButtonTitle = isSaving
     ? "Saving file..."
-    : isSaved
-      ? "Saved! Click to save again"
-      : outputUrl
-        ? "Click to save file to disk"
-        : isTranscoding
-          ? "Optimizing video stream..."
-          : !canSave
-            ? "Add a cut, mask, or crop to save"
-            : undefined;
+    : outputUrl
+      ? "Click to save file to disk"
+      : isTranscoding
+        ? "Optimizing video stream..."
+        : !canSave
+          ? "Add a cut, mask, or crop to save"
+          : undefined;
 
   return (
     <div
@@ -315,7 +287,7 @@ export const ControlBar = memo(function ControlBar({
                         ? "cursor-not-allowed border border-white/10 bg-white/5 text-gray-500 opacity-50"
                         : isSaving
                           ? "cursor-wait bg-emerald-700"
-                          : isSaved || outputUrl
+                          : outputUrl
                             ? "bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800"
                             : "bg-blue-600 hover:bg-blue-500 active:bg-blue-700"
                     }`}
@@ -325,44 +297,37 @@ export const ControlBar = memo(function ControlBar({
                       disabled={isSaveDisabled || isSaving}
                       title={!isSaveDisabled ? mainButtonTitle : undefined}
                       onClick={handleMainButtonClick}
-                      className={`flex h-full flex-1 items-center justify-center gap-1 px-1 transition-colors duration-150 disabled:pointer-events-none disabled:cursor-not-allowed ${
-                        isSaving ? "cursor-wait" : ""
-                      }`}
+                      className={`flex h-full flex-1 items-center justify-center gap-1 px-1 transition-colors duration-150 disabled:pointer-events-none disabled:cursor-not-allowed ${isSaving ? "cursor-wait" : ""}`}
                     >
                       <SaveButtonLabel
                         isSaving={isSaving}
-                        isSaved={isSaved}
                         outputUrl={outputUrl}
                         isVideo={isVideo}
                         transcodedUrl={transcodedUrl}
                       />
                     </button>
 
-                    {!outputUrl &&
-                      !isSaved &&
-                      !isSaving &&
-                      isVideo &&
-                      transcodedUrl && (
-                        <>
-                          <span className="h-2.5 w-px shrink-0 bg-white/25 sm:h-3" />
-                          <button
-                            type="button"
-                            disabled={isSaveDisabled}
-                            title="Select quality"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setShowQualityPopover((prev) => !prev);
-                            }}
-                            className="flex h-full items-center px-1 text-white/80 transition-colors hover:text-white"
-                          >
-                            <ChevronDown
-                              className={`h-2.5 w-2.5 shrink-0 -translate-y-[0.4px] text-white transition-transform duration-200 sm:h-2.5 sm:w-2.5 sm:translate-y-[0.6px] ${
-                                showQualityPopover ? "rotate-180" : ""
-                              }`}
-                            />
-                          </button>
-                        </>
-                      )}
+                    {!outputUrl && !isSaving && isVideo && transcodedUrl && (
+                      <>
+                        <span className="h-2.5 w-px shrink-0 bg-white/25 sm:h-3" />
+                        <button
+                          type="button"
+                          disabled={isSaveDisabled}
+                          title="Select quality"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowQualityPopover((prev) => !prev);
+                          }}
+                          className="flex h-full items-center px-1 text-white/80 transition-colors hover:text-white"
+                        >
+                          <ChevronDown
+                            className={`h-2.5 w-2.5 shrink-0 -translate-y-[0.4px] text-white transition-transform duration-200 sm:h-2.5 sm:w-2.5 sm:translate-y-[0.6px] ${
+                              showQualityPopover ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -370,6 +335,7 @@ export const ControlBar = memo(function ControlBar({
               {showQualityPopover && !processing && (
                 <QualityPopover
                   popoverRef={popoverRef}
+                  playerRef={playerRef}
                   proxyBitrateMbps={proxyBitrateMbps}
                   proxyFps={proxyFps}
                   originalBitrateMbps={originalBitrateMbps}

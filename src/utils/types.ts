@@ -248,6 +248,7 @@ export interface WorkspaceAreaProps {
   updateVideoRect: () => void;
   initializeMediaLayout: () => void;
   videoRect: Rect | null;
+  mediaRes?: { width: number; height: number } | null;
   handleMouseDown: (e: PointerEvent<HTMLDivElement>, directMask?: Mask) => void;
   cropBox: CropBox | null;
   isCropLocked: boolean;
@@ -296,6 +297,7 @@ export interface AspectRatioSelectProps {
   aspectRatio: string;
   isCropLocked: boolean;
   playerRef: MutableRefObject<HTMLVideoElement | HTMLImageElement | null>;
+  mediaRes?: { width: number; height: number } | null;
 }
 
 export interface MasksOverlayProps {

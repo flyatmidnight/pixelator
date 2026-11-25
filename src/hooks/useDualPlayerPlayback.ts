@@ -2,6 +2,7 @@ import {
   useRef,
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   MutableRefObject,
 } from "react";
@@ -18,7 +19,7 @@ import { updateStandbyPrewarm } from "@/utils/dualPlayerPrewarm";
 import { performDelegatedSeek } from "@/utils/dualPlayerSeek";
 import { getDynamicSeekDelayThreshold } from "@/utils/hardwareCapabilities";
 
-export interface UseDualPlayerPlaybackProps {
+interface UseDualPlayerPlaybackProps {
   isVideo: boolean;
   videoUrl: string;
   isPaused: boolean;
@@ -73,7 +74,16 @@ export function useDualPlayerPlayback({
 
   const [activePlayer, setActivePlayer] = useState<"A" | "B">("A");
   const activePlayerRef = useRef<"A" | "B">("A");
-  activePlayerRef.current = activePlayer;
+  useLayoutEffect(() => {
+    activePlayerRef.current = activePlayer;
+  }, [activePlayer]);
+  const handoffTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
+    };
+  }, []);
   const delegatedSeekRef = useRef<
     ((time: number, isDrag?: boolean) => void) | null
   >(null);
@@ -200,7 +210,8 @@ export function useDualPlayerPlayback({
         toPlayer.pause();
       }
 
-      setTimeout(() => {
+      if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
+      handoffTimerRef.current = setTimeout(() => {
         isHandoffRef.current = false;
         trackedFrom.__isTransitioning = false;
         trackedTo.__isTransitioning = false;

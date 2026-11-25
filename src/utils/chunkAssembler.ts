@@ -2,13 +2,13 @@ import { FFmpeg } from "@ffmpeg/ffmpeg";
 import { fetchFile, toBlobURL } from "@ffmpeg/util";
 import { retry } from "@/utils/libs";
 
-export interface AssembleLosslessProxyParams {
+interface AssembleLosslessProxyParams {
   ffmpeg: FFmpeg;
   chunks: { index: number; blob: Blob }[];
   signal?: AbortSignal;
 }
 
-export interface StreamMetadata {
+interface StreamMetadata {
   detectedFps: number;
   hasAudio: boolean;
   audioBitrateKbps?: number;

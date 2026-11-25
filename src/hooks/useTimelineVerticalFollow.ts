@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { getMediaCurrentTime, getMediaPaused } from "@/utils/media";
 import { UseTimelineVerticalFollowProps } from "@/utils/types";
 
@@ -13,15 +13,18 @@ export function useTimelineVerticalFollow({
   lastScrubTimeRef,
 }: UseTimelineVerticalFollowProps) {
   const masksRef = useRef(masks);
-  masksRef.current = masks;
+  useLayoutEffect(() => {
+    masksRef.current = masks;
+  }, [masks]);
 
   const userInteractingUntilRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const prevCutsEnabledRef = useRef(cutsEnabled);
 
   useEffect(() => {
+    let animId: number | null = null;
     if (!prevCutsEnabledRef.current && cutsEnabled) {
-      requestAnimationFrame(() => {
+      animId = requestAnimationFrame(() => {
         const container = scrollContainerRef.current;
         if (!container) return;
         userInteractingUntilRef.current = 0;
@@ -32,6 +35,9 @@ export function useTimelineVerticalFollow({
       });
     }
     prevCutsEnabledRef.current = cutsEnabled;
+    return () => {
+      if (animId !== null) cancelAnimationFrame(animId);
+    };
   }, [cutsEnabled, scrollContainerRef]);
 
   useEffect(() => {

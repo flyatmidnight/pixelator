@@ -26,6 +26,7 @@ export const AspectRatioSelect = memo(function AspectRatioSelect({
   aspectRatio,
   isCropLocked,
   playerRef,
+  mediaRes,
 }: AspectRatioSelectProps) {
   const setStore = useEditorStore((s) => s.set);
   const isVideo = useEditorStore(
@@ -52,8 +53,12 @@ export const AspectRatioSelect = memo(function AspectRatioSelect({
           return;
         }
         let newCropBox: CropBox | null = null;
-        if (playerRef.current) {
-          const { width: w, height: h } = getMediaDimensions(playerRef.current);
+        const dims = playerRef.current
+          ? getMediaDimensions(playerRef.current)
+          : null;
+        const w = dims?.width || mediaRes?.width || 0;
+        const h = dims?.height || mediaRes?.height || 0;
+        if (w > 0 && h > 0) {
           newCropBox = calculateCenteredCropBox(w, h, ratio);
         }
         setStore({

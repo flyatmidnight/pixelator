@@ -6,7 +6,7 @@ import { getOptimalThreads, normalizeFps } from "@/utils/ffmpegBuilder";
 
 const CHUNK_DURATION_SEC = 30;
 
-export interface VideoChunkPlan {
+interface VideoChunkPlan {
   index: number;
   startTime: number;
   duration: number;

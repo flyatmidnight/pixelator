@@ -56,15 +56,17 @@ export const SnapshotButton = memo(function SnapshotButton({
     }
   }, [isDisabled, playerRef, masks, cropBox, videoFile]);
 
-  const title = hardwareError
-    ? "Snapshot disabled: Video decoder stalled"
-    : isTranscoding
-      ? "Snapshot disabled: Video is optimizing"
-      : processing
-        ? "Snapshot disabled: Video is saving"
-        : isFrameLoading
-          ? "Snapshot disabled: Loading frame..."
-          : "Capture snapshot at current playhead";
+  const title = isCapturing
+    ? "Capturing snapshot..."
+    : hardwareError
+      ? "Snapshot disabled: Video decoder stalled"
+      : isTranscoding
+        ? "Snapshot disabled: Video is optimizing"
+        : processing
+          ? "Snapshot disabled: Video is saving"
+          : isFrameLoading
+            ? "Snapshot disabled: Loading frame..."
+            : "Capture snapshot at current playhead";
 
   return (
     <button
@@ -73,9 +75,9 @@ export const SnapshotButton = memo(function SnapshotButton({
       onClick={handleCapture}
       title={title}
       aria-label="Capture snapshot"
-      className={`relative mr-3 grid size-5 shrink-0 place-items-center self-center rounded-full bg-transparent text-gray-300 outline-none transition-colors duration-150 hover:bg-blue-500/15 hover:text-blue-300 focus:outline-none focus-visible:outline-none active:bg-blue-500/25 active:text-blue-200 disabled:cursor-not-allowed disabled:text-gray-600 disabled:opacity-40 disabled:hover:bg-transparent sm:mr-4 sm:size-6 ${
-        processing ? "opacity-60" : ""
-      }`}
+      className={`relative mr-3 grid size-5 shrink-0 place-items-center self-center rounded-full bg-transparent text-gray-300 outline-none transition-colors duration-150 hover:bg-blue-500/15 hover:text-blue-300 focus:outline-none focus-visible:outline-none active:bg-blue-500/25 active:text-blue-200 disabled:text-gray-600 disabled:opacity-40 disabled:hover:bg-transparent sm:mr-4 sm:size-6 ${
+        isCapturing ? "cursor-wait" : "disabled:cursor-not-allowed"
+      } ${processing ? "opacity-60" : ""}`}
     >
       <Camera
         className={`h-3.5 w-3.5 translate-x-[0.5px] transition-opacity sm:h-3.5 sm:w-3.5 ${

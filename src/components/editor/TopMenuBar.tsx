@@ -75,7 +75,7 @@ export const TopMenuBar = memo(function TopMenuBar({
           {mediaRes && (
             <span className="ml-1 shrink-0 whitespace-nowrap pt-0.5">
               (
-              {isCropLocked && cropBox
+              {cropBox
                 ? formatResolution(cropBox.width, cropBox.height)
                 : formatResolution(mediaRes.width, mediaRes.height)}
               {aspectRatio ? ` · ${aspectRatio}` : ""})
@@ -97,6 +97,7 @@ export const TopMenuBar = memo(function TopMenuBar({
               aspectRatio={aspectRatio}
               isCropLocked={isCropLocked}
               playerRef={playerRef}
+              mediaRes={mediaRes}
             />
           )}
         </div>

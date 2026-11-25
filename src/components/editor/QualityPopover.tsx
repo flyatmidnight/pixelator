@@ -1,32 +1,29 @@
 "use client";
 
-import { memo } from "react";
+import { memo, RefObject } from "react";
 import { Button } from "@/components/common/Button";
 import { Video, Film, ChevronRight } from "lucide-react";
 import { useEditorStore } from "@/store/editorStore";
+import { getMediaDimensions } from "@/utils/media";
 
-export interface QualityPopoverProps {
+interface QualityPopoverProps {
   popoverRef: React.RefObject<HTMLDivElement>;
+  playerRef?: RefObject<HTMLVideoElement | HTMLImageElement | null>;
   proxyBitrateMbps?: number | null;
   proxyFps?: number | null;
   originalBitrateMbps?: number | null;
   originalFps?: number | null;
-  videoWidth?: number;
-  videoHeight?: number;
-  duration?: number;
   hasEdits?: boolean;
   onSelectQuality: (quality: "standard" | "original") => void;
 }
 
 export const QualityPopover = memo(function QualityPopover({
   popoverRef,
+  playerRef,
   proxyBitrateMbps,
   proxyFps,
   originalBitrateMbps,
   originalFps,
-  videoWidth,
-  videoHeight,
-  duration,
   hasEdits: propHasEdits,
   onSelectQuality,
 }: QualityPopoverProps) {
@@ -39,11 +36,18 @@ export const QualityPopover = memo(function QualityPopover({
 
   const effectiveFps = proxyFps || originalFps || 30;
 
-  const videoEl =
-    typeof document !== "undefined" ? document.querySelector("video") : null;
-  const vWidth = videoWidth || videoEl?.videoWidth || 0;
-  const vHeight = videoHeight || videoEl?.videoHeight || 0;
-  const vDur = duration || videoEl?.duration || 1;
+  const refDims = playerRef?.current
+    ? getMediaDimensions(playerRef.current)
+    : null;
+  const activeVideoEl =
+    typeof document !== "undefined"
+      ? Array.from(document.querySelectorAll("video")).find(
+          (v) => v.videoWidth > 0 && v.videoHeight > 0,
+        ) || null
+      : null;
+  const vWidth = refDims?.width || activeVideoEl?.videoWidth || 0;
+  const vHeight = refDims?.height || activeVideoEl?.videoHeight || 0;
+  const vDur = activeVideoEl?.duration || 1;
 
   let cropFactor = 1;
   if (cropBox && vWidth > 0 && vHeight > 0) {
@@ -72,33 +76,48 @@ export const QualityPopover = memo(function QualityPopover({
     cropFactor < 0.98,
   );
 
-  // Universal dynamic bitrate calculations:
-  // Original is derived directly from the probed container bitrate of the uploaded video.
-  const originalBase =
+  const probedOriginal =
     originalBitrateMbps && originalBitrateMbps > 0 ? originalBitrateMbps : null;
-  const originalVal = originalBase
-    ? Math.max(0.5, originalBase * (hasEdits ? cropFactor * maskFactor : 1))
-    : null;
-  const originalBitrate = originalVal
-    ? `~${originalVal.toFixed(1)} Mbps`
-    : "Native";
+  const hasProxy = Boolean(proxyBitrateMbps && proxyBitrateMbps > 0);
+  // Static screencasts have low source bitrates, so -g 12 proxies inflate >1.5x source.
+  const isInflatedProxy =
+    hasProxy && probedOriginal && proxyBitrateMbps! > probedOriginal * 1.5;
 
-  // Standard is derived from the real generated proxy bitrate for this video,
-  // or universally ~63% of original (CRF 22 -> CRF 26 theoretical curve), scaled by active edits.
-  const standardBase =
-    proxyBitrateMbps && proxyBitrateMbps > 0
-      ? hasEdits
-        ? proxyBitrateMbps * 0.88
-        : proxyBitrateMbps
-      : originalBase
-        ? originalBase * 0.63
-        : null;
+  const standardBase = hasProxy
+    ? proxyBitrateMbps! * (isInflatedProxy ? 0.28 : 1) * (hasEdits ? 0.88 : 1)
+    : probedOriginal
+      ? probedOriginal * 0.63
+      : null;
   const standardVal = standardBase
     ? Math.max(0.5, standardBase * cropFactor * maskFactor)
     : null;
   const standardBitrate = standardVal
     ? `~${standardVal.toFixed(1)} Mbps`
     : "Standard";
+
+  // CRF 20 with -preset ultrafast: ~1.6-1.7x Standard for web/SD, ~1.715x-2.02x for high-bitrate 1080p+.
+  const isHighBitrateSource = Boolean(probedOriginal && probedOriginal >= 10);
+  const crf20FromProxy =
+    hasProxy && standardBase
+      ? isInflatedProxy
+        ? standardBase * 1.7
+        : isHighBitrateSource
+          ? proxyBitrateMbps! * 2.02
+          : standardBase * 1.6
+      : null;
+  const originalBase = probedOriginal
+    ? isInflatedProxy && crf20FromProxy
+      ? crf20FromProxy
+      : isHighBitrateSource
+        ? Math.max(probedOriginal * 1.715, crf20FromProxy || 0)
+        : Math.max(probedOriginal * 1.2, crf20FromProxy || 0)
+    : crf20FromProxy;
+  const originalVal = originalBase
+    ? Math.max(0.5, originalBase * (hasEdits ? cropFactor * maskFactor : 1))
+    : null;
+  const originalBitrate = originalVal
+    ? `~${originalVal.toFixed(1)} Mbps`
+    : "Native";
 
   const qualityOptions = [
     {

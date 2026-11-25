@@ -87,10 +87,14 @@ export function useTimelineSync({
   ]);
 
   const masksRef = useRef(masks);
-  masksRef.current = masks;
+  useLayoutEffect(() => {
+    masksRef.current = masks;
+  }, [masks]);
 
   const cutsRef = useRef(cuts);
-  cutsRef.current = cuts;
+  useLayoutEffect(() => {
+    cutsRef.current = cuts;
+  }, [cuts]);
 
   const rafRef = useRef<number | null>(null);
 

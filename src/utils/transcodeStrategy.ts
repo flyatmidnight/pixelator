@@ -7,7 +7,7 @@ import {
 } from "@/utils/hardwareCapabilities";
 import { useEditorStore } from "@/store/editorStore";
 
-export interface TranscodeStrategyResult {
+interface TranscodeStrategyResult {
   needsTranscode: boolean;
   reason: string;
   bitrateMbps: number;
@@ -59,6 +59,7 @@ export async function evaluateTranscodeTier(
     width,
     height,
     fps: detectedFps || useEditorStore.getState().originalFps || 30,
+    bitrateMbps,
     isHardwareConstrained,
   });
 
@@ -84,8 +85,8 @@ export async function evaluateTranscodeTier(
     : !needsTranscode
       ? "Native stream optimal"
       : hasSevereKeyframeGap
-        ? `Sparse keyframes detected (~${effectiveGap.toFixed(1)}s apart), causing decode stalls.\nOptimize the video stream for smooth, instant editing.`
-        : "Sparse keyframes detected, causing decode stalls.\nOptimize the video stream for smooth, instant editing.";
+        ? `Sparse keyframes (~${effectiveGap.toFixed(1)}s apart) can stall seeking.\nRebuilding keyframe index for instant editing.`
+        : "Codec or hardware decode limit detected.\nConverting stream for smooth browser playback.";
 
   return {
     needsTranscode,

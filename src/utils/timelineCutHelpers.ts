@@ -2,7 +2,7 @@ import { getCoalescedCuts } from "@/utils/media";
 import { updateRegionTimeBounds } from "@/utils/timeline";
 import type { RegionDragHandle } from "@/utils/types";
 
-export interface CutBounds {
+interface CutBounds {
   id: string;
   startTime: number;
   endTime: number;

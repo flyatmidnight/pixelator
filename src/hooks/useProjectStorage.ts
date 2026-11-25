@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useEditorStore } from "@/store/editorStore";
 import { scanUniversalVideoKeyframes } from "@/utils/universalScanner";
-import { computeFileHash } from "@/utils/chunkStorage";
+import { computeFileHash, cleanExpiredChunks } from "@/utils/chunkStorage";
 import type {
   SavedProjectPayload,
   UseProjectStorageResult,
@@ -46,19 +46,23 @@ export function useProjectStorage(): UseProjectStorageResult {
         markers.length > 0 ||
         hasRealCrop;
 
-      if (hasContent) {
-        const payload: SavedProjectPayload = {
-          expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-          masks,
-          isCropLocked,
-          cropBox,
-        };
-        if (aspectRatio !== "Original") payload.aspectRatio = aspectRatio;
-        if (cuts.length > 0) payload.cuts = cuts;
-        if (markers.length > 0) payload.markers = markers;
-        localStorage.setItem(key, JSON.stringify(payload));
-      } else {
-        localStorage.removeItem(key);
+      try {
+        if (hasContent) {
+          const payload: SavedProjectPayload = {
+            expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+            masks,
+            isCropLocked,
+            cropBox,
+          };
+          if (aspectRatio !== "Original") payload.aspectRatio = aspectRatio;
+          if (cuts.length > 0) payload.cuts = cuts;
+          if (markers.length > 0) payload.markers = markers;
+          localStorage.setItem(key, JSON.stringify(payload));
+        } else {
+          localStorage.removeItem(key);
+        }
+      } catch (err) {
+        console.warn("[useProjectStorage] Failed to save project state:", err);
       }
     }
   }, [masks, cuts, markers, aspectRatio, isCropLocked, cropBox, videoId]);
@@ -79,7 +83,10 @@ export function useProjectStorage(): UseProjectStorageResult {
         }
       }
       toRemove.forEach((k) => localStorage.removeItem(k));
-    } catch {}
+      cleanExpiredChunks().catch(() => {});
+    } catch (err) {
+      console.warn("[useProjectStorage] Failed to clean expired state:", err);
+    }
   }, []);
 
   const handleVideoUpload = (file: File) => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useEditorStore } from "@/store/editorStore";
 import { formatDuration } from "@/utils/formatters";
 import {
@@ -33,7 +33,9 @@ export function useVideoSync({
 }: UseVideoSyncProps) {
   const hardwareErrorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isFrameLoadingRef = useRef(isFrameLoading);
-  isFrameLoadingRef.current = isFrameLoading;
+  useLayoutEffect(() => {
+    isFrameLoadingRef.current = isFrameLoading;
+  }, [isFrameLoading]);
   const timeElementsCacheRef = useRef<TimeElementsCache>({
     container: null,
     currentEl: null,

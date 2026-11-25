@@ -23,7 +23,7 @@ import {
 } from "@/utils/timelineSnap";
 import { TrackedMediaElement } from "@/utils/media";
 
-export interface UseTimelineMaskInteractionsProps {
+interface UseTimelineMaskInteractionsProps {
   containerRef: RefObject<HTMLDivElement | null>;
   cachedContainerRectRef: MutableRefObject<DOMRect | null>;
   playerRef: MutableRefObject<HTMLVideoElement | HTMLImageElement | null>;

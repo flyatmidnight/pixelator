@@ -1,6 +1,6 @@
 import { useEffect, RefObject } from "react";
 
-export interface UseTimelineAutoScrollProps {
+interface UseTimelineAutoScrollProps {
   scrollContainerRef?: RefObject<HTMLDivElement | null>;
   isDragging: () => boolean;
   onScroll?: () => void;

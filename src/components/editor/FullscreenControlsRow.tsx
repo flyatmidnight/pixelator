@@ -4,7 +4,7 @@ import { memo, RefObject, MouseEvent } from "react";
 import { Play, Pause, Volume2, VolumeX, Minimize2 } from "lucide-react";
 import { formatDuration } from "@/utils/formatters";
 
-export interface FullscreenControlsRowProps {
+interface FullscreenControlsRowProps {
   isPlayLoading: boolean;
   isPaused: boolean;
   togglePlay: () => void;

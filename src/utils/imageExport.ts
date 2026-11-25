@@ -1,7 +1,7 @@
 import type { Mask, CropBox } from "@/utils/types";
 import { calculateMaskRadius, calculatePixelateScale } from "@/utils/processor";
 
-export interface ProcessImageEditsOptions {
+interface ProcessImageEditsOptions {
   imageFile: File | Blob;
   masks: Mask[];
   cropBox: CropBox | null;

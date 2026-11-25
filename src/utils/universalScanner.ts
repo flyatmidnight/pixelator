@@ -18,7 +18,7 @@ import { calculateMaxKeyframeGap } from "@/utils/keyframe";
 
 export type { ContainerVideoMetadata };
 
-export interface UniversalScanResult {
+interface UniversalScanResult {
   keyframes: number[];
   maxGap: number;
   hasSparseKeyframes: boolean;

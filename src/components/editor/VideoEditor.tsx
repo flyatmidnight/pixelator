@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useCallback,
@@ -87,7 +88,9 @@ export default function VideoEditor({
   const [drawBox, setDrawBox] = useState<BoundingBox | null>(null);
 
   const masksRef = useRef<Mask[]>(masks);
-  masksRef.current = masks;
+  useLayoutEffect(() => {
+    masksRef.current = masks;
+  }, [masks]);
 
   const updateVideoRectRef = useRef<() => void>(() => {});
   const { isFullscreen, enterFullscreen, exitFullscreen } = useFullscreen({
@@ -97,7 +100,9 @@ export default function VideoEditor({
 
   const { videoRect, mediaRes, initializeMediaLayout, updateVideoRect } =
     useMediaLayout({ playerRef, containerRef, isFullscreen });
-  updateVideoRectRef.current = updateVideoRect;
+  useLayoutEffect(() => {
+    updateVideoRectRef.current = updateVideoRect;
+  }, [updateVideoRect]);
 
   const { toVideoSpace, hitTest } = useMaskHitTest({
     playerRef,
@@ -310,6 +315,7 @@ export default function VideoEditor({
           updateVideoRect={updateVideoRect}
           initializeMediaLayout={initializeMediaLayout}
           videoRect={videoRect}
+          mediaRes={mediaRes}
           handleMouseDown={handleMouseDown}
           cropBox={cropBox}
           isCropLocked={isCropLocked}

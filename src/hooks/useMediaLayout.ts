@@ -99,10 +99,13 @@ export function useMediaLayout({
     const handleResize = () => {
       updateVideoRect();
     };
+    const orientationTimers: NodeJS.Timeout[] = [];
     const handleOrientation = () => {
       updateVideoRect();
-      setTimeout(updateVideoRect, 100);
-      setTimeout(updateVideoRect, 300);
+      orientationTimers.forEach(clearTimeout);
+      orientationTimers.length = 0;
+      orientationTimers.push(setTimeout(updateVideoRect, 100));
+      orientationTimers.push(setTimeout(updateVideoRect, 300));
     };
 
     window.addEventListener("resize", handleResize);
@@ -115,6 +118,7 @@ export function useMediaLayout({
       resizeObserver.observe(containerRef.current);
     }
     return () => {
+      orientationTimers.forEach(clearTimeout);
       window.removeEventListener("resize", handleResize);
       window.removeEventListener("orientationchange", handleOrientation);
       resizeObserver?.disconnect();

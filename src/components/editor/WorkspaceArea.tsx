@@ -178,6 +178,13 @@ export function WorkspaceArea({
               updateVideoRect();
               initializeMediaLayout();
             }}
+            onError={() => {
+              useEditorStore.getState().set({
+                transcodeReason:
+                  "Unsupported or corrupted image format.\nPlease upload a supported image (PNG, JPG, WebP, etc.).",
+              });
+              setHardwareError(true);
+            }}
             alt="Upload preview"
           />
         )}

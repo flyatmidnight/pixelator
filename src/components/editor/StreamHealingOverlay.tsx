@@ -103,7 +103,9 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
             : isOptimizing
               ? "Optimizing Stream for Smooth Editing"
               : isUnsupportedCodec
-                ? "Unsupported Video Format"
+                ? isVideo
+                  ? "Unsupported Video Format"
+                  : "Unsupported Image Format"
                 : "Playback Error Detected"}
       </h3>
 
@@ -147,7 +149,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
             </Button>
           ) : (
             <>
-              {!isOptimizing && (
+              {!isOptimizing && isVideo && (
                 <Button
                   size="sm"
                   type="button"

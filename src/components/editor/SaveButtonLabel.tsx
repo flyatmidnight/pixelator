@@ -5,16 +5,12 @@ import { Loader2, Download } from "lucide-react";
 
 interface SaveButtonLabelProps {
   isSaving: boolean;
-  outputUrl: string | null;
-  isVideo: boolean;
-  transcodedUrl: string | null;
+  isInitializing?: boolean;
 }
 
 export const SaveButtonLabel = memo(function SaveButtonLabel({
   isSaving,
-  outputUrl,
-  isVideo,
-  transcodedUrl,
+  isInitializing = false,
 }: SaveButtonLabelProps) {
   if (isSaving) {
     return (
@@ -34,21 +30,24 @@ export const SaveButtonLabel = memo(function SaveButtonLabel({
       </>
     );
   }
-  const hasArrow = isVideo && Boolean(transcodedUrl) && !outputUrl;
-
   return (
     <>
-      <Download
-        key="save-icon"
-        className="h-2.5 w-2.5 shrink-0 -translate-y-[0.4px] sm:h-3 sm:w-3 sm:translate-y-[0.6px]"
-      />
+      {isInitializing ? (
+        <span
+          key="init-icon"
+          className="flex h-2.5 w-2.5 shrink-0 items-center justify-center sm:h-3 sm:w-3 sm:translate-y-[0.6px]"
+        >
+          <Loader2 className="h-2.5 w-2.5 animate-spin sm:h-3 sm:w-3" />
+        </span>
+      ) : (
+        <Download
+          key="save-icon"
+          className="h-2.5 w-2.5 shrink-0 sm:h-3 sm:w-3 sm:translate-y-[0.6px]"
+        />
+      )}
       <span
         key="save-text"
-        className={`text-[8px] font-bold uppercase leading-none tracking-tight sm:text-[9px] ${
-          hasArrow
-            ? "translate-y-[0.4px] sm:translate-y-[1.05px]"
-            : "-translate-y-[0.4px] sm:translate-y-[0.5px]"
-        }`}
+        className="translate-y-[1px] text-[8px] font-bold uppercase leading-none tracking-tight sm:text-[9px]"
       >
         Save
       </span>

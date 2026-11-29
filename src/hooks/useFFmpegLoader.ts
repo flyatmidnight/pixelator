@@ -6,8 +6,14 @@ import {
   useCallback,
 } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
-import { toBlobURL } from "@ffmpeg/util";
-import { retry } from "@/utils/libs";
+import { clearFFmpegCache } from "@/utils/ffmpegCache";
+import { useEditorStore } from "@/store/editorStore";
+import {
+  WASM_CACHE_KEY,
+  ensureFFmpegWasmBlob,
+  loadFFmpegCore,
+  terminateFFmpegDownloadWorker,
+} from "@/utils/ffmpegWasmLoader";
 
 interface UseFFmpegLoaderOptions {
   onLog?: (message: string) => void;
@@ -15,6 +21,29 @@ interface UseFFmpegLoaderOptions {
 
 export function useFFmpegLoader({ onLog }: UseFFmpegLoaderOptions = {}) {
   const [loaded, setLoaded] = useState(false);
+  const updateProgress = useCallback(
+    (pct: number, speedKbps: number | null = null) => {
+      useEditorStore.getState().set({
+        ffmpegProgress: pct,
+        ...(pct < 100 ? { ffmpegSlow: true } : {}),
+        ffmpegError: false,
+        ...(speedKbps !== null ? { ffmpegSpeedKbps: speedKbps } : {}),
+      });
+    },
+    [],
+  );
+  const markLoaded = useCallback((val: boolean) => {
+    setLoaded(val);
+    useEditorStore.getState().set({
+      ffmpegLoaded: val,
+      ...(val
+        ? { ffmpegSlow: false, ffmpegError: false, ffmpegSpeedKbps: null }
+        : {}),
+    });
+    if (val) {
+      window.dispatchEvent(new Event("ffmpeg-ready"));
+    }
+  }, []);
   const ffmpegRef = useRef<FFmpeg | null>(null);
   const loadingPromiseRef = useRef<Promise<void> | null>(null);
 
@@ -33,7 +62,8 @@ export function useFFmpegLoader({ onLog }: UseFFmpegLoaderOptions = {}) {
   const loadFFmpeg = useCallback(async () => {
     const ffmpeg = getFFmpeg();
     if (ffmpeg.loaded) {
-      setLoaded(true);
+      updateProgress(100);
+      markLoaded(true);
       return;
     }
     if (loadingPromiseRef.current) {
@@ -42,44 +72,100 @@ export function useFFmpegLoader({ onLog }: UseFFmpegLoaderOptions = {}) {
 
     loadingPromiseRef.current = (async () => {
       const baseURL = `${window.location.origin}/ffmpeg`;
+      const wasmUrl = `${baseURL}/ffmpeg-core.wasm`;
 
       ffmpeg.on("log", ({ message }) => {
         onLogRef.current?.(message);
       });
 
-      await retry(
-        async () => {
-          await ffmpeg.load({
-            coreURL: await toBlobURL(
-              `${baseURL}/ffmpeg-core.js`,
-              "text/javascript",
-            ),
-            wasmURL: await toBlobURL(
-              `${baseURL}/ffmpeg-core.wasm`,
-              "application/wasm",
-            ),
-            workerURL: await toBlobURL(
-              `${baseURL}/ffmpeg-core.worker.js`,
-              "text/javascript",
-            ),
+      const loadWithSelfHeal = async (allowRetry = true) => {
+        const cachedBlob = await ensureFFmpegWasmBlob(wasmUrl, updateProgress);
+        if (
+          !cachedBlob &&
+          typeof navigator !== "undefined" &&
+          !navigator.onLine
+        ) {
+          useEditorStore.getState().set({
+            ffmpegError: true,
+            ffmpegSpeedKbps: null,
           });
-        },
-        {
-          maxRetries: 3,
-          baseDelayMs: 1000,
-        },
-      );
-      setLoaded(true);
+          return;
+        }
+
+        try {
+          await loadFFmpegCore(ffmpeg, cachedBlob, wasmUrl);
+          updateProgress(100);
+          markLoaded(true);
+        } catch (err) {
+          if (allowRetry) {
+            await clearFFmpegCache(WASM_CACHE_KEY);
+            updateProgress(0);
+            await loadWithSelfHeal(false);
+            return;
+          }
+          throw err;
+        }
+      };
+
+      try {
+        useEditorStore.getState().set({ ffmpegError: false });
+        await loadWithSelfHeal(true);
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === "AbortError")) {
+          useEditorStore.getState().set({
+            ffmpegError: true,
+            ffmpegSpeedKbps: null,
+          });
+        }
+        throw err;
+      }
     })().finally(() => {
       loadingPromiseRef.current = null;
     });
 
     return loadingPromiseRef.current;
-  }, [getFFmpeg]);
+  }, [getFFmpeg, updateProgress, markLoaded]);
 
   useEffect(() => {
-    loadFFmpeg();
-  }, [loadFFmpeg]);
+    loadFFmpeg().catch(() => {});
+
+    const handleResume = () => {
+      if (getFFmpeg().loaded) return;
+      if (navigator.onLine) {
+        loadFFmpeg().catch(() => {});
+      } else {
+        useEditorStore.getState().set({
+          ffmpegError: true,
+          ffmpegSpeedKbps: null,
+        });
+      }
+    };
+    const handleOffline = () => {
+      if (!getFFmpeg().loaded) {
+        terminateFFmpegDownloadWorker();
+        useEditorStore.getState().set({
+          ffmpegError: true,
+          ffmpegSpeedKbps: null,
+        });
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") handleResume();
+    };
+
+    window.addEventListener("online", handleResume);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("ffmpeg-retry", handleResume);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("online", handleResume);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("ffmpeg-retry", handleResume);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      loadingPromiseRef.current = null;
+      terminateFFmpegDownloadWorker();
+    };
+  }, [loadFFmpeg, getFFmpeg]);
 
   return {
     loaded,

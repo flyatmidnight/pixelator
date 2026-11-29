@@ -1,6 +1,5 @@
 import { FFmpeg } from "@ffmpeg/ffmpeg";
-import { fetchFile, toBlobURL } from "@ffmpeg/util";
-import { retry } from "@/utils/libs";
+import { fetchFile } from "@ffmpeg/util";
 
 interface AssembleLosslessProxyParams {
   ffmpeg: FFmpeg;
@@ -13,46 +12,6 @@ interface StreamMetadata {
   hasAudio: boolean;
   audioBitrateKbps?: number;
   audioSampleRate?: number;
-}
-
-/**
- * Loads the FFmpeg WebAssembly core with retry resilience.
- */
-export async function loadFFmpegWasm(
-  ffmpeg: FFmpeg,
-  signal?: AbortSignal,
-): Promise<void> {
-  if (ffmpeg.loaded) {
-    return;
-  }
-  const baseURL = `${window.location.origin}/ffmpeg`;
-
-  await retry(
-    async () => {
-      if (signal?.aborted || ffmpeg.loaded) return;
-      await ffmpeg.load(
-        {
-          coreURL: await toBlobURL(
-            `${baseURL}/ffmpeg-core.js`,
-            "text/javascript",
-          ),
-          wasmURL: await toBlobURL(
-            `${baseURL}/ffmpeg-core.wasm`,
-            "application/wasm",
-          ),
-          workerURL: await toBlobURL(
-            `${baseURL}/ffmpeg-core.worker.js`,
-            "text/javascript",
-          ),
-        },
-        { signal },
-      );
-    },
-    {
-      maxRetries: 3,
-      baseDelayMs: 1000,
-    },
-  );
 }
 
 /**

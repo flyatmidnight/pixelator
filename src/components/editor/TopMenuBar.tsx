@@ -14,6 +14,7 @@ export const TopMenuBar = memo(function TopMenuBar({
   mediaRes,
   playerRef,
   selectedMaskId,
+  hardwareError = false,
 }: TopMenuBarProps) {
   const {
     isCropLocked,
@@ -32,12 +33,13 @@ export const TopMenuBar = memo(function TopMenuBar({
     "masks",
     "isProcessing",
   );
+  const isBlocked = Boolean(isProcessing || hardwareError);
 
   return (
     <div
-      className={`relative shrink-0 flex-col border-b ${isProcessing ? "border-black/40" : "border-gray-800"} bg-[#1a1b1e] ${isFullscreen ? "hidden" : ""}`}
+      className={`relative shrink-0 flex-col border-b ${isBlocked ? "border-black/40" : "border-gray-800"} bg-[#1a1b1e] ${isFullscreen ? "hidden" : ""}`}
     >
-      {isProcessing && (
+      {isBlocked && (
         <div
           className="absolute inset-0 z-50 cursor-not-allowed bg-black/35 transition-opacity"
           onClick={(e) => {
@@ -51,7 +53,7 @@ export const TopMenuBar = memo(function TopMenuBar({
         />
       )}
       <div
-        className={`relative flex min-h-11 items-center justify-between px-2 py-1 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-4 sm:py-0 ${isProcessing ? "opacity-60" : ""}`}
+        className={`relative flex min-h-11 items-center justify-between px-2 py-1 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-4 sm:py-0 ${isBlocked ? "opacity-60" : ""}`}
       >
         {/* Left: Crop Controls */}
         <div className="z-10 flex shrink-0 items-center gap-2 text-xs font-medium text-gray-200 sm:justify-start">

@@ -108,21 +108,11 @@ export function useProcessor({
       return existing;
     }
 
-    if (!hasEdits) {
-      if (isStandard && transcodedUrl) {
-        setSelectedQuality("standard");
-        setOutputUrl(transcodedUrl);
-        setProgress(100);
-        return transcodedUrl;
-      }
-      if (!isStandard) {
-        alert(
-          "Original video has no edits. Select Standard to download the converted stream, or add edits first.",
-        );
-        return null;
-      }
-      alert("Please add at least one mask, cut, or crop.");
-      return null;
+    if (!hasEdits && isStandard && transcodedUrl) {
+      setSelectedQuality("standard");
+      setOutputUrl(transcodedUrl);
+      setProgress(100);
+      return transcodedUrl;
     }
     setSelectedQuality(quality);
     abortControllerRef.current = new AbortController();

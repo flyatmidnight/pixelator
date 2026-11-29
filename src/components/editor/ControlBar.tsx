@@ -57,9 +57,10 @@ export const ControlBar = memo(function ControlBar({
     isVideo && (needsTranscode || selfHealingState || globalLoadingState),
   );
 
-  const canSave = Boolean(hasEdits || (isVideo && transcodedUrl));
+  const isFFmpegLoading = Boolean(isVideo && !loaded);
+  const isBarBlocked = Boolean(processing || hardwareError);
   const isSaveDisabled = Boolean(
-    processing || (isVideo && !loaded) || !canSave || isTranscoding,
+    processing || isFFmpegLoading || isTranscoding || hardwareError,
   );
 
   const [showQualityPopover, setShowQualityPopover] = useState(false);
@@ -71,8 +72,8 @@ export const ControlBar = memo(function ControlBar({
   const saveBtnRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!canSave || isSaveDisabled) setShowQualityPopover(false);
-  }, [canSave, isSaveDisabled]);
+    if (isSaveDisabled) setShowQualityPopover(false);
+  }, [isSaveDisabled]);
 
   useEffect(() => {
     if (!showQualityPopover) return;
@@ -152,27 +153,29 @@ export const ControlBar = memo(function ControlBar({
     ? "Saving file..."
     : outputUrl
       ? "Click to save file to disk"
-      : isTranscoding
-        ? "Optimizing video stream..."
-        : !canSave
-          ? "Add a cut, mask, or crop to save"
-          : undefined;
+      : hardwareError
+        ? "Playback error detected"
+        : isVideo && !loaded
+          ? "Enabled once ready"
+          : isTranscoding
+            ? "Optimizing video stream..."
+            : undefined;
 
   return (
     <div
       className={`relative flex shrink-0 flex-col ${isFullscreen ? "hidden" : ""}`}
     >
       <div
-        className={`relative flex max-h-24 shrink-0 flex-col border-b ${processing ? "cursor-not-allowed border-black/40" : "border-gray-800"} bg-[#1a1b1e]`}
+        className={`relative flex max-h-24 shrink-0 flex-col border-b ${isBarBlocked ? "cursor-not-allowed border-black/40" : "border-gray-800"} bg-[#1a1b1e]`}
       >
-        {processing && <ProcessingBlocker zIndex="z-20" />}
+        {isBarBlocked && <ProcessingBlocker zIndex="z-20" />}
         <div className="relative flex h-11 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-8">
           <div className="mt-1 flex min-w-0 max-w-[calc(50%-18px)] flex-1 items-center justify-start">
             {isVideo && (
               <div
                 ref={timeDisplayRef}
                 className={`flex items-center font-mono text-[10px] leading-tight text-gray-300 transition-opacity sm:text-xs ${
-                  processing ? "opacity-60" : ""
+                  isBarBlocked ? "opacity-60" : ""
                 }`}
               >
                 <span className="whitespace-nowrap">
@@ -184,7 +187,7 @@ export const ControlBar = memo(function ControlBar({
             )}
             {!isVideo && (
               <div
-                className={`flex items-center gap-1.5 whitespace-nowrap text-[10px] text-gray-400 sm:text-xs ${processing ? "opacity-60" : ""}`}
+                className={`flex items-center gap-1.5 whitespace-nowrap text-[10px] text-gray-400 sm:text-xs ${isBarBlocked ? "opacity-60" : ""}`}
               >
                 <Info className="h-3.5 w-3.5" />
                 <span>
@@ -243,7 +246,6 @@ export const ControlBar = memo(function ControlBar({
                   hardwareError={hardwareError}
                   isTranscoding={isTranscoding}
                   isFrameLoading={isFrameLoading}
-                  loaded={loaded}
                 />
               )}
 
@@ -301,9 +303,7 @@ export const ControlBar = memo(function ControlBar({
                     >
                       <SaveButtonLabel
                         isSaving={isSaving}
-                        outputUrl={outputUrl}
-                        isVideo={isVideo}
-                        transcodedUrl={transcodedUrl}
+                        isInitializing={isFFmpegLoading || isTranscoding}
                       />
                     </button>
 

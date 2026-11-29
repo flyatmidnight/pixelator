@@ -80,8 +80,8 @@ export function useTimelineMarkerInteractions({
 
       const onPointerMove = (moveEvent: PointerEvent) => {
         if (
-          Math.abs(moveEvent.clientX - startX) > 5 ||
-          Math.abs(moveEvent.clientY - startY) > 5
+          Math.abs(moveEvent.clientX - startX) > 12 ||
+          Math.abs(moveEvent.clientY - startY) > 12
         ) {
           isCancelled = true;
           if (longPressTimerRef.current) {
@@ -113,7 +113,7 @@ export function useTimelineMarkerInteractions({
   const handleRulerDoubleTap = useCallback(
     (time: number) => {
       const now = Date.now();
-      if (now - lastRulerTapRef.current < 300) {
+      if (now - lastRulerTapRef.current < 400) {
         setMarkers((prev) => [...prev, { id: generateId(), time }]);
         lastRulerTapRef.current = 0;
       } else {

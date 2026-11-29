@@ -24,6 +24,7 @@ import { useFrameLoading } from "@/hooks/useFrameLoading";
 
 import Timeline from "@/components/timeline/Timeline";
 import { ControlBar } from "@/components/editor/ControlBar";
+import { BottomDrawer } from "@/components/editor/BottomDrawer";
 import { TopMenuBar } from "@/components/editor/TopMenuBar";
 import { WorkspaceArea } from "@/components/editor/WorkspaceArea";
 import { FullscreenPlayerOverlay } from "@/components/editor/FullscreenPlayerOverlay";
@@ -277,6 +278,7 @@ export default function VideoEditor({
     },
     [isCropLocked, setIsCropLocked, masks, lastScrubTimeRef],
   );
+  const isFatalHardwareError = Boolean(hardwareError && duration <= 0);
 
   return (
     <div
@@ -285,7 +287,7 @@ export default function VideoEditor({
     >
       <div className={`z-50 shrink-0 ${isFullscreen ? "hidden" : ""}`}>
         <TopMenuBar
-          isFullscreen={isFullscreen}
+          isFullscreen={false}
           isVideo={isVideo}
           isPaused={isPaused}
           mediaRes={mediaRes}
@@ -293,6 +295,7 @@ export default function VideoEditor({
             playerRef as RefObject<HTMLVideoElement | HTMLImageElement | null>
           }
           selectedMaskId={selectedMaskId}
+          hardwareError={isFatalHardwareError}
         />
       </div>
 
@@ -349,42 +352,52 @@ export default function VideoEditor({
         />
       )}
 
-      <ControlBar
-        isVideo={isVideo}
-        togglePlay={togglePlay}
-        isPaused={isPaused}
-        isFrameLoading={isFrameLoading}
-        timeDisplayRef={timeDisplayRef as RefObject<HTMLDivElement>}
-        processing={processing}
-        progress={progress}
-        outputUrl={outputUrl}
-        setOutputUrl={setOutputUrl}
-        handleProcess={handleProcess}
-        cancelProcess={cancelProcess}
-        isFullscreen={isFullscreen}
-        loaded={loaded}
-        hasEdits={hasEdits}
-        hardwareError={hardwareError}
-        playerRef={
-          playerRef as RefObject<HTMLVideoElement | HTMLImageElement | null>
-        }
-      />
+      <BottomDrawer isFullscreen={isFullscreen}>
+        <ControlBar
+          isVideo={isVideo}
+          togglePlay={togglePlay}
+          isPaused={isPaused}
+          isFrameLoading={isFrameLoading}
+          timeDisplayRef={timeDisplayRef as RefObject<HTMLDivElement>}
+          processing={processing}
+          progress={progress}
+          outputUrl={outputUrl}
+          setOutputUrl={setOutputUrl}
+          handleProcess={handleProcess}
+          cancelProcess={cancelProcess}
+          isFullscreen={false}
+          loaded={loaded}
+          hasEdits={hasEdits}
+          hardwareError={isFatalHardwareError}
+          playerRef={
+            playerRef as RefObject<HTMLVideoElement | HTMLImageElement | null>
+          }
+        />
 
-      {isVideo && (
-        <div
-          className={`relative shrink-0 overflow-hidden ${isFullscreen ? "hidden" : ""}`}
-        >
-          <Timeline
-            playerRef={playerRef as MutableRefObject<HTMLVideoElement | null>}
-            duration={duration}
-            onEnterFullscreen={enterFullscreen}
-            lastScrubTimeRef={lastScrubTimeRef}
-            selectedMaskId={selectedMaskId}
-            onSelectMask={handleSelectMask}
-          />
-          {processing && <ProcessingBlocker preventWheel />}
-        </div>
-      )}
+        {isVideo && (
+          <div
+            className={`relative shrink-0 overflow-hidden ${
+              duration <= 0
+                ? "hidden"
+                : isFatalHardwareError
+                  ? "opacity-50"
+                  : ""
+            }`}
+          >
+            <Timeline
+              playerRef={playerRef as MutableRefObject<HTMLVideoElement | null>}
+              duration={duration}
+              onEnterFullscreen={enterFullscreen}
+              lastScrubTimeRef={lastScrubTimeRef}
+              selectedMaskId={selectedMaskId}
+              onSelectMask={handleSelectMask}
+            />
+            {(processing || isFatalHardwareError) && (
+              <ProcessingBlocker preventWheel />
+            )}
+          </div>
+        )}
+      </BottomDrawer>
     </div>
   );
 }

@@ -11,7 +11,6 @@ interface SnapshotButtonProps {
   hardwareError?: boolean;
   isTranscoding?: boolean;
   isFrameLoading?: boolean;
-  loaded?: boolean;
 }
 
 export const SnapshotButton = memo(function SnapshotButton({
@@ -20,7 +19,6 @@ export const SnapshotButton = memo(function SnapshotButton({
   hardwareError = false,
   isTranscoding = false,
   isFrameLoading = false,
-  loaded = true,
 }: SnapshotButtonProps) {
   const { videoFile, masks, cropBox } = useEditorStore(
     "videoFile",
@@ -35,7 +33,6 @@ export const SnapshotButton = memo(function SnapshotButton({
     hardwareError ||
     isTranscoding ||
     isFrameLoading ||
-    !loaded ||
     !playerRef?.current,
   );
 

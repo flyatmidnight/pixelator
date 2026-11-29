@@ -187,7 +187,7 @@ export function useTimelineMaskInteractions({
 
           draggingTypeRef.current = bounds.newDragType;
           lastScrubTimeRef.current = bounds.scrubTime;
-          seekVideo(bounds.scrubTime);
+          seekVideo(bounds.scrubTime, true);
 
           const newStart = bounds.startTime;
           const newEnd = bounds.endTime;

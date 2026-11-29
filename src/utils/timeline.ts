@@ -177,8 +177,18 @@ export function updateRegionTimeBounds(
   );
   const newEnd = Math.min(maxBound, newStart + width);
   const side = leadingSide ?? (dt < 0 ? "start" : dt > 0 ? "end" : null);
+  const atStart = newStart <= minBound + 0.005;
+  const atEnd = newEnd >= maxBound - 0.005;
   const scrubTime =
-    side === "start" ? newStart : side === "end" ? newEnd : timeAtCursor;
+    side === "start"
+      ? atStart && !atEnd
+        ? newEnd
+        : newStart
+      : side === "end"
+        ? atEnd && !atStart
+          ? newStart
+          : newEnd
+        : timeAtCursor;
   return {
     startTime: newStart,
     endTime: newEnd,

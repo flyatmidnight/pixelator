@@ -14,9 +14,14 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="en" style={{ colorScheme: "dark" }} suppressHydrationWarning>
+    <html
+      lang="en"
+      className="h-full overflow-hidden overscroll-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      style={{ colorScheme: "dark" }}
+      suppressHydrationWarning
+    >
       <body
-        className="bg-[#0a0a0a] text-white antialiased"
+        className="h-full overflow-hidden overscroll-none bg-[#0a0a0a] text-white antialiased [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         suppressHydrationWarning
       >
         {children}

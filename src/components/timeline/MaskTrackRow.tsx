@@ -72,7 +72,7 @@ export const MaskTrackRow = memo(function MaskTrackRow({
               isSelected ? "hover:bg-blue-500/35" : "hover:bg-white/30"
             }
             borderColor={
-              isSelected ? "rgba(59,130,246,0.9)" : "rgba(255,255,255,0.5)"
+              isSelected ? "rgba(59,130,246,0.85)" : "rgba(255,255,255,0.3)"
             }
             onDragBoth={(e, id) => {
               onSelect?.(id);

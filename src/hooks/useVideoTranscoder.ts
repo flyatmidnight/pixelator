@@ -21,9 +21,9 @@ import { normalizeFps } from "@/utils/ffmpegBuilder";
 import { checkHardwarePlaybackCapability } from "@/utils/media";
 import {
   assembleLosslessProxy,
-  loadFFmpegWasm,
   probeMediaStream,
 } from "@/utils/chunkAssembler";
+import { ensureFFmpegWasmBlob, loadFFmpegCore } from "@/utils/ffmpegWasmLoader";
 import {
   TranscoderStatus,
   UseVideoTranscoderResult,
@@ -223,7 +223,33 @@ export function useVideoTranscoder({
 
       try {
         const ffmpeg = getFFmpeg();
-        await loadFFmpegWasm(ffmpeg, signal);
+        if (!useEditorStore.getState().ffmpegLoaded) {
+          await new Promise<void>((resolve) => {
+            if (useEditorStore.getState().ffmpegLoaded) {
+              resolve();
+              return;
+            }
+            const done = () => {
+              window.removeEventListener("ffmpeg-ready", done);
+              signal.removeEventListener("abort", done);
+              resolve();
+            };
+            window.addEventListener("ffmpeg-ready", done, { once: true });
+            signal.addEventListener("abort", done, { once: true });
+          });
+        }
+        if (isCancelled || signal.aborted) {
+          return;
+        }
+
+        if (!ffmpeg.loaded) {
+          const wasmUrl = `${window.location.origin}/ffmpeg/ffmpeg-core.wasm`;
+          const cachedBlob = await ensureFFmpegWasmBlob(wasmUrl);
+          if (isCancelled || signal.aborted) {
+            return;
+          }
+          await loadFFmpegCore(ffmpeg, cachedBlob, wasmUrl, signal);
+        }
         if (isCancelled || signal.aborted) {
           return;
         }

@@ -42,7 +42,7 @@ export const TimelineTrack = memo(function TimelineTrack({
         </div>
 
         {/* Content (Regions) */}
-        <div className="pointer-events-none absolute inset-0 rounded">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[5px]">
           {children}
         </div>
       </div>

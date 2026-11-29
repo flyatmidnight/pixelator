@@ -139,6 +139,11 @@ export interface EditorStoreState {
   globalLoadingProgress: number | null;
   selfHealingState: string | null;
   selfHealingProgress: number | null;
+  ffmpegLoaded: boolean;
+  ffmpegProgress: number;
+  ffmpegSpeedKbps: number | null;
+  ffmpegSlow: boolean;
+  ffmpegError: boolean;
   zoom: number;
   isHardwareConstrained: boolean;
   videoKeyframes: number[] | null;
@@ -230,6 +235,7 @@ export interface TopMenuBarProps {
   mediaRes: Dimensions | null;
   playerRef: RefObject<HTMLVideoElement | HTMLImageElement | null>;
   selectedMaskId: string | null;
+  hardwareError?: boolean;
 }
 
 export interface WorkspaceAreaProps {

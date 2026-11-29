@@ -117,8 +117,28 @@ export function WorkspaceArea({
         }}
         onCancel={() => {
           setHardwareError(false);
+          const store = useEditorStore.getState();
+          if (
+            hardwareError &&
+            store.transcodeReason?.startsWith("Unsupported")
+          ) {
+            if (store.videoUrl?.startsWith("blob:")) {
+              URL.revokeObjectURL(store.videoUrl);
+            }
+            store.set({
+              videoFile: null,
+              videoUrl: null,
+              transcodedUrl: null,
+              needsTranscode: false,
+              selfHealingState: null,
+              selfHealingProgress: null,
+              transcodeReason: null,
+              isTranscodeCancelled: false,
+            });
+            return;
+          }
           resetToStart();
-          useEditorStore.getState().set({
+          store.set({
             isTranscodeCancelled: true,
             needsTranscode: false,
             selfHealingState: null,
@@ -127,7 +147,10 @@ export function WorkspaceArea({
         }}
       />
 
-      <div className="absolute inset-0" style={fullscreenCropStyle}>
+      <div
+        className={`absolute inset-0 ${hardwareError || selfHealingState ? "invisible" : ""}`}
+        style={fullscreenCropStyle}
+      >
         {isVideo ? (
           <>
             <VideoPlayerElement

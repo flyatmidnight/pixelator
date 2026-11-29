@@ -50,6 +50,7 @@ export function useTimelineResize(
       let headerMb = 8;
       if (headerEl) {
         headerH = headerEl.getBoundingClientRect().height;
+        if (headerH <= 0) return;
         const headerStyle = window.getComputedStyle(headerEl);
         headerMb = parseFloat(headerStyle.marginBottom) || 8;
       }

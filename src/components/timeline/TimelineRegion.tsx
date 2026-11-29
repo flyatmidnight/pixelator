@@ -148,14 +148,18 @@ export const TimelineRegion = memo(function TimelineRegion({
         onDoubleClick(e, id);
       }}
     >
-      <div
-        className="pointer-events-none absolute bottom-0 left-0 top-0 w-px -translate-x-1/2"
-        style={{ backgroundColor: borderColor }}
-      />
-      <div
-        className="pointer-events-none absolute bottom-0 right-0 top-0 w-px translate-x-1/2"
-        style={{ backgroundColor: borderColor }}
-      />
+      {leftPct > 0.05 && (
+        <div
+          className="pointer-events-none absolute bottom-0 left-0 top-0 w-px"
+          style={{ backgroundColor: borderColor }}
+        />
+      )}
+      {leftPct + widthPct < 99.95 && (
+        <div
+          className="pointer-events-none absolute bottom-0 right-0 top-0 w-px"
+          style={{ backgroundColor: borderColor }}
+        />
+      )}
 
       <div
         className="absolute bottom-0 left-0 top-0 z-20 w-3.5 -translate-x-1/2 cursor-col-resize sm:w-3"

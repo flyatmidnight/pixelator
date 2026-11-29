@@ -886,25 +886,34 @@ export function useDualPlayerPlayback({
       videoRefB.current.pause();
     }
 
-    if (err?.code === 3 && !useEditorStore.getState().transcodedUrl) {
-      const kfs = useEditorStore.getState().videoKeyframes;
-      const videoDuration = vid.duration || duration || 0;
-      let gapText = "far apart";
-      if (kfs && kfs.length >= 1) {
-        let maxGap = 0;
-        for (let i = 1; i < kfs.length; i++) {
-          const g = kfs[i] - kfs[i - 1];
-          if (g > maxGap) maxGap = g;
+    if (
+      (err?.code === 3 || err?.code === 4) &&
+      !useEditorStore.getState().transcodedUrl
+    ) {
+      let reason: string;
+      if (err.code === 4) {
+        reason =
+          "Unsupported video codec or stream format.\nOptimize the video stream for browser playback.";
+      } else {
+        const kfs = useEditorStore.getState().videoKeyframes;
+        const videoDuration = vid.duration || duration || 0;
+        let gapText = "far apart";
+        if (kfs && kfs.length >= 1) {
+          let maxGap = 0;
+          for (let i = 1; i < kfs.length; i++) {
+            const g = kfs[i] - kfs[i - 1];
+            if (g > maxGap) maxGap = g;
+          }
+          if (videoDuration > kfs[kfs.length - 1]) {
+            const tailGap = videoDuration - kfs[kfs.length - 1];
+            if (tailGap > maxGap) maxGap = tailGap;
+          }
+          if (maxGap >= 1.5) {
+            gapText = `${maxGap.toFixed(1)}s apart`;
+          }
         }
-        if (videoDuration > kfs[kfs.length - 1]) {
-          const tailGap = videoDuration - kfs[kfs.length - 1];
-          if (tailGap > maxGap) maxGap = tailGap;
-        }
-        if (maxGap >= 1.5) {
-          gapText = `${maxGap.toFixed(1)}s apart`;
-        }
+        reason = `Sparse keyframes detected (${gapText}), causing decode stalls.\nOptimize the video stream for smooth, instant editing.`;
       }
-      const reason = `Sparse keyframes detected (${gapText}), causing decode stalls.\nOptimize the video stream for smooth, instant editing.`;
       useEditorStore.getState().set({ transcodeReason: reason });
       setHardwareError?.(true);
     }

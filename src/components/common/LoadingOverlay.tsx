@@ -1,12 +1,36 @@
 import { memo } from "react";
-import { Loader2 } from "lucide-react";
 import { LoadingOverlayProps } from "@/utils/types";
 
 export function FrameLoadingIndicator() {
   return (
     <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-      <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-neutral-900/80 shadow-lg backdrop-blur-md sm:h-9 sm:w-9">
-        <Loader2 className="sm:h-4.5 sm:w-4.5 h-4 w-4 animate-spin text-white" />
+      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-black/10 backdrop-blur-md sm:h-9 sm:w-9">
+        <svg
+          viewBox="0 0 24 24"
+          className="h-4 w-4 animate-spin sm:h-5 sm:w-5"
+          aria-hidden="true"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            className="text-white/25"
+          />
+          <circle
+            cx="12"
+            cy="12"
+            r="9"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeDasharray="11 56"
+            className="text-white/90"
+          />
+        </svg>
       </div>
     </div>
   );

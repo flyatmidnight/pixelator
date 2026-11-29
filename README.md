@@ -5,7 +5,8 @@ Pixelator is an easy-to-use web app for editing videos and images directly in yo
 ## Key Features
 
 - **Private & Fast**: Your files never leave your device. All the processing happens securely on your own computer or phone.
-- **Hide Information (🎭)**: Draw boxes over things you want to hide (like faces, names, or license plates) to pixelate them. You can choose exactly when the pixelation mask appears and disappears during the video.
+- **Hide Information (🎭)**: Draw boxes over things you want to hide (like faces, names, or license plates) using **pixelation** or **solid color** masks with adjustable intensity and corner roundness. You can choose exactly when each mask appears and disappears during the video.
+- **Save Snapshot (📷)**: Capture and save the current video frame as an image with all active masks and cropping applied.
 - **Cut Unwanted Parts (✂️)**: Select the boring or bad parts of your video and instantly cut them out.
 - **Resize for Social Media**: Quickly crop your videos to fit perfectly on platforms like TikTok, Instagram, or YouTube (16:9, 9:16, 1:1, etc.).
 - **Easy Timeline**: A simple visual timeline lets you easily trim your video and drag exactly where you want your pixelation masks and cuts to happen.
@@ -40,9 +41,9 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 1. **Select a File**: Click the "Select a file" dropzone to load an image or video directly from your device.
 2. **Set Crop Area**: Pick an aspect ratio from the top right, drag the bounding box over the subject, and hit the Lock icon on the top left to lock the framing.
 3. **Add Markers**: Scrub through the video and press `M` (or **double-tap the top time scale** on mobile) to add timeline markers. Double-click a marker to remove it, or press `Shift+M` (**long-press the time scale** on mobile) to clear all markers.
-4. **Add Pixelation Masks**: With the framing locked, drag directly on the video to draw pixelation masks.
+4. **Add Masks**: With the framing locked, drag directly on the video to draw pixelation or solid color masks, and customize their intensity, color, or corner roundness.
 5. **Trim & Cut**: Enable cuts on the timeline and drag regions to trim unwanted parts of your video.
-6. **Save**: Click `SAVE` to process and save your edited media entirely locally. Once finished, click `SAVE` to download the file to your device.
+6. **Save or Snapshot**: Click the camera icon to save a snapshot of the current frame, or click `SAVE` to process and download your edited media entirely locally.
 
 ## Development Scripts
 

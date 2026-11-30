@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
 
+export const dynamic = "force-static";
+
 const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
 const SITE_SUBTITLE =
   process.env.NEXT_PUBLIC_SITE_SUBTITLE ??

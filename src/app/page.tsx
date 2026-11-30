@@ -33,21 +33,6 @@ const FEATURES = [
   },
 ];
 
-const FEATURE_GROUPS = [
-  {
-    label: "Core privacy and masking features",
-    items: FEATURES.slice(0, 2),
-    sectionClass: "order-2 lg:order-1",
-    itemClass: "lg:flex-row-reverse lg:text-right",
-  },
-  {
-    label: "Editing and export features",
-    items: FEATURES.slice(2),
-    sectionClass: "order-3",
-    itemClass: "",
-  },
-];
-
 export default function Home() {
   const {
     mediaFile,
@@ -75,9 +60,9 @@ export default function Home() {
       />
 
       {!mediaUrl ? (
-        <main className="flex flex-1 flex-col items-center justify-start overflow-y-auto p-4 pt-8 [scrollbar-width:none] sm:pr-9 sm:pt-20 [&::-webkit-scrollbar]:hidden">
-          <div className="mb-6 flex max-w-2xl flex-col items-center text-center sm:mb-12">
-            <div className="mb-6 flex flex-row items-center justify-center gap-2 pr-8 sm:pr-8">
+        <main className="flex flex-1 flex-col items-center justify-start overflow-y-auto p-4 pt-8 [scrollbar-width:none] sm:pt-12 [&::-webkit-scrollbar]:hidden">
+          <div className="mb-6 flex max-w-2xl flex-col items-center text-center sm:mb-5">
+            <div className="mb-2 flex flex-row items-center justify-center gap-2 pr-8 sm:pr-8">
               <Image
                 src="/icon.svg"
                 alt={`${process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator"} Icon`}
@@ -99,38 +84,32 @@ export default function Home() {
               .crop .cut .pixelate
             </p>
           </div>
-          <div className="flex w-full max-w-6xl flex-col items-center gap-3 sm:gap-5 lg:flex-row lg:items-center lg:justify-center lg:gap-10">
-            <div className="order-1 mb-5 w-full max-w-2xl sm:mb-3 lg:order-2 lg:mb-0 lg:flex-1">
+          <div className="flex w-full max-w-2xl flex-col items-center gap-6 sm:gap-8">
+            <div className="w-full">
               <MediaPicker onSelect={handleMediaSelect} />
             </div>
 
-            {FEATURE_GROUPS.map(({ label, items, sectionClass, itemClass }) => (
-              <section
-                key={label}
-                aria-label={label}
-                className={`${sectionClass} mx-auto grid w-full grid-cols-2 gap-3 pl-5 sm:max-w-2xl sm:gap-5 sm:pl-0 lg:mx-0 lg:w-56 lg:grid-cols-1 lg:gap-8`}
-              >
-                {items.map(({ icon: Icon, title, desc }) => (
-                  <div
-                    key={title}
-                    className={`flex items-start gap-2 sm:gap-3 ${itemClass}`}
-                  >
-                    <Icon className="mt-px h-3.5 w-3.5 shrink-0 text-sky-400 sm:mt-0 sm:h-4 sm:w-4" />
-                    <div>
-                      <h2 className="text-[11px] font-medium text-gray-200 sm:text-xs">
-                        {title}
-                      </h2>
-                      <p className="mt-0.5 hidden text-xs leading-relaxed text-gray-500 sm:block">
-                        {desc}
-                      </p>
-                    </div>
+            <section
+              aria-label="Key features"
+              className="grid w-full grid-cols-2 gap-x-6 gap-y-4 sm:gap-x-10 sm:gap-y-5"
+            >
+              {FEATURES.map(({ icon: Icon, title, desc }) => (
+                <div key={title} className="flex items-start gap-2.5">
+                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+                  <div>
+                    <h2 className="text-xs font-medium text-gray-200">
+                      {title}
+                    </h2>
+                    <p className="mt-0.5 hidden text-xs leading-relaxed text-gray-500 sm:block">
+                      {desc}
+                    </p>
                   </div>
-                ))}
-              </section>
-            ))}
+                </div>
+              ))}
+            </section>
           </div>
 
-          <footer className="mt-8 flex items-center gap-3 text-xs text-gray-500">
+          <footer className="mt-auto flex items-center gap-3 pb-2 pt-6 text-xs text-gray-500">
             <Link
               href="/about"
               className="transition-colors hover:text-gray-300"

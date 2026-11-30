@@ -1,6 +1,11 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Pixelator — Edit Videos & Images Without Uploading";
+const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
+const SITE_SUBTITLE =
+  process.env.NEXT_PUBLIC_SITE_SUBTITLE ??
+  "Edit Videos & Images Without Uploading";
+
+export const alt = `${SITE_NAME} — ${SITE_SUBTITLE}`;
 export const size = {
   width: 1200,
   height: 630,
@@ -74,7 +79,7 @@ export default function OpenGraphImage() {
             letterSpacing: "-0.03em",
           }}
         >
-          Edit Videos & Images Without Uploading
+          {SITE_SUBTITLE}
         </div>
         <div
           style={{
@@ -83,8 +88,8 @@ export default function OpenGraphImage() {
             color: "#9ca3af",
           }}
         >
-          Pixelate faces, apply color masks, crop to any aspect ratio, cut
-          clips, and save snapshots locally—zero server uploads.
+          Pixelate or blur faces, apply color masks, crop to any aspect ratio,
+          cut clips, and save snapshots locally—zero server uploads.
         </div>
       </div>
 

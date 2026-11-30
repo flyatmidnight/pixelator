@@ -6,7 +6,7 @@ interface CaptureSnapshotOptions {
   player: HTMLVideoElement | HTMLImageElement;
   masks: Mask[];
   cropBox: CropBox | null;
-  videoFile: File | null;
+  mediaFile: File | null;
 }
 
 /**
@@ -18,7 +18,7 @@ export async function captureAndDownloadSnapshot({
   player,
   masks,
   cropBox,
-  videoFile,
+  mediaFile,
 }: CaptureSnapshotOptions): Promise<boolean> {
   const isVideo = player instanceof HTMLVideoElement;
   const width = isVideo ? player.videoWidth : player.naturalWidth;
@@ -171,7 +171,7 @@ export async function captureAndDownloadSnapshot({
     }
   }
 
-  const rawBase = videoFile?.name || (isVideo ? "video" : "image");
+  const rawBase = mediaFile?.name || (isVideo ? "video" : "image");
   const baseName = rawBase.replace(/\.[^/.]+$/, "");
   let timeStamp = "";
   if (isVideo) {
@@ -180,7 +180,10 @@ export async function captureAndDownloadSnapshot({
     const ms = Math.floor((currentTime % 1) * 100);
     timeStamp = `_${String(mins).padStart(2, "0")}-${String(secs).padStart(2, "0")}.${String(ms).padStart(2, "0")}`;
   }
-  const fileName = `${baseName}_pixelator_snapshot${timeStamp}.png`;
+  const appSlug = (process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator")
+    .toLowerCase()
+    .replace(/\s+/g, "-");
+  const fileName = `${baseName}_${appSlug}_snapshot${timeStamp}.png`;
 
   return new Promise<boolean>((resolve) => {
     finalCanvas.toBlob((blob) => {

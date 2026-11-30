@@ -2,17 +2,25 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-const SITE_TITLE = "Pixelator — Edit Videos & Images Without Uploading";
+const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
+const SITE_SUBTITLE =
+  process.env.NEXT_PUBLIC_SITE_SUBTITLE ??
+  "Edit Videos & Images Without Uploading";
+const SITE_TITLE = `${SITE_NAME} — ${SITE_SUBTITLE}`;
 const SITE_DESCRIPTION =
-  "Edit videos or images in complete privacy. Pixelate faces, add color masks, crop to any aspect ratio, and cut videos right in your browser on Mac, Windows, Android, and iPhone with zero uploads.";
+  process.env.NEXT_PUBLIC_SITE_DESCRIPTION ??
+  "Edit videos or images in complete privacy. Pixelate or blur faces, add color masks, crop to any aspect ratio, and cut videos right in your browser on Mac, Windows, Android, and iPhone with zero uploads.";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  ),
   title: {
     default: SITE_TITLE,
-    template: "%s | Pixelator",
+    template: `%s | ${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,
-  applicationName: "Pixelator",
+  applicationName: SITE_NAME,
   keywords: [
     "pixelate image online",
     "pixelate video online",
@@ -39,7 +47,7 @@ export const metadata: Metadata = {
     type: "website",
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    siteName: "Pixelator",
+    siteName: SITE_NAME,
     locale: "en_US",
   },
   twitter: {
@@ -68,14 +76,14 @@ export const viewport: Viewport = {
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  name: "Pixelator",
+  name: SITE_NAME,
   description: SITE_DESCRIPTION,
   applicationCategory: "MultimediaApplication",
   operatingSystem: "Any",
   browserRequirements: "Requires JavaScript and WebAssembly",
   featureList: [
     "Pixelation masks for videos and images",
-    "Solid color masks with adjustable corner roundness",
+    "Solid color and blur masks with adjustable corner roundness",
     "Aspect ratio cropping (16:9, 9:16, 1:1, custom)",
     "Video cutting and trimming on a visual timeline",
     "Save frame snapshots as images",

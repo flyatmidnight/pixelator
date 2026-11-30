@@ -15,7 +15,7 @@ export function WorkspaceArea({
   setHardwareError,
   playerRef,
   isVideo,
-  videoUrl,
+  mediaUrl,
   isPaused,
   setIsPaused,
   isFrameLoading,
@@ -74,7 +74,7 @@ export function WorkspaceArea({
     resetToStart,
   } = useDualPlayerPlayback({
     isVideo,
-    videoUrl,
+    mediaUrl,
     isPaused,
     setIsPaused,
     isFrameLoading,
@@ -122,12 +122,12 @@ export function WorkspaceArea({
             hardwareError &&
             store.transcodeReason?.startsWith("Unsupported")
           ) {
-            if (store.videoUrl?.startsWith("blob:")) {
-              URL.revokeObjectURL(store.videoUrl);
+            if (store.mediaUrl?.startsWith("blob:")) {
+              URL.revokeObjectURL(store.mediaUrl);
             }
             store.set({
-              videoFile: null,
-              videoUrl: null,
+              mediaFile: null,
+              mediaUrl: null,
               transcodedUrl: null,
               needsTranscode: false,
               selfHealingState: null,
@@ -156,14 +156,14 @@ export function WorkspaceArea({
             <VideoPlayerElement
               id="video-player-a"
               videoRef={videoRefA}
-              src={videoUrl}
+              src={mediaUrl}
               isActive={activePlayer === "A"}
               {...createVideoHandlers("A")}
             />
             <VideoPlayerElement
               id="video-player-b"
               videoRef={videoRefB}
-              src={videoUrl}
+              src={mediaUrl}
               isActive={activePlayer === "B"}
               {...createVideoHandlers("B")}
             />
@@ -172,7 +172,7 @@ export function WorkspaceArea({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             ref={playerRef as RefObject<HTMLImageElement>}
-            src={videoUrl}
+            src={mediaUrl}
             className="absolute inset-0 h-full w-full object-contain"
             onLoad={() => {
               updateVideoRect();
@@ -181,11 +181,11 @@ export function WorkspaceArea({
             onError={() => {
               useEditorStore.getState().set({
                 transcodeReason:
-                  "Unsupported or corrupted image format.\nPlease upload a supported image (PNG, JPG, WebP, etc.).",
+                  "Unsupported or corrupted image format.\nPlease select a supported image (PNG, JPG, WebP, etc.).",
               });
               setHardwareError(true);
             }}
-            alt="Upload preview"
+            alt="Media preview"
           />
         )}
 

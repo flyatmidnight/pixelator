@@ -30,7 +30,7 @@ export const AspectRatioSelect = memo(function AspectRatioSelect({
 }: AspectRatioSelectProps) {
   const setStore = useEditorStore((s) => s.set);
   const isVideo = useEditorStore(
-    (s) => !s.videoFile || Boolean(s.videoFile.type?.startsWith("video/")),
+    (s) => !s.mediaFile || Boolean(s.mediaFile.type?.startsWith("video/")),
   );
   const isProcessing = useEditorStore((s) => s.isProcessing);
   const options = isVideo ? VIDEO_ASPECT_RATIOS : IMAGE_ASPECT_RATIOS;

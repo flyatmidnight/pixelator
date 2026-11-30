@@ -122,10 +122,80 @@ export async function buildFilterGraph({
     const radius = calculateMaskRadius(w, h, m.radius);
     const hasRoundness = radius > 0;
     const isColor = m.type === "color";
+    const isBlur = m.type === "blur";
     const activeCuts = cutsEnabled ? cuts : [];
     const remappedStart =
       m.startTime - computeCutOffset(m.startTime, activeCuts);
     const remappedEnd = m.endTime - computeCutOffset(m.endTime, activeCuts);
+
+    if (isBlur && !hasRoundness) {
+      const blurR = Math.max(
+        2,
+        Math.min(
+          Math.round(m.blurRadius ?? 20),
+          Math.floor(Math.min(w, h) / 2),
+        ),
+      );
+      const sA = `sa${idx}`;
+      const sB = `sb${idx}`;
+      const crop = `cr${idx}`;
+      const blurred = `bl${idx}`;
+      filterParts.push(`[${chainInput}]split[${sA}][${sB}]`);
+      filterParts.push(`[${sA}]crop=${w}:${h}:${x}:${y}[${crop}]`);
+      filterParts.push(
+        `[${crop}]boxblur=luma_radius=${blurR}:luma_power=2:chroma_radius=${blurR}:chroma_power=2[${blurred}]`,
+      );
+      filterParts.push(
+        `[${sB}][${blurred}]overlay=x=${x}:y=${y}:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
+      );
+      chainInput = chainOut;
+      continue;
+    }
+
+    if (isBlur && hasRoundness) {
+      const blurR = Math.max(
+        2,
+        Math.min(
+          Math.round(m.blurRadius ?? 20),
+          Math.floor(Math.min(w, h) / 2),
+        ),
+      );
+      tmpCanvas.width = w;
+      tmpCanvas.height = h;
+      tmpCtx.clearRect(0, 0, w, h);
+      tmpCtx.fillStyle = "black";
+      tmpCtx.fillRect(0, 0, w, h);
+      tmpCtx.fillStyle = "white";
+      tmpCtx.beginPath();
+      tmpCtx.roundRect(0, 0, w, h, radius);
+      tmpCtx.fill();
+      const blurMaskBlob = await new Promise<Blob>((resolve) =>
+        tmpCanvas.toBlob((b) => resolve(b!), "image/png"),
+      );
+      const blurMaskBuf = await blurMaskBlob.arrayBuffer();
+      const blurMaskFile = `mask_${idx}.png`;
+      await ffmpeg.writeFile(blurMaskFile, new Uint8Array(blurMaskBuf));
+      extraInputs.push("-loop", "1", "-i", blurMaskFile);
+      const inputId = inputIndexCounter++;
+      const sA = `sa${idx}`;
+      const sB = `sb${idx}`;
+      const crop = `cr${idx}`;
+      const blurred = `bl${idx}`;
+      filterParts.push(`[${chainInput}]split[${sA}][${sB}]`);
+      filterParts.push(`[${sA}]crop=${w}:${h}:${x}:${y}[${crop}]`);
+      filterParts.push(
+        `[${crop}]boxblur=luma_radius=${blurR}:luma_power=2:chroma_radius=${blurR}:chroma_power=2[${blurred}]`,
+      );
+      filterParts.push(`[${blurred}]format=rgba[blurred_rgba${idx}]`);
+      filterParts.push(
+        `[blurred_rgba${idx}][${inputId}:v]alphamerge[masked_patch${idx}]`,
+      );
+      filterParts.push(
+        `[${sB}][masked_patch${idx}]overlay=x=${x}:y=${y}:shortest=1:enable='between(t,${remappedStart},${remappedEnd})'[${chainOut}]`,
+      );
+      chainInput = chainOut;
+      continue;
+    }
 
     // Color mask (no roundness): use drawbox
     if (isColor && !hasRoundness) {

@@ -20,8 +20,8 @@ export const SnapshotButton = memo(function SnapshotButton({
   isTranscoding = false,
   isFrameLoading = false,
 }: SnapshotButtonProps) {
-  const { videoFile, masks, cropBox } = useEditorStore(
-    "videoFile",
+  const { mediaFile, masks, cropBox } = useEditorStore(
+    "mediaFile",
     "masks",
     "cropBox",
   );
@@ -45,13 +45,13 @@ export const SnapshotButton = memo(function SnapshotButton({
         player: cur,
         masks,
         cropBox,
-        videoFile,
+        mediaFile,
       });
     } catch {
     } finally {
       setIsCapturing(false);
     }
-  }, [isDisabled, playerRef, masks, cropBox, videoFile]);
+  }, [isDisabled, playerRef, masks, cropBox, mediaFile]);
 
   const title = isCapturing
     ? "Capturing snapshot..."

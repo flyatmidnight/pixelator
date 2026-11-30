@@ -22,14 +22,14 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
   onCancel,
 }: StreamHealingOverlayProps) {
   const {
-    videoFile,
+    mediaFile,
     ffmpegLoaded,
     ffmpegProgress,
     ffmpegSpeedKbps,
     ffmpegSlow,
     ffmpegError,
   } = useEditorStore(
-    "videoFile",
+    "mediaFile",
     "ffmpegLoaded",
     "ffmpegProgress",
     "ffmpegSpeedKbps",
@@ -37,7 +37,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
     "ffmpegError",
   );
 
-  const isVideo = !videoFile || Boolean(videoFile.type?.startsWith("video/"));
+  const isVideo = !mediaFile || Boolean(mediaFile.type?.startsWith("video/"));
   const isOptimizing = Boolean(selfHealingState);
   const showFFmpegOverlay =
     isVideo &&
@@ -171,7 +171,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
                 onClick={onCancel}
                 className="h-6 border border-white/20 bg-white/10 px-3 text-[10px] text-white hover:bg-white/20 sm:text-xs"
               >
-                {isUnsupportedCodec ? "Upload Another" : "Cancel"}
+                {isUnsupportedCodec ? "Select Another" : "Cancel"}
               </Button>
             </>
           )}

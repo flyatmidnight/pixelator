@@ -65,13 +65,14 @@ export interface TrackedMediaElement extends HTMLVideoElement {
   __directSeekStartTime?: number;
 }
 
-export type MaskType = "pixelate" | "color";
+export type MaskType = "pixelate" | "color" | "blur";
 
 interface MaskVisualSettings {
   type: MaskType;
   color?: string;
   radius?: number;
   pixelSize?: number;
+  blurRadius?: number;
 }
 
 export type Mask = {
@@ -86,6 +87,7 @@ export type Mask = {
   color?: string;
   radius?: number;
   pixelSize?: number;
+  blurRadius?: number;
 };
 
 export type CropBox = {
@@ -131,10 +133,10 @@ export interface EditorStoreState {
   cropBox: CropBox | null;
   aspectRatio: string;
   isCropLocked: boolean;
-  videoFile: File | null;
-  videoUrl: string | null;
+  mediaFile: File | null;
+  mediaUrl: string | null;
   transcodedUrl: string | null;
-  videoId: string | null;
+  mediaId: string | null;
   globalLoadingState: string | null;
   globalLoadingProgress: number | null;
   selfHealingState: string | null;
@@ -186,8 +188,8 @@ export interface LoadingOverlayProps {
   progress: number | null;
 }
 
-export interface VideoUploaderProps {
-  onUpload: (file: File) => void;
+export interface MediaPickerProps {
+  onSelect: (file: File) => void;
 }
 
 export type TranscoderStatus = "checking" | "transcoding" | "done" | "error";
@@ -204,8 +206,8 @@ export interface UseVideoTranscoderResult {
 }
 
 export interface VideoEditorProps {
-  videoFile: File | null;
-  videoUrl: string;
+  mediaFile: File | null;
+  mediaUrl: string;
   isVideo?: boolean;
 }
 
@@ -244,7 +246,7 @@ export interface WorkspaceAreaProps {
   setHardwareError: (val: boolean) => void;
   playerRef: RefObject<HTMLVideoElement | HTMLImageElement | null>;
   isVideo: boolean;
-  videoUrl: string;
+  mediaUrl: string;
   isPaused: boolean;
   setIsPaused: (val: boolean) => void;
   isFrameLoading?: boolean;
@@ -566,7 +568,7 @@ export interface MaskTrackRowProps {
 }
 
 export interface UseProcessorProps {
-  videoFile: File | null;
+  mediaFile: File | null;
   transcodedUrl?: string | null;
   masks: Mask[];
   cuts?: Cut[];
@@ -669,7 +671,7 @@ export interface SavedProjectPayload {
 }
 
 export interface UseProjectStorageResult {
-  handleVideoUpload: (file: File) => void;
+  handleMediaSelect: (file: File) => void;
 }
 
 export interface UseTimelineInteractionsResult {

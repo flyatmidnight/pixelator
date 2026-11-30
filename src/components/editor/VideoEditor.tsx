@@ -40,8 +40,8 @@ import {
 } from "@/utils/types";
 
 export default function VideoEditor({
-  videoFile,
-  videoUrl,
+  mediaFile,
+  mediaUrl,
   isVideo = true,
 }: VideoEditorProps) {
   const {
@@ -143,7 +143,7 @@ export default function VideoEditor({
     handleProcess,
     cancelProcess,
   } = useProcessor({
-    videoFile,
+    mediaFile,
     transcodedUrl,
     masks,
     cuts,
@@ -157,18 +157,18 @@ export default function VideoEditor({
       setHardwareError(false);
       setOutputUrl((prev) => (prev !== null ? null : prev));
     }
-  }, [transcodedUrl, videoUrl, setOutputUrl]);
+  }, [transcodedUrl, mediaUrl, setOutputUrl]);
 
   const isFirstMountRef = useRef(true);
-  const prevFileRef = useRef(videoFile);
+  const prevFileRef = useRef(mediaFile);
 
   useEffect(() => {
-    if (prevFileRef.current !== videoFile) {
-      prevFileRef.current = videoFile;
+    if (prevFileRef.current !== mediaFile) {
+      prevFileRef.current = mediaFile;
       lastScrubTimeRef.current = undefined;
       setIsPaused(true);
     }
-  }, [videoFile]);
+  }, [mediaFile]);
 
   useEffect(() => {
     if (isFirstMountRef.current) {
@@ -308,7 +308,7 @@ export default function VideoEditor({
           setHardwareError={setHardwareError}
           playerRef={playerRef}
           isVideo={isVideo}
-          videoUrl={videoUrl}
+          mediaUrl={mediaUrl}
           isPaused={isPaused}
           setIsPaused={setIsPaused}
           isFrameLoading={isFrameLoading}

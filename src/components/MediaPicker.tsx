@@ -9,15 +9,15 @@ import {
 } from "react";
 import { FolderOpen } from "lucide-react";
 
-import { VideoUploaderProps } from "@/utils/types";
+import { MediaPickerProps } from "@/utils/types";
 import { resolveMediaFile } from "@/utils/media";
 
-export default function VideoUploader({ onUpload }: VideoUploaderProps) {
+export default function MediaPicker({ onSelect }: MediaPickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const onUploadRef = useRef(onUpload);
+  const onSelectRef = useRef(onSelect);
   useLayoutEffect(() => {
-    onUploadRef.current = onUpload;
-  }, [onUpload]);
+    onSelectRef.current = onSelect;
+  }, [onSelect]);
   const lastFileKey = useRef("");
   const fileKeyTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -37,9 +37,9 @@ export default function VideoUploader({ onUpload }: VideoUploaderProps) {
       resolved.type.startsWith("video/") ||
       resolved.type.startsWith("image/")
     ) {
-      onUploadRef.current(resolved);
+      onSelectRef.current(resolved);
     } else {
-      alert("Please upload a valid image or video file.");
+      alert("Please select a valid image or video file.");
     }
   }, []);
 

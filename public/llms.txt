@@ -6,7 +6,7 @@
 Pixelator is a free, privacy-first, client-side web application for redacting and editing videos and images. All processing runs locally in the user's browser using WebAssembly (FFmpeg.wasm) and HTML5 Canvas, so files never leave the device.
 
 ## Key Features
-- **Pixelation & Color Masks**: Draw timed or static pixelation or solid color masks with adjustable intensity and corner roundness to hide faces, license plates, or sensitive text.
+- **Pixelation, Blur & Color Masks**: Draw timed or static pixelation, Gaussian blur, or solid color masks with adjustable intensity, blur radius, and corner roundness to hide faces, license plates, or sensitive text.
 - **Aspect Ratio Cropping**: Crop videos and images to common aspect ratios (16:9, 9:16, 1:1, 4:3, etc.) or custom framing.
 - **Video Cutting & Trimming**: Mark and cut unwanted segments from videos on a visual timeline.
 - **Save Snapshot**: Capture and save individual video frames as images with active masks and cropping applied.

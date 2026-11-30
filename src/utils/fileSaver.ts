@@ -25,15 +25,19 @@ export function buildExportFileName({
   const ext = isVideo ? ".mp4" : ".jpg";
   const qualitySuffix = isVideo && quality === "standard" ? "_standard" : "";
 
+  const appSlug = (process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator")
+    .toLowerCase()
+    .replace(/\s+/g, "-");
+
   if (originalName) {
     const lastDot = originalName.lastIndexOf(".");
     const base = lastDot > 0 ? originalName.slice(0, lastDot) : originalName;
-    return `${base}_pixelator${qualitySuffix}${ext}`;
+    return `${base}_${appSlug}${qualitySuffix}${ext}`;
   }
 
   return isVideo
-    ? `video_pixelator${qualitySuffix}.mp4`
-    : "image_pixelator.jpg";
+    ? `video_${appSlug}${qualitySuffix}.mp4`
+    : `image_${appSlug}.jpg`;
 }
 
 export async function saveMediaFile({

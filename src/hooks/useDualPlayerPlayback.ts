@@ -21,7 +21,7 @@ import { getDynamicSeekDelayThreshold } from "@/utils/hardwareCapabilities";
 
 interface UseDualPlayerPlaybackProps {
   isVideo: boolean;
-  videoUrl: string;
+  mediaUrl: string;
   isPaused: boolean;
   setIsPaused: (val: boolean) => void;
   isFrameLoading?: boolean;
@@ -37,7 +37,7 @@ interface UseDualPlayerPlaybackProps {
 
 export function useDualPlayerPlayback({
   isVideo,
-  videoUrl,
+  mediaUrl,
   isPaused,
   setIsPaused,
   setIsFrameLoading,
@@ -50,7 +50,7 @@ export function useDualPlayerPlayback({
   setHardwareError,
 }: UseDualPlayerPlaybackProps) {
   const savedTimeRef = useRef<number>(0);
-  const prevUrlRef = useRef<string>(videoUrl);
+  const prevUrlRef = useRef<string>(mediaUrl);
   const wasPlayingRef = useRef<boolean>(false);
 
   const videoRefA = useRef<HTMLVideoElement | null>(null);
@@ -290,7 +290,7 @@ export function useDualPlayerPlayback({
     [executeHandoff, playerRef, duration],
   );
 
-  const videoFile = useEditorStore((s) => s.videoFile);
+  const mediaFile = useEditorStore((s) => s.mediaFile);
   const videoKeyframes = useEditorStore((s) => s.videoKeyframes);
   const cuts = useEditorStore((s) => s.cuts);
   const cutsEnabled = useEditorStore((s) => s.cutsEnabled);
@@ -328,14 +328,14 @@ export function useDualPlayerPlayback({
   useEffect(() => {
     if (videoKeyframes) return;
 
-    if (videoFile) {
-      scanUniversalVideoKeyframes(videoFile, videoFile.name).then((res) => {
+    if (mediaFile) {
+      scanUniversalVideoKeyframes(mediaFile, mediaFile.name).then((res) => {
         if (res.keyframes.length > 0) {
           useEditorStore.getState().set({ videoKeyframes: res.keyframes });
         }
       });
-    } else if (videoUrl && videoUrl.startsWith("blob:")) {
-      fetch(videoUrl)
+    } else if (mediaUrl && mediaUrl.startsWith("blob:")) {
+      fetch(mediaUrl)
         .then((res) => res.blob())
         .then((blob) => scanUniversalVideoKeyframes(blob))
         .then((res) => {
@@ -345,12 +345,12 @@ export function useDualPlayerPlayback({
         })
         .catch(() => {});
     }
-  }, [videoFile, videoUrl, videoKeyframes]);
+  }, [mediaFile, mediaUrl, videoKeyframes]);
 
-  const prevFileRef = useRef(videoFile);
-  if (prevFileRef.current !== videoFile) {
-    prevFileRef.current = videoFile;
-    prevUrlRef.current = videoUrl;
+  const prevFileRef = useRef(mediaFile);
+  if (prevFileRef.current !== mediaFile) {
+    prevFileRef.current = mediaFile;
+    prevUrlRef.current = mediaUrl;
     savedTimeRef.current = 0;
     wasPlayingRef.current = false;
     preseekIdRef.current = null;
@@ -360,14 +360,14 @@ export function useDualPlayerPlayback({
     if (activePlayer !== "A") {
       setActivePlayer("A");
     }
-  } else if (prevUrlRef.current !== videoUrl) {
+  } else if (prevUrlRef.current !== mediaUrl) {
     if (playerRef.current instanceof HTMLVideoElement) {
       if (playerRef.current.currentTime > 0) {
         savedTimeRef.current = playerRef.current.currentTime;
       }
       wasPlayingRef.current = !playerRef.current.paused || !isPaused;
     }
-    prevUrlRef.current = videoUrl;
+    prevUrlRef.current = mediaUrl;
     preseekIdRef.current = null;
     if (activePlayer !== "A") {
       setActivePlayer("A");
@@ -396,7 +396,7 @@ export function useDualPlayerPlayback({
       videoRefB.current.muted = true;
       videoRefB.current.pause();
     }
-  }, [videoFile, videoUrl, isVideo, playerRef]);
+  }, [mediaFile, mediaUrl, isVideo, playerRef]);
 
   // Pre-buffering and seamless cut transition loop
   useEffect(() => {
@@ -1029,12 +1029,12 @@ export function useDualPlayerPlayback({
           const curStore = useEditorStore.getState();
           if (
             !curStore.originalBitrateMbps &&
-            curStore.videoFile &&
+            curStore.mediaFile &&
             video.duration > 0
           ) {
             const bitrate = parseFloat(
               (
-                (curStore.videoFile.size * 8) /
+                (curStore.mediaFile.size * 8) /
                 (video.duration * 1_000_000)
               ).toFixed(1),
             );

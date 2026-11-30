@@ -16,7 +16,7 @@ export function useProjectStorage(): UseProjectStorageResult {
     aspectRatio,
     isCropLocked,
     cropBox,
-    videoId,
+    mediaId,
     set,
   } = useEditorStore(
     "masks",
@@ -25,14 +25,14 @@ export function useProjectStorage(): UseProjectStorageResult {
     "aspectRatio",
     "isCropLocked",
     "cropBox",
-    "videoId",
+    "mediaId",
     "set",
   );
 
   useEffect(() => {
     if (isRestoringRef.current) return;
-    if (videoId) {
-      const key = `pixelator-${videoId}`;
+    if (mediaId) {
+      const key = `pixelator-${mediaId}`;
       const hasRealCrop = Boolean(
         cropBox &&
         (cropBox.x > 4 ||
@@ -65,7 +65,7 @@ export function useProjectStorage(): UseProjectStorageResult {
         console.warn("[useProjectStorage] Failed to save project state:", err);
       }
     }
-  }, [masks, cuts, markers, aspectRatio, isCropLocked, cropBox, videoId]);
+  }, [masks, cuts, markers, aspectRatio, isCropLocked, cropBox, mediaId]);
 
   useEffect(() => {
     try {
@@ -89,20 +89,20 @@ export function useProjectStorage(): UseProjectStorageResult {
     }
   }, []);
 
-  const handleVideoUpload = (file: File) => {
+  const handleMediaSelect = (file: File) => {
     isRestoringRef.current = true;
     useEditorStore.temporal.getState().pause();
 
     const current = useEditorStore.getState();
-    if (current.videoUrl?.startsWith("blob:"))
-      URL.revokeObjectURL(current.videoUrl);
+    if (current.mediaUrl?.startsWith("blob:"))
+      URL.revokeObjectURL(current.mediaUrl);
     if (current.transcodedUrl?.startsWith("blob:"))
       URL.revokeObjectURL(current.transcodedUrl);
 
     set({
-      videoId: null,
-      videoFile: file,
-      videoUrl: URL.createObjectURL(file),
+      mediaId: null,
+      mediaFile: file,
+      mediaUrl: URL.createObjectURL(file),
       transcodedUrl: null,
       needsTranscode: false,
       isTranscodeCancelled: false,
@@ -161,6 +161,14 @@ export function useProjectStorage(): UseProjectStorageResult {
                   typeof m.endTime === "number" && !isNaN(m.endTime)
                     ? m.endTime
                     : 9999,
+                blurRadius:
+                  typeof m.blurRadius === "number" &&
+                  !isNaN(m.blurRadius) &&
+                  m.blurRadius >= 1
+                    ? Math.min(m.blurRadius, 200)
+                    : m.blurRadius === undefined
+                      ? undefined
+                      : 20,
               }))
               .filter(
                 (m: { startTime: number; endTime: number }) =>
@@ -187,7 +195,7 @@ export function useProjectStorage(): UseProjectStorageResult {
             ) {
               localStorage.removeItem(key);
               set({
-                videoId: hashHex,
+                mediaId: hashHex,
                 masks: [],
                 cuts: [],
                 cutsEnabled: false,
@@ -199,7 +207,7 @@ export function useProjectStorage(): UseProjectStorageResult {
             }
 
             const updateObj: Record<string, unknown> = {
-              videoId: hashHex,
+              mediaId: hashHex,
               masks: restoredMasks,
               cuts: restoredCuts,
               cutsEnabled: Boolean(restoredCuts.length > 0),
@@ -216,7 +224,7 @@ export function useProjectStorage(): UseProjectStorageResult {
           } else {
             localStorage.removeItem(key);
             set({
-              videoId: hashHex,
+              mediaId: hashHex,
               masks: [],
               cuts: [],
               cutsEnabled: false,
@@ -225,7 +233,7 @@ export function useProjectStorage(): UseProjectStorageResult {
           }
         } else {
           set({
-            videoId: hashHex,
+            mediaId: hashHex,
             masks: [],
             cuts: [],
             cutsEnabled: false,
@@ -242,5 +250,5 @@ export function useProjectStorage(): UseProjectStorageResult {
     })();
   };
 
-  return { handleVideoUpload };
+  return { handleMediaSelect };
 }

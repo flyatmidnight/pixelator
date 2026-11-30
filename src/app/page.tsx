@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { ShieldCheck, EyeOff, Crop, Scissors } from "lucide-react";
-import VideoUploader from "@/components/VideoUploader";
+import MediaPicker from "@/components/MediaPicker";
 import VideoEditor from "@/components/editor/VideoEditor";
 import VideoTranscoder from "@/components/VideoTranscoder";
 import { LoadingOverlay } from "@/components/common/LoadingOverlay";
@@ -18,7 +19,7 @@ const FEATURES = [
   {
     icon: EyeOff,
     title: "Pixel & Color Masks",
-    desc: "Hide faces or text with timed pixelation or color boxes.",
+    desc: "Hide faces or text with timed pixelation, blur, or color boxes.",
   },
   {
     icon: Crop,
@@ -49,22 +50,22 @@ const FEATURE_GROUPS = [
 
 export default function Home() {
   const {
-    videoFile,
-    videoUrl,
+    mediaFile,
+    mediaUrl,
     transcodedUrl,
     globalLoadingState,
     globalLoadingProgress,
     set,
   } = useEditorStore(
-    "videoFile",
-    "videoUrl",
+    "mediaFile",
+    "mediaUrl",
     "transcodedUrl",
     "globalLoadingState",
     "globalLoadingProgress",
     "set",
   );
 
-  const { handleVideoUpload } = useProjectStorage();
+  const { handleMediaSelect } = useProjectStorage();
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0a0a] font-sans text-white">
@@ -73,13 +74,13 @@ export default function Home() {
         progress={globalLoadingProgress}
       />
 
-      {!videoUrl ? (
-        <main className="flex flex-1 flex-col items-center justify-start overflow-y-auto p-4 pt-10 [scrollbar-width:none] sm:pt-20 [&::-webkit-scrollbar]:hidden">
+      {!mediaUrl ? (
+        <main className="flex flex-1 flex-col items-center justify-start overflow-y-auto p-4 pt-8 [scrollbar-width:none] sm:pr-9 sm:pt-20 [&::-webkit-scrollbar]:hidden">
           <div className="mb-6 flex max-w-2xl flex-col items-center text-center sm:mb-12">
-            <div className="mb-6 flex flex-row items-center justify-center gap-2 pr-3 sm:pr-8">
+            <div className="mb-6 flex flex-row items-center justify-center gap-2 pr-8 sm:pr-8">
               <Image
                 src="/icon.svg"
-                alt="Pixelator Icon"
+                alt={`${process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator"} Icon`}
                 width={64}
                 height={64}
                 className="h-11 w-11 sm:h-14 sm:w-14 lg:h-16 lg:w-16"
@@ -87,11 +88,12 @@ export default function Home() {
                 unoptimized
               />
               <h1 className="text-4xl font-extrabold leading-none tracking-tight text-sky-500 sm:text-5xl lg:text-6xl">
-                Pixelator
+                {process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator"}
               </h1>
             </div>
             <p className="text-base text-gray-400 sm:text-lg">
-              What happens in browser, stays in browser.
+              {process.env.NEXT_PUBLIC_SITE_TAGLINE ??
+                "What happens in browser, stays in browser."}
             </p>
             <p className="mt-3 font-mono text-xs text-gray-500 sm:text-sm">
               .crop .cut .pixelate
@@ -99,14 +101,14 @@ export default function Home() {
           </div>
           <div className="flex w-full max-w-6xl flex-col items-center gap-3 sm:gap-5 lg:flex-row lg:items-center lg:justify-center lg:gap-10">
             <div className="order-1 mb-5 w-full max-w-2xl sm:mb-3 lg:order-2 lg:mb-0 lg:flex-1">
-              <VideoUploader onUpload={handleVideoUpload} />
+              <MediaPicker onSelect={handleMediaSelect} />
             </div>
 
             {FEATURE_GROUPS.map(({ label, items, sectionClass, itemClass }) => (
               <section
                 key={label}
                 aria-label={label}
-                className={`${sectionClass} mx-auto grid w-full max-w-[290px] grid-cols-2 gap-3 sm:max-w-2xl sm:gap-5 lg:mx-0 lg:w-56 lg:grid-cols-1 lg:gap-8`}
+                className={`${sectionClass} mx-auto grid w-full grid-cols-2 gap-3 pl-5 sm:max-w-2xl sm:gap-5 sm:pl-0 lg:mx-0 lg:w-56 lg:grid-cols-1 lg:gap-8`}
               >
                 {items.map(({ icon: Icon, title, desc }) => (
                   <div
@@ -127,24 +129,40 @@ export default function Home() {
               </section>
             ))}
           </div>
+
+          <footer className="mt-8 flex items-center gap-3 text-xs text-gray-500">
+            <Link
+              href="/about"
+              className="transition-colors hover:text-gray-300"
+            >
+              About
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link
+              href="/privacy"
+              className="transition-colors hover:text-gray-300"
+            >
+              Privacy
+            </Link>
+          </footer>
         </main>
       ) : (
         <main className="flex flex-1 flex-col overflow-hidden">
-          {videoFile && videoFile.type?.startsWith("video/") && (
+          {mediaFile && mediaFile.type?.startsWith("video/") && (
             <VideoTranscoder
-              file={videoFile}
+              file={mediaFile}
               onReady={(url) => set({ transcodedUrl: url })}
             />
           )}
 
           <VideoEditor
-            videoFile={videoFile}
-            videoUrl={
-              videoFile?.type?.startsWith("video/") && transcodedUrl
+            mediaFile={mediaFile}
+            mediaUrl={
+              mediaFile?.type?.startsWith("video/") && transcodedUrl
                 ? transcodedUrl
-                : videoUrl!
+                : mediaUrl!
             }
-            isVideo={Boolean(videoFile?.type?.startsWith("video/"))}
+            isVideo={Boolean(mediaFile?.type?.startsWith("video/"))}
           />
         </main>
       )}

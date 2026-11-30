@@ -9,12 +9,13 @@ export const TypeControl = memo(function TypeControl({
 }: TypeControlProps) {
   const isHorizontal = layout === "horizontal";
   const isColor = type === "color";
+  const isBlur = type === "blur";
 
   const buttons = (
     <>
       <Button
         size="sm"
-        variant={isColor ? "secondary" : "primary"}
+        variant={!isColor && !isBlur ? "primary" : "secondary"}
         onClick={() => onChange("pixelate")}
         className={isHorizontal ? undefined : "h-6 flex-1 py-0 text-[11px]"}
       >
@@ -27,6 +28,14 @@ export const TypeControl = memo(function TypeControl({
         className={isHorizontal ? undefined : "h-6 flex-1 py-0 text-[11px]"}
       >
         Color
+      </Button>
+      <Button
+        size="sm"
+        variant={isBlur ? "primary" : "secondary"}
+        onClick={() => onChange("blur")}
+        className={isHorizontal ? undefined : "h-6 flex-1 py-0 text-[11px]"}
+      >
+        Blur
       </Button>
     </>
   );

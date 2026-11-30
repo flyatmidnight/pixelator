@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Film } from "lucide-react";
+import { ArrowLeft, Film } from "lucide-react";
 import { useEditorStore } from "@/store/editorStore";
 import { CropLockButton } from "@/components/crop/CropLockButton";
 import { AspectRatioSelect } from "@/components/crop/AspectRatioSelect";
@@ -19,7 +19,7 @@ export const TopMenuBar = memo(function TopMenuBar({
   const {
     isCropLocked,
     setIsCropLocked,
-    videoFile,
+    mediaFile,
     aspectRatio,
     cropBox,
     masks,
@@ -27,7 +27,7 @@ export const TopMenuBar = memo(function TopMenuBar({
   } = useEditorStore(
     "isCropLocked",
     "setIsCropLocked",
-    "videoFile",
+    "mediaFile",
     "aspectRatio",
     "cropBox",
     "masks",
@@ -55,8 +55,30 @@ export const TopMenuBar = memo(function TopMenuBar({
       <div
         className={`relative flex min-h-11 items-center justify-between px-2 py-1 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-4 sm:py-0 ${isBlocked ? "opacity-60" : ""}`}
       >
-        {/* Left: Crop Controls */}
+        {/* Left: Home & Crop Controls */}
         <div className="z-10 flex shrink-0 items-center gap-2 text-xs font-medium text-gray-200 sm:justify-start">
+          <button
+            type="button"
+            onClick={() => {
+              if (!window.confirm("Return to media picker?")) return;
+              const store = useEditorStore.getState();
+              if (store.mediaUrl?.startsWith("blob:")) {
+                URL.revokeObjectURL(store.mediaUrl);
+              }
+              store.set({
+                mediaFile: null,
+                mediaUrl: null,
+                transcodedUrl: null,
+                isTranscodeCancelled: false,
+                transcodeReason: null,
+              });
+            }}
+            title="Return to media picker"
+            aria-label="Return to media picker"
+            className="flex h-7 w-7 items-center justify-center text-gray-400 transition-colors hover:text-white"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
           <CropLockButton
             isCropLocked={isCropLocked}
             setIsCropLocked={setIsCropLocked}
@@ -70,9 +92,9 @@ export const TopMenuBar = memo(function TopMenuBar({
           <Film className="mr-1 h-3 w-3 shrink-0 opacity-50 sm:mr-1.5 sm:h-3.5 sm:w-3.5" />
           <span
             className="truncate pt-0.5"
-            title={videoFile?.name || (isVideo ? "video.mp4" : "image.jpg")}
+            title={mediaFile?.name || (isVideo ? "video.mp4" : "image.jpg")}
           >
-            {videoFile?.name || (isVideo ? "video.mp4" : "image.jpg")}
+            {mediaFile?.name || (isVideo ? "video.mp4" : "image.jpg")}
           </span>
           {mediaRes && (
             <span className="ml-1 shrink-0 whitespace-nowrap pt-0.5">

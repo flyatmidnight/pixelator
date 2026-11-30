@@ -12,7 +12,7 @@ import {
 } from "@/utils/ffmpegBuilder";
 
 export function useProcessor({
-  videoFile,
+  mediaFile,
   transcodedUrl,
   masks,
   cuts = [],
@@ -58,7 +58,7 @@ export function useProcessor({
     });
     outputsByQualityRef.current = {};
     setOutputUrl(null);
-  }, [masks, cuts, cutsEnabled, cropBox, videoFile]);
+  }, [masks, cuts, cutsEnabled, cropBox, mediaFile]);
 
   const handleFFmpegLog = useCallback((message: string) => {
     if (!isExecutingRef.current) return;
@@ -87,7 +87,7 @@ export function useProcessor({
   const handleProcess = async (
     quality: "standard" | "original" = "original",
   ): Promise<string | null> => {
-    if (!videoFile) return null;
+    if (!mediaFile) return null;
     const isStandard = quality === "standard";
     const hasCropChange = Boolean(
       cropBox &&
@@ -128,7 +128,7 @@ export function useProcessor({
     if (!isVideo) {
       try {
         const dataUrl = await processImageEdits({
-          imageFile: videoFile,
+          imageFile: mediaFile,
           masks,
           cropBox,
         });
@@ -150,7 +150,7 @@ export function useProcessor({
 
     await new Promise<void>((resolve) => {
       const tmpVideo = document.createElement("video");
-      const videoBlobUrl = URL.createObjectURL(videoFile);
+      const videoBlobUrl = URL.createObjectURL(mediaFile);
       tmpVideo.src = videoBlobUrl;
       let settled = false;
       let timer: NodeJS.Timeout | null = null;
@@ -180,7 +180,7 @@ export function useProcessor({
       const outputName = "output.mp4";
 
       const isStandard = quality === "standard";
-      let inputSource: Blob | File = videoFile;
+      let inputSource: Blob | File = mediaFile;
       if (isStandard && transcodedUrl) {
         try {
           const res = await fetch(transcodedUrl);
@@ -188,7 +188,7 @@ export function useProcessor({
             inputSource = await res.blob();
           }
         } catch {
-          inputSource = videoFile;
+          inputSource = mediaFile;
         }
       }
 

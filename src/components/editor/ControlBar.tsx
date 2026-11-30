@@ -3,7 +3,7 @@
 import { memo, useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/common/Button";
 import { useEditorStore } from "@/store/editorStore";
-import { Info, Play, Pause, ChevronDown, X } from "lucide-react";
+import { Info, Play, Pause, ChevronDown, X, Unlock } from "lucide-react";
 import { saveMediaFile, buildExportFileName } from "@/utils/fileSaver";
 import { QualityPopover } from "./QualityPopover";
 import { SaveButtonLabel } from "./SaveButtonLabel";
@@ -30,7 +30,7 @@ export const ControlBar = memo(function ControlBar({
   playerRef,
 }: ControlBarProps) {
   const {
-    videoFile,
+    mediaFile,
     isCropLocked,
     transcodedUrl,
     needsTranscode,
@@ -41,7 +41,7 @@ export const ControlBar = memo(function ControlBar({
     proxyBitrateMbps,
     proxyFps,
   } = useEditorStore(
-    "videoFile",
+    "mediaFile",
     "isCropLocked",
     "transcodedUrl",
     "needsTranscode",
@@ -99,7 +99,7 @@ export const ControlBar = memo(function ControlBar({
       setIsSaving(true);
       try {
         const fileName = buildExportFileName({
-          originalName: videoFile?.name,
+          originalName: mediaFile?.name,
           isVideo,
           quality: qualityToUse,
         });
@@ -116,7 +116,7 @@ export const ControlBar = memo(function ControlBar({
         setIsSaving(false);
       }
     },
-    [isSaving, videoFile, isVideo, setOutputUrl],
+    [isSaving, mediaFile, isVideo, setOutputUrl],
   );
 
   useEffect(() => {
@@ -189,7 +189,11 @@ export const ControlBar = memo(function ControlBar({
               <div
                 className={`flex items-center gap-1.5 whitespace-nowrap text-[10px] text-gray-400 sm:text-xs ${isBarBlocked ? "opacity-60" : ""}`}
               >
-                <Info className="h-3.5 w-3.5" />
+                {isCropLocked ? (
+                  <Info className="h-3.5 w-3.5" />
+                ) : (
+                  <Unlock className="h-3.5 w-3.5" />
+                )}
                 <span>
                   {isCropLocked
                     ? "Draw on image to mask"

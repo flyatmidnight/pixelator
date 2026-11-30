@@ -46,6 +46,27 @@ export async function processImageEdits({
         } else {
           ctx.fillRect(m.x, m.y, m.width, m.height);
         }
+      } else if (m.type === "blur") {
+        const blurPx = Math.max(1, m.blurRadius ?? 20);
+        // Pad source so blur has real pixels at edges
+        const pad = Math.ceil(blurPx * 2);
+        const srcX = Math.max(0, m.x - pad);
+        const srcY = Math.max(0, m.y - pad);
+        const srcW = Math.min(img.naturalWidth - srcX, m.width + pad * 2);
+        const srcH = Math.min(img.naturalHeight - srcY, m.height + pad * 2);
+        ctx.beginPath();
+        if (r > 0) {
+          ctx.roundRect(m.x, m.y, m.width, m.height, r);
+        } else {
+          ctx.rect(m.x, m.y, m.width, m.height);
+        }
+        ctx.clip();
+        const clampedBlur = Math.min(blurPx, Math.min(m.width, m.height) / 2);
+        ctx.filter = `blur(${clampedBlur}px)`;
+        if (srcW > 0 && srcH > 0) {
+          ctx.drawImage(img, srcX, srcY, srcW, srcH, srcX, srcY, srcW, srcH);
+        }
+        ctx.filter = "none";
       } else {
         const { sw: sx, sh: sy } = calculatePixelateScale(
           m.width,

@@ -7,7 +7,7 @@ import { VideoTranscoderProps } from "@/utils/types";
 
 export default function VideoTranscoder(props: VideoTranscoderProps) {
   const { status, errorMsg } = useVideoTranscoder(props);
-  const currentVideoUrl = useEditorStore((s) => s.videoUrl);
+  const currentVideoUrl = useEditorStore((s) => s.mediaUrl);
 
   // If the user already has the video loaded and working in the workspace, background optimization
   // errors must never block or halt the editor UI.
@@ -25,8 +25,8 @@ export default function VideoTranscoder(props: VideoTranscoderProps) {
             size="sm"
             onClick={() =>
               useEditorStore.getState().set({
-                videoFile: null,
-                videoUrl: null,
+                mediaFile: null,
+                mediaUrl: null,
                 transcodedUrl: null,
                 globalLoadingState: null,
                 globalLoadingProgress: null,

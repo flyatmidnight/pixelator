@@ -24,6 +24,16 @@ export const SettingsFields = memo(function SettingsFields({
           color={currentSettings.color}
           onChange={(color) => updateSettings({ color })}
         />
+      ) : currentSettings.type === "blur" ? (
+        <RangeControl
+          layout={layout}
+          label="Blur Radius"
+          value={currentSettings.blurRadius ?? 20}
+          min={2}
+          max={60}
+          unit="px"
+          onChange={(blurRadius) => updateSettings({ blurRadius })}
+        />
       ) : (
         <RangeControl
           layout={layout}

@@ -4,7 +4,8 @@ import { retry } from "@/utils/libs";
 import { assembleFFmpegBlob, getFFmpegCacheState } from "@/utils/ffmpegCache";
 
 // Bump when updating /public/ffmpeg/ffmpeg-core.wasm so IndexedDB cache invalidates immediately.
-export const FFMPEG_CORE_VERSION = "0.12.15";
+export const FFMPEG_CORE_VERSION =
+  process.env.NEXT_PUBLIC_FFMPEG_CORE_VERSION ?? "0.12.15";
 export const WASM_CACHE_KEY = `ffmpeg-core.wasm@${FFMPEG_CORE_VERSION}`;
 
 let activeWasmPromise: Promise<Blob | null> | null = null;

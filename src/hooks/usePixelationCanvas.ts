@@ -104,6 +104,47 @@ export function usePixelationCanvas({
           return;
         }
 
+        if (mask.type === "blur") {
+          const blurPx = Math.max(1, mask.blurRadius ?? 20);
+          // Pad source so blur has real pixels at edges
+          const srcPad = Math.ceil(blurPx * 2);
+          const srcX = Math.max(0, mask.x - srcPad);
+          const srcY = Math.max(0, mask.y - srcPad);
+          const srcW = Math.min(mediaWidth - srcX, mask.width + srcPad * 2);
+          const srcH = Math.min(mediaHeight - srcY, mask.height + srcPad * 2);
+          if (srcW < 1 || srcH < 1) return;
+          const dstX = srcX * scaleX;
+          const dstY = srcY * scaleY;
+          const dstW = srcW * scaleX;
+          const dstH = srcH * scaleY;
+          const canvasBlur = Math.min(blurPx * scaleX, Math.min(dw, dh) / 2);
+          ctx.save();
+          ctx.beginPath();
+          if (scaledRadius > 0) {
+            ctx.roundRect(dx, dy, dw, dh, scaledRadius);
+          } else {
+            ctx.rect(dx, dy, dw, dh);
+          }
+          ctx.clip();
+          ctx.filter = `blur(${canvasBlur.toFixed(1)}px)`;
+          try {
+            ctx.drawImage(
+              media,
+              srcX,
+              srcY,
+              srcW,
+              srcH,
+              dstX,
+              dstY,
+              dstW,
+              dstH,
+            );
+          } catch {}
+          ctx.filter = "none";
+          ctx.restore();
+          return;
+        }
+
         const pixelSize = mask.pixelSize || 10;
         const bw = Math.max(1, Math.floor(mask.width / pixelSize));
         const bh = Math.max(1, Math.floor(mask.height / pixelSize));

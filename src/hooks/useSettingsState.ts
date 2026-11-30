@@ -37,6 +37,7 @@ export function useSettingsState(selectedMaskId: string | null): SettingsState {
         color: active?.color,
         pixelSize: active?.pixelSize ?? 10,
         radius: active?.radius ?? 0,
+        blurRadius: active?.blurRadius ?? 20,
       };
     },
   );
@@ -88,6 +89,8 @@ export function useSettingsState(selectedMaskId: string | null): SettingsState {
     (!currentSettings.radius || currentSettings.radius === 0) &&
     (currentSettings.pixelSize === undefined ||
       currentSettings.pixelSize === 10) &&
+    (currentSettings.blurRadius === undefined ||
+      currentSettings.blurRadius === 20) &&
     !currentSettings.color;
 
   const updateSettings = (updates: Partial<Mask>) => {
@@ -101,11 +104,16 @@ export function useSettingsState(selectedMaskId: string | null): SettingsState {
   };
 
   const handleTypeChange = (type: MaskType) => {
-    updateSettings(
-      type === "pixelate"
-        ? { type: "pixelate", color: undefined }
-        : { type: "color", color: currentSettings.color ?? "#ffffff" },
-    );
+    if (type === "pixelate") {
+      updateSettings({ type: "pixelate", color: undefined });
+    } else if (type === "color") {
+      updateSettings({
+        type: "color",
+        color: currentSettings.color ?? "#ffffff",
+      });
+    } else {
+      updateSettings({ type: "blur", color: undefined });
+    }
   };
 
   const handleReset = () => {
@@ -115,6 +123,7 @@ export function useSettingsState(selectedMaskId: string | null): SettingsState {
         radius: 0,
         pixelSize: 10,
         color: undefined,
+        blurRadius: undefined,
       });
     }
   };

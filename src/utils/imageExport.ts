@@ -15,23 +15,62 @@ export async function processImageEdits({
   masks,
   cropBox,
 }: ProcessImageEditsOptions): Promise<string> {
-  const img = new Image();
-  const imgBlobUrl = URL.createObjectURL(imageFile);
-  img.src = imgBlobUrl;
+  let source: CanvasImageSource;
+  let naturalW = 0;
+  let naturalH = 0;
+  let cleanup: () => void = () => {};
 
-  try {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(imageFile);
+      source = bitmap;
+      naturalW = bitmap.width;
+      naturalH = bitmap.height;
+      cleanup = () => bitmap.close();
+    } catch {
+      const domImg = document.querySelector(
+        'img[alt="Media preview"]',
+      ) as HTMLImageElement | null;
+      if (domImg && domImg.complete && domImg.naturalWidth > 0) {
+        source = domImg;
+        naturalW = domImg.naturalWidth;
+        naturalH = domImg.naturalHeight;
+      } else {
+        const img = new Image();
+        const imgBlobUrl = URL.createObjectURL(imageFile);
+        img.src = imgBlobUrl;
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = (e) => reject(e);
+        });
+        source = img;
+        naturalW = img.naturalWidth;
+        naturalH = img.naturalHeight;
+        cleanup = () => URL.revokeObjectURL(imgBlobUrl);
+      }
+    }
+  } else {
+    const img = new Image();
+    const imgBlobUrl = URL.createObjectURL(imageFile);
+    img.src = imgBlobUrl;
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
       img.onerror = (err) => reject(err);
     });
+    source = img;
+    naturalW = img.naturalWidth;
+    naturalH = img.naturalHeight;
+    cleanup = () => URL.revokeObjectURL(imgBlobUrl);
+  }
 
+  try {
     const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
+    canvas.width = naturalW;
+    canvas.height = naturalH;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("No 2d context available for image processing");
 
-    ctx.drawImage(img, 0, 0);
+    ctx.drawImage(source, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
     masks.forEach((m) => {
@@ -52,8 +91,8 @@ export async function processImageEdits({
         const pad = Math.ceil(blurPx * 2);
         const srcX = Math.max(0, m.x - pad);
         const srcY = Math.max(0, m.y - pad);
-        const srcW = Math.min(img.naturalWidth - srcX, m.width + pad * 2);
-        const srcH = Math.min(img.naturalHeight - srcY, m.height + pad * 2);
+        const srcW = Math.min(naturalW - srcX, m.width + pad * 2);
+        const srcH = Math.min(naturalH - srcY, m.height + pad * 2);
         ctx.beginPath();
         if (r > 0) {
           ctx.roundRect(m.x, m.y, m.width, m.height, r);
@@ -64,7 +103,7 @@ export async function processImageEdits({
         const clampedBlur = Math.min(blurPx, Math.min(m.width, m.height) / 2);
         ctx.filter = `blur(${clampedBlur}px)`;
         if (srcW > 0 && srcH > 0) {
-          ctx.drawImage(img, srcX, srcY, srcW, srcH, srcX, srcY, srcW, srcH);
+          ctx.drawImage(source, srcX, srcY, srcW, srcH, srcX, srcY, srcW, srcH);
         }
         ctx.filter = "none";
       } else {
@@ -83,7 +122,7 @@ export async function processImageEdits({
           return;
         }
 
-        offCtx.drawImage(img, m.x, m.y, m.width, m.height, 0, 0, sx, sy);
+        offCtx.drawImage(source, m.x, m.y, m.width, m.height, 0, 0, sx, sy);
 
         if (r > 0) {
           ctx.beginPath();
@@ -112,6 +151,6 @@ export async function processImageEdits({
 
     return finalCanvas.toDataURL("image/jpeg", 0.95);
   } finally {
-    URL.revokeObjectURL(imgBlobUrl);
+    cleanup();
   }
 }

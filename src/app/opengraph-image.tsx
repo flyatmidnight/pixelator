@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 export const dynamic = "force-static";
+
+const iconSvg = readFileSync(join(process.cwd(), "src/app/icon.svg"), "utf-8");
+const iconDataUri = `data:image/svg+xml;base64,${Buffer.from(iconSvg).toString("base64")}`;
 
 const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
 const SITE_SUBTITLE =
@@ -38,21 +43,8 @@ export default function OpenGraphImage() {
           gap: "16px",
         }}
       >
-        <div
-          style={{
-            width: "48px",
-            height: "48px",
-            borderRadius: "12px",
-            backgroundColor: "#2563eb",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: "26px",
-            fontWeight: 700,
-          }}
-        >
-          P
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={iconDataUri} width={44} height={44} alt="" />
         <span
           style={{
             fontSize: "28px",
@@ -61,7 +53,7 @@ export default function OpenGraphImage() {
             color: "#e5e7eb",
           }}
         >
-          pixelator
+          Pixelator
         </span>
       </div>
 

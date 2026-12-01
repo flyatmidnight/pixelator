@@ -81,7 +81,7 @@ export default function Home() {
                 "What happens in browser, stays in browser."}
             </p>
             <p className="mt-3 font-mono text-xs text-gray-500 sm:text-sm">
-              .crop .cut .pixelate
+              Crop / Cut / Pixelate
             </p>
           </div>
           <div className="flex w-full max-w-2xl flex-col items-center gap-6 sm:gap-8">

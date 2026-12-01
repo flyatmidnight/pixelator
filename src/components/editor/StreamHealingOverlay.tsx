@@ -44,7 +44,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
     !isOptimizing &&
     !hardwareError &&
     !ffmpegLoaded &&
-    (ffmpegSlow || ffmpegError);
+    ((ffmpegSlow && ffmpegProgress < 100) || ffmpegError);
 
   if (!selfHealingState && !hardwareError && !showFFmpegOverlay) return null;
 
@@ -56,7 +56,10 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
     transcodeReason?.startsWith("Unsupported"),
   );
   const isWaitingForFFmpeg =
-    (isOptimizing || showFFmpegOverlay) && !ffmpegLoaded && !isFFmpegFailed;
+    (isOptimizing || showFFmpegOverlay) &&
+    !ffmpegLoaded &&
+    !isFFmpegFailed &&
+    ffmpegProgress < 100;
   const speedValue =
     ffmpegSpeedKbps !== null
       ? ffmpegSpeedKbps >= 1024
@@ -66,7 +69,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
 
   return (
     <div
-      className="absolute -inset-px z-40 flex flex-col items-center justify-center overflow-y-auto bg-[#0a0a0a] p-2 text-center text-white transition-all duration-200 sm:p-6"
+      className="absolute -inset-px z-40 flex flex-col items-center justify-center overflow-y-auto bg-[#0a0a0a] p-2 text-center text-white transition-all duration-200 [scrollbar-width:none] sm:p-6 [&::-webkit-scrollbar]:hidden"
       role="alertdialog"
       aria-live="polite"
     >

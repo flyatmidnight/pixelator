@@ -5,7 +5,7 @@ Pixelator is an easy-to-use web app for editing videos and images directly in yo
 ## Key Features
 
 - **Private & Fast**: Your files never leave your device. All the processing happens securely on your own computer or phone.
-- **Hide Information (🎭)**: Draw boxes over things you want to hide (like faces, names, or license plates) using **pixelation** or **solid color** masks with adjustable intensity and corner roundness. You can choose exactly when each mask appears and disappears during the video.
+- **Hide Information (🎭)**: Draw boxes over things you want to hide (like faces, names, or license plates) using **pixelation** or **solid color** or **blur** masks with adjustable intensity and corner roundness. You can choose exactly when each mask appears and disappears during the video.
 - **Save Snapshot (📷)**: Capture and save the current video frame as an image with all active masks and cropping applied.
 - **Cut Unwanted Parts (✂️)**: Select the boring or bad parts of your video and instantly cut them out.
 - **Resize for Social Media**: Quickly crop your videos to fit perfectly on platforms like TikTok, Instagram, or YouTube (16:9, 9:16, 1:1, etc.).
@@ -48,7 +48,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 ## Development Scripts
 
 - `yarn dev` - Starts the development server.
-- `yarn build` - Builds the application for production.
-- `yarn start` - Runs the production build.
+- `yarn build` - Builds the static production export (`out/`).
+- `rm -rf .next out .wrangler && yarn build && npx wrangler pages dev out` - Clean static build and local Cloudflare Pages preview (with COOP/COEP headers).
 - `yarn lint` - Runs ESLint.
 - `yarn format` - Formats the codebase using Prettier.

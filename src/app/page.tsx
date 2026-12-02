@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ShieldCheck, EyeOff, Crop, Scissors } from "lucide-react";
@@ -33,6 +34,57 @@ const FEATURES = [
   },
 ];
 
+function AdUnit({
+  slot,
+  format = "auto",
+}: {
+  slot: string;
+  format?: "auto" | "horizontal" | "vertical";
+}) {
+  const insRef = useRef<HTMLModElement>(null);
+  const isLocalhost =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
+
+  useEffect(() => {
+    if (isLocalhost) return;
+    const raf = requestAnimationFrame(() => {
+      const el = insRef.current;
+      if (!el || el.offsetWidth === 0 || el.dataset.adStatus) return;
+      try {
+        const win = window as unknown as { adsbygoogle?: unknown[] };
+        (win.adsbygoogle = win.adsbygoogle || []).push({});
+      } catch {}
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [isLocalhost]);
+
+  if (isLocalhost) {
+    return (
+      <div
+        className="w-full bg-[#0a0a0a]"
+        style={{ height: format === "horizontal" ? "90px" : "300px" }}
+      />
+    );
+  }
+
+  return (
+    <ins
+      ref={insRef}
+      className="adsbygoogle"
+      style={
+        format === "horizontal"
+          ? { display: "block", width: "100%", height: "90px" }
+          : { display: "block", width: "100%", height: "300px" }
+      }
+      data-ad-format="autorelaxed"
+      data-ad-client="ca-pub-6854605448027178"
+      data-ad-slot={slot}
+    />
+  );
+}
+
 export default function Home() {
   const {
     mediaFile,
@@ -51,6 +103,15 @@ export default function Home() {
   );
 
   const { handleMediaSelect } = useProjectStorage();
+  const [isWideDesktop, setIsWideDesktop] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1280px)");
+    const update = () => setIsWideDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0a0a] font-sans text-white">
@@ -60,71 +121,99 @@ export default function Home() {
       />
 
       {!mediaUrl ? (
-        <main className="flex flex-1 flex-col items-center justify-start overflow-y-auto p-4 pt-8 [scrollbar-width:none] sm:pt-12 [&::-webkit-scrollbar]:hidden">
-          <div className="mb-6 flex max-w-2xl flex-col items-center text-center sm:mb-5">
-            <div className="mb-2 flex flex-row items-center justify-center gap-2 pr-8 sm:pr-8">
-              <Image
-                src="/icon.svg"
-                alt={`${process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator"} Icon`}
-                width={64}
-                height={64}
-                className="h-11 w-11 sm:h-14 sm:w-14 lg:h-16 lg:w-16"
-                priority
-                unoptimized
-              />
-              <h1 className="text-4xl font-extrabold leading-none tracking-tight text-sky-500 sm:text-5xl lg:text-6xl">
-                {process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator"}
-              </h1>
+        <div className="flex flex-1 flex-col overflow-hidden">
+          <main className="flex flex-1 flex-col items-center justify-start overflow-y-auto p-4 pt-6 [scrollbar-width:none] sm:pt-12 [&::-webkit-scrollbar]:hidden">
+            <div className="mb-6 flex max-w-2xl flex-col items-center text-center sm:mb-5">
+              <div className="mb-2 flex flex-row items-center justify-center gap-2 pr-8 sm:pr-8">
+                <Image
+                  src="/icon.svg"
+                  alt={`${process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator"} Icon`}
+                  width={64}
+                  height={64}
+                  className="h-11 w-11 sm:h-14 sm:w-14 lg:h-16 lg:w-16"
+                  priority
+                  unoptimized
+                />
+                <h1 className="text-4xl font-extrabold leading-none tracking-tight text-sky-500 sm:text-5xl lg:text-6xl">
+                  {process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator"}
+                </h1>
+              </div>
+              <p className="text-base text-gray-400 sm:text-lg">
+                {process.env.NEXT_PUBLIC_SITE_TAGLINE ??
+                  "What happens in browser, stays in browser."}
+              </p>
+              <p className="mt-3 font-mono text-xs text-gray-500 sm:text-sm">
+                Crop / Cut / Pixelate
+              </p>
             </div>
-            <p className="text-base text-gray-400 sm:text-lg">
-              {process.env.NEXT_PUBLIC_SITE_TAGLINE ??
-                "What happens in browser, stays in browser."}
-            </p>
-            <p className="mt-3 font-mono text-xs text-gray-500 sm:text-sm">
-              Crop / Cut / Pixelate
-            </p>
-          </div>
-          <div className="flex w-full max-w-2xl flex-col items-center gap-6 sm:gap-8">
-            <div className="w-full">
-              <MediaPicker onSelect={handleMediaSelect} />
-            </div>
+            <div className="flex w-full max-w-7xl items-start justify-center gap-8">
+              {isWideDesktop === true && (
+                <aside
+                  aria-label="Advertisement"
+                  className="max-h-[380px] w-52 shrink-0 overflow-hidden xl:w-64"
+                >
+                  <AdUnit slot="4723155005" format="vertical" />
+                </aside>
+              )}
 
-            <section
-              aria-label="Key features"
-              className="grid w-full grid-cols-2 gap-x-6 gap-y-4 sm:gap-x-10 sm:gap-y-5"
-            >
-              {FEATURES.map(({ icon: Icon, title, desc }) => (
-                <div key={title} className="flex items-start gap-2.5">
-                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
-                  <div>
-                    <h2 className="text-xs font-medium text-gray-200">
-                      {title}
-                    </h2>
-                    <p className="mt-0.5 hidden text-xs leading-relaxed text-gray-500 sm:block">
-                      {desc}
-                    </p>
-                  </div>
+              <div className="flex w-full max-w-2xl flex-col items-center gap-6 sm:gap-8">
+                <div className="w-full">
+                  <MediaPicker onSelect={handleMediaSelect} />
                 </div>
-              ))}
-            </section>
-          </div>
 
-          <footer className="mt-auto flex items-center gap-3 pb-2 pt-6 text-xs text-gray-500">
-            <Link
-              href="/about"
-              className="transition-colors hover:text-gray-300"
-            >
-              About
-            </Link>
-            <span aria-hidden="true">·</span>
-            <Link
-              href="/privacy"
-              className="transition-colors hover:text-gray-300"
-            >
-              Privacy
-            </Link>
-          </footer>
-        </main>
+                <section
+                  aria-label="Key features"
+                  className="grid w-full grid-cols-2 gap-x-6 gap-y-4 sm:gap-x-10 sm:gap-y-5"
+                >
+                  {FEATURES.map(({ icon: Icon, title, desc }) => (
+                    <div key={title} className="flex items-start gap-2.5">
+                      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+                      <div>
+                        <h2 className="text-xs font-medium text-gray-200">
+                          {title}
+                        </h2>
+                        <p className="mt-0.5 hidden text-xs leading-relaxed text-gray-500 sm:block">
+                          {desc}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </section>
+
+                {isWideDesktop === false && (
+                  <div className="h-[90px] w-full shrink-0 overflow-hidden text-center">
+                    <AdUnit slot="4723155005" format="horizontal" />
+                  </div>
+                )}
+              </div>
+
+              {isWideDesktop === true && (
+                <aside
+                  aria-label="Advertisement"
+                  className="max-h-[380px] w-52 shrink-0 overflow-hidden xl:w-64"
+                >
+                  <AdUnit slot="4986878886" format="vertical" />
+                </aside>
+              )}
+            </div>
+
+            <footer className="mt-auto flex items-center justify-center gap-3 pb-4 pt-6 text-xs text-gray-500">
+              <Link
+                href="/about"
+                className="transition-colors hover:text-gray-300"
+              >
+                About
+              </Link>
+              <span aria-hidden="true">·</span>
+              <Link
+                href="/privacy"
+                className="transition-colors hover:text-gray-300"
+              >
+                Privacy
+              </Link>
+            </footer>
+          </main>
+        </div>
       ) : (
         <main className="flex flex-1 flex-col overflow-hidden">
           {mediaFile && mediaFile.type?.startsWith("video/") && (

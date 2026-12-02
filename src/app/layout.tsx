@@ -73,28 +73,40 @@ export const viewport: Viewport = {
   colorScheme: "dark",
 };
 
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@type": "WebApplication",
-  name: SITE_NAME,
-  description: SITE_DESCRIPTION,
-  applicationCategory: "MultimediaApplication",
-  operatingSystem: "Any",
-  browserRequirements: "Requires JavaScript and WebAssembly",
-  featureList: [
-    "Pixelation masks for videos and images",
-    "Solid color and blur masks with adjustable corner roundness",
-    "Aspect ratio cropping (16:9, 9:16, 1:1, custom)",
-    "Video cutting and trimming on a visual timeline",
-    "Save frame snapshots as images",
-    "100% client-side processing with zero server uploads",
-  ],
-  offers: {
-    "@type": "Offer",
-    price: "0",
-    priceCurrency: "USD",
+const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL ?? "https://pixelator.stream"
+).replace(/\/$/, "");
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: SITE_NAME,
+    url: `${SITE_URL}/`,
   },
-};
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: SITE_NAME,
+    description: SITE_DESCRIPTION,
+    applicationCategory: "MultimediaApplication",
+    operatingSystem: "Any",
+    browserRequirements: "Requires JavaScript and WebAssembly",
+    featureList: [
+      "Pixelation masks for videos and images",
+      "Solid color and blur masks with adjustable corner roundness",
+      "Aspect ratio cropping (16:9, 9:16, 1:1, custom)",
+      "Video cutting and trimming on a visual timeline",
+      "Save frame snapshots as images",
+      "100% client-side processing with zero server uploads",
+    ],
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+  },
+];
 
 export default function RootLayout({
   children,

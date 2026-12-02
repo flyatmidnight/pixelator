@@ -108,6 +108,13 @@ export default function RootLayout({
       style={{ colorScheme: "dark" }}
       suppressHydrationWarning
     >
+      <head>
+        <script
+          async
+          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6854605448027178"
+          crossOrigin="anonymous"
+        />
+      </head>
       <body
         className="h-full overflow-hidden overscroll-none bg-[#0a0a0a] text-white antialiased [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         suppressHydrationWarning

@@ -13,7 +13,7 @@ const SITE_DESCRIPTION =
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://pixelator-4gg.pages.dev",
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://pixelator.stream",
   ),
   title: {
     default: SITE_TITLE,

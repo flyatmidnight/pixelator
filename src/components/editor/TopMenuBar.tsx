@@ -61,6 +61,10 @@ export const TopMenuBar = memo(function TopMenuBar({
             type="button"
             onClick={() => {
               if (!window.confirm("Return to home screen?")) return;
+              if (window.location.pathname.startsWith("/editor")) {
+                window.location.replace("/");
+                return;
+              }
               const store = useEditorStore.getState();
               if (store.mediaUrl?.startsWith("blob:")) {
                 URL.revokeObjectURL(store.mediaUrl);

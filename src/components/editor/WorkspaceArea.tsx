@@ -122,6 +122,10 @@ export function WorkspaceArea({
             hardwareError &&
             store.transcodeReason?.startsWith("Unsupported")
           ) {
+            if (window.location.pathname.startsWith("/editor")) {
+              window.location.replace("/");
+              return;
+            }
             if (store.mediaUrl?.startsWith("blob:")) {
               URL.revokeObjectURL(store.mediaUrl);
             }

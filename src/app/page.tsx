@@ -218,8 +218,11 @@ export default function Home() {
                   className="grid w-full grid-cols-2 gap-x-6 gap-y-4 sm:gap-x-10 sm:gap-y-5"
                 >
                   {FEATURES.map(({ icon: Icon, title, desc }) => (
-                    <div key={title} className="flex items-start gap-2.5">
-                      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+                    <div
+                      key={title}
+                      className="flex items-center gap-2.5 sm:items-start"
+                    >
+                      <Icon className="h-4 w-4 shrink-0 text-sky-400" />
                       <div>
                         <h2 className="text-xs font-medium text-gray-200">
                           {title}

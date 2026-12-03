@@ -266,7 +266,7 @@ export const ControlBar = memo(function ControlBar({
                           width: `${Math.min(100, Math.max(0, progress))}%`,
                         }}
                       />
-                      <span className="relative z-10 flex h-full translate-y-[1px] items-center justify-center text-center text-[8.5px] font-bold leading-none tracking-tight text-white sm:translate-y-[1.5px] sm:text-[9.5px]">
+                      <span className="relative z-10 flex h-full translate-y-[0.5px] items-center justify-center text-center text-[8.5px] font-bold leading-none tracking-tight text-white sm:translate-y-[1.5px] sm:text-[9.5px]">
                         {Math.round(progress)}%
                       </span>
                     </div>

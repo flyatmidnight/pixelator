@@ -6,10 +6,10 @@ import Link from "next/link";
 import { ShieldCheck, EyeOff, Crop, Scissors } from "lucide-react";
 import MediaPicker from "@/components/MediaPicker";
 import VideoEditor from "@/components/editor/VideoEditor";
-import VideoTranscoder from "@/components/VideoTranscoder";
 import { LoadingOverlay } from "@/components/common/LoadingOverlay";
 import { useProjectStorage } from "@/hooks/useProjectStorage";
 import { useEditorStore } from "@/store/editorStore";
+import { sendVideoToEditor } from "@/utils/mediaTransfer";
 
 const FEATURES = [
   {
@@ -42,6 +42,8 @@ function AdUnit({
   format?: "auto" | "horizontal" | "vertical";
 }) {
   const insRef = useRef<HTMLModElement>(null);
+  const [isFilled, setIsFilled] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const isLocalhost =
     typeof window !== "undefined" &&
     (window.location.hostname === "localhost" ||
@@ -49,15 +51,43 @@ function AdUnit({
 
   useEffect(() => {
     if (isLocalhost) return;
+    const el = insRef.current;
+    if (!el) return;
+
+    const observer = new MutationObserver(() => {
+      const status = el.dataset.adStatus;
+      if (status === "filled") {
+        setIsFilled(true);
+      } else if (status === "unfilled") {
+        setIsCollapsed(true);
+      }
+    });
+    observer.observe(el, {
+      attributes: true,
+      attributeFilter: ["data-ad-status"],
+    });
+
+    const fallbackTimer = setTimeout(() => {
+      if (el.dataset.adStatus !== "filled") {
+        setIsCollapsed(true);
+      }
+    }, 3000);
+
     const raf = requestAnimationFrame(() => {
-      const el = insRef.current;
-      if (!el || el.offsetWidth === 0 || el.dataset.adStatus) return;
+      if (el.offsetWidth === 0 || el.dataset.adStatus) return;
       try {
         const win = window as unknown as { adsbygoogle?: unknown[] };
         (win.adsbygoogle = win.adsbygoogle || []).push({});
-      } catch {}
+      } catch {
+        setIsCollapsed(true);
+      }
     });
-    return () => cancelAnimationFrame(raf);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(fallbackTimer);
+      observer.disconnect();
+    };
   }, [isLocalhost]);
 
   if (isLocalhost) {
@@ -69,14 +99,26 @@ function AdUnit({
     );
   }
 
+  if (isCollapsed) return null;
+
   return (
     <ins
       ref={insRef}
-      className="adsbygoogle"
+      className={`adsbygoogle transition-opacity duration-200 ${isFilled ? "opacity-100" : "opacity-0"}`}
       style={
         format === "horizontal"
-          ? { display: "block", width: "100%", height: "90px" }
-          : { display: "block", width: "100%", height: "300px" }
+          ? {
+              display: "block",
+              width: "100%",
+              height: "90px",
+              background: "transparent",
+            }
+          : {
+              display: "block",
+              width: "100%",
+              height: "300px",
+              background: "transparent",
+            }
       }
       data-ad-format="autorelaxed"
       data-ad-client="ca-pub-6854605448027178"
@@ -86,24 +128,29 @@ function AdUnit({
 }
 
 export default function Home() {
-  const {
-    mediaFile,
-    mediaUrl,
-    transcodedUrl,
-    globalLoadingState,
-    globalLoadingProgress,
-    set,
-  } = useEditorStore(
-    "mediaFile",
-    "mediaUrl",
-    "transcodedUrl",
-    "globalLoadingState",
-    "globalLoadingProgress",
-    "set",
-  );
+  const { mediaFile, mediaUrl, globalLoadingState, globalLoadingProgress } =
+    useEditorStore(
+      "mediaFile",
+      "mediaUrl",
+      "globalLoadingState",
+      "globalLoadingProgress",
+    );
 
   const { handleMediaSelect } = useProjectStorage();
   const [isWideDesktop, setIsWideDesktop] = useState<boolean | null>(null);
+
+  const onSelectMedia = async (file: File) => {
+    if (file.type?.startsWith("video/")) {
+      try {
+        await sendVideoToEditor(file);
+        window.location.assign("/editor");
+      } catch {
+        alert("Please enable browser storage to edit videos.");
+      }
+      return;
+    }
+    handleMediaSelect(file);
+  };
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1280px)");
@@ -115,6 +162,11 @@ export default function Home() {
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0a0a] font-sans text-white">
+      <script
+        async
+        src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6854605448027178"
+        crossOrigin="anonymous"
+      />
       <LoadingOverlay
         message={globalLoadingState}
         progress={globalLoadingProgress}
@@ -158,7 +210,7 @@ export default function Home() {
 
               <div className="flex w-full max-w-2xl flex-col items-center gap-6 sm:gap-8">
                 <div className="w-full">
-                  <MediaPicker onSelect={handleMediaSelect} />
+                  <MediaPicker onSelect={onSelectMedia} />
                 </div>
 
                 <section
@@ -216,21 +268,10 @@ export default function Home() {
         </div>
       ) : (
         <main className="flex flex-1 flex-col overflow-hidden">
-          {mediaFile && mediaFile.type?.startsWith("video/") && (
-            <VideoTranscoder
-              file={mediaFile}
-              onReady={(url) => set({ transcodedUrl: url })}
-            />
-          )}
-
           <VideoEditor
             mediaFile={mediaFile}
-            mediaUrl={
-              mediaFile?.type?.startsWith("video/") && transcodedUrl
-                ? transcodedUrl
-                : mediaUrl!
-            }
-            isVideo={Boolean(mediaFile?.type?.startsWith("video/"))}
+            mediaUrl={mediaUrl!}
+            isVideo={false}
           />
         </main>
       )}

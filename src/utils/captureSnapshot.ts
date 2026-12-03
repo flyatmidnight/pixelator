@@ -19,7 +19,8 @@ export async function captureAndDownloadSnapshot({
   masks,
   cropBox,
   mediaFile,
-}: CaptureSnapshotOptions): Promise<boolean> {
+  copyToClipboard = false,
+}: CaptureSnapshotOptions & { copyToClipboard?: boolean }): Promise<boolean> {
   const isVideo = player instanceof HTMLVideoElement;
   const width = isVideo ? player.videoWidth : player.naturalWidth;
   const height = isVideo ? player.videoHeight : player.naturalHeight;
@@ -186,8 +187,24 @@ export async function captureAndDownloadSnapshot({
   const fileName = `${baseName}_${appSlug}_snapshot${timeStamp}.png`;
 
   return new Promise<boolean>((resolve) => {
-    finalCanvas.toBlob((blob) => {
+    finalCanvas.toBlob(async (blob) => {
       if (!blob) {
+        resolve(false);
+        return;
+      }
+      if (copyToClipboard) {
+        try {
+          if (
+            typeof ClipboardItem !== "undefined" &&
+            navigator.clipboard?.write
+          ) {
+            await navigator.clipboard.write([
+              new ClipboardItem({ "image/png": blob }),
+            ]);
+            resolve(true);
+            return;
+          }
+        } catch {}
         resolve(false);
         return;
       }

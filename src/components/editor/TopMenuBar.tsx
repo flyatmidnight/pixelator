@@ -60,7 +60,7 @@ export const TopMenuBar = memo(function TopMenuBar({
           <button
             type="button"
             onClick={() => {
-              if (!window.confirm("Return to media picker?")) return;
+              if (!window.confirm("Return to home screen?")) return;
               const store = useEditorStore.getState();
               if (store.mediaUrl?.startsWith("blob:")) {
                 URL.revokeObjectURL(store.mediaUrl);
@@ -73,8 +73,8 @@ export const TopMenuBar = memo(function TopMenuBar({
                 transcodeReason: null,
               });
             }}
-            title="Return to media picker"
-            aria-label="Return to media picker"
+            title="Return to home screen"
+            aria-label="Return to home screen"
             className="flex h-7 w-7 items-center justify-center text-gray-400 transition-colors hover:text-white"
           >
             <ArrowLeft className="h-4 w-4" />

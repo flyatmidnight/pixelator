@@ -1,4 +1,13 @@
-/*
+/editor
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: credentialless
 
+/editor/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless
+
+/_next/*
+  Cross-Origin-Embedder-Policy: credentialless
+
+/ffmpeg/*
+  Cross-Origin-Embedder-Policy: credentialless

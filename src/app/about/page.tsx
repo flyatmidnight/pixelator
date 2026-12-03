@@ -54,8 +54,8 @@ export default function AboutPage() {
             </li>
             <li>
               <strong className="text-gray-200">Cut &amp; Save:</strong> Trim
-              unwanted video segments, capture a snapshot of any frame, or save
-              the final edited file directly to your device.
+              unwanted video segments, capture or copy a snapshot of any frame,
+              or save the final edited file directly to your device.
             </li>
           </ol>
         </section>

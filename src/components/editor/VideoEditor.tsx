@@ -57,6 +57,10 @@ export default function VideoEditor({
     setCropBox,
     setAspectRatio,
     transcodedUrl,
+    ffmpegLoaded,
+    ffmpegSlow,
+    ffmpegProgress,
+    ffmpegError,
   } = useEditorStore(
     "masks",
     "cuts",
@@ -70,6 +74,10 @@ export default function VideoEditor({
     "setCropBox",
     "setAspectRatio",
     "transcodedUrl",
+    "ffmpegLoaded",
+    "ffmpegSlow",
+    "ffmpegProgress",
+    "ffmpegError",
   );
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -279,6 +287,12 @@ export default function VideoEditor({
     [isCropLocked, setIsCropLocked, masks, lastScrubTimeRef],
   );
   const isFatalHardwareError = Boolean(hardwareError && duration <= 0);
+  const isGettingReady = Boolean(
+    isVideo &&
+    !ffmpegLoaded &&
+    ((ffmpegSlow && ffmpegProgress < 100) || ffmpegError),
+  );
+  const isControlsBlocked = isFatalHardwareError || isGettingReady;
 
   return (
     <div
@@ -295,7 +309,7 @@ export default function VideoEditor({
             playerRef as RefObject<HTMLVideoElement | HTMLImageElement | null>
           }
           selectedMaskId={selectedMaskId}
-          hardwareError={isFatalHardwareError}
+          hardwareError={isControlsBlocked}
         />
       </div>
 
@@ -368,7 +382,7 @@ export default function VideoEditor({
           isFullscreen={false}
           loaded={loaded}
           hasEdits={hasEdits}
-          hardwareError={isFatalHardwareError}
+          hardwareError={isControlsBlocked}
           playerRef={
             playerRef as RefObject<HTMLVideoElement | HTMLImageElement | null>
           }
@@ -377,10 +391,10 @@ export default function VideoEditor({
         {isVideo && (
           <div
             className={`relative shrink-0 overflow-hidden ${
-              duration <= 0
+              isFatalHardwareError
                 ? "hidden"
-                : isFatalHardwareError
-                  ? "opacity-50"
+                : duration <= 0
+                  ? "pointer-events-none min-h-[160px] opacity-0"
                   : ""
             }`}
           >
@@ -392,7 +406,7 @@ export default function VideoEditor({
               selectedMaskId={selectedMaskId}
               onSelectMask={handleSelectMask}
             />
-            {(processing || isFatalHardwareError) && (
+            {(processing || isControlsBlocked) && (
               <ProcessingBlocker preventWheel />
             )}
           </div>

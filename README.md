@@ -6,7 +6,7 @@ Pixelator is an easy-to-use web app for editing videos and images directly in yo
 
 - **Private & Fast**: Your files never leave your device. All the processing happens securely on your own computer or phone.
 - **Hide Information (🎭)**: Draw boxes over things you want to hide (like faces, names, or license plates) using **pixelation** or **solid color** or **blur** masks with adjustable intensity and corner roundness. You can choose exactly when each mask appears and disappears during the video.
-- **Save Snapshot (📷)**: Capture and save the current video frame as an image with all active masks and cropping applied.
+- **Save or Copy Snapshot (📷 / 📋)**: Capture and save the current video frame as an image—or copy it directly to your clipboard—with all active masks and cropping applied.
 - **Cut Unwanted Parts (✂️)**: Select the boring or bad parts of your video and instantly cut them out.
 - **Resize for Social Media**: Quickly crop your videos to fit perfectly on platforms like TikTok, Instagram, or YouTube (16:9, 9:16, 1:1, etc.).
 - **Easy Timeline**: A simple visual timeline lets you easily trim your video and drag exactly where you want your pixelation masks and cuts to happen.
@@ -43,7 +43,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 3. **Add Markers**: Scrub through the video and press `M` (or **double-tap the top time scale** on mobile) to add timeline markers. Double-click a marker to remove it, or press `Shift+M` (**long-press the time scale** on mobile) to clear all markers.
 4. **Add Masks**: With the framing locked, drag directly on the video to draw pixelation, blur, or solid color masks, and customize their intensity, blur radius, color, or corner roundness.
 5. **Trim & Cut**: Enable cuts on the timeline and drag regions to trim unwanted parts of your video.
-6. **Save or Snapshot**: Click the camera icon to save a snapshot of the current frame, or click `SAVE` to process and download your edited media entirely locally.
+6. **Save, Copy, or Snapshot**: Click the copy icon to copy the current frame to your clipboard, the camera icon to save a snapshot, or `SAVE` to process and download your edited media entirely locally.
 
 ## Development Scripts
 

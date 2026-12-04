@@ -8,7 +8,9 @@ import {
   useLayoutEffect,
   DragEvent,
 } from "react";
-import { FolderOpen, Loader2 } from "lucide-react";
+import Image from "next/image";
+import { FolderOpen } from "lucide-react";
+import loaderSvg from "@/app/loader.svg";
 
 import { MediaPickerProps } from "@/utils/types";
 import { resolveMediaFile } from "@/utils/media";
@@ -118,7 +120,7 @@ export default function MediaPicker({ onSelect }: MediaPickerProps) {
       aria-busy={isLoading}
       className={`group relative block w-full max-w-2xl rounded-xl border-2 border-dashed border-gray-600 p-8 text-center transition-colors sm:p-12 ${
         isLoading
-          ? "pointer-events-none cursor-wait opacity-80"
+          ? "cursor-not-allowed opacity-80"
           : "cursor-pointer active:border-blue-500 active:bg-gray-800/50 sm:hover:border-blue-500 sm:hover:bg-gray-800/50"
       }`}
     >
@@ -127,7 +129,7 @@ export default function MediaPicker({ onSelect }: MediaPickerProps) {
         type="file"
         accept="video/*,image/*"
         disabled={isLoading}
-        className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"
+        className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
         aria-label="Select a media file"
         onChange={(e) => {
           if (e.target.files?.[0]) {
@@ -141,14 +143,23 @@ export default function MediaPicker({ onSelect }: MediaPickerProps) {
         id="pixelator-ui-default"
         className="flex flex-col items-center space-y-2 sm:space-y-4"
       >
-        <div className="relative flex items-center justify-center rounded-full bg-gray-800 p-3 transition-colors group-active:bg-blue-600 sm:p-4 sm:group-hover:bg-blue-600">
-          <FolderOpen
-            className={`h-6 w-6 text-gray-300 group-active:text-white sm:h-8 sm:w-8 sm:group-hover:text-white ${
-              isLoading ? "opacity-30" : ""
-            }`}
-          />
-          {isLoading && (
-            <Loader2 className="absolute h-4 w-4 translate-y-[1px] animate-spin text-gray-300" />
+        <div
+          className={`rounded-full bg-gray-800 p-3 transition-colors sm:p-4 ${
+            isLoading
+              ? ""
+              : "group-active:bg-blue-600 sm:group-hover:bg-blue-600"
+          }`}
+        >
+          {isLoading ? (
+            <Image
+              src={loaderSvg}
+              alt="Loading"
+              width={32}
+              height={32}
+              className="h-6 w-6 scale-125 sm:h-8 sm:w-8"
+            />
+          ) : (
+            <FolderOpen className="h-6 w-6 text-gray-300 group-active:text-white sm:h-8 sm:w-8 sm:group-hover:text-white" />
           )}
         </div>
         <div>

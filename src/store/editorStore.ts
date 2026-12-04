@@ -38,6 +38,7 @@ const useBaseEditorStore = create<EditorStoreState>()(
       proxyFps: null,
       isTranscodeCancelled: false,
       transcodeReason: null,
+      transcodeError: null,
       isProcessing: false,
       set: (partial) => set((state) => ({ ...state, ...partial })),
       setMasks: (arg) =>
@@ -129,3 +130,29 @@ useEditorStore.getState = useBaseEditorStore.getState;
 useEditorStore.setState = useBaseEditorStore.setState;
 useEditorStore.subscribe = useBaseEditorStore.subscribe;
 useEditorStore.temporal = useBaseEditorStore.temporal;
+
+/**
+ * Navigates back to the home page on `/editor`, or revokes and resets the
+ * current media state when already on `/`.
+ */
+export function returnToHome(): void {
+  if (window.location.pathname.startsWith("/editor")) {
+    window.location.replace("/");
+    return;
+  }
+  const store = useEditorStore.getState();
+  if (store.mediaUrl?.startsWith("blob:")) {
+    URL.revokeObjectURL(store.mediaUrl);
+  }
+  store.set({
+    mediaFile: null,
+    mediaUrl: null,
+    transcodedUrl: null,
+    transcodeError: null,
+    needsTranscode: false,
+    isTranscodeCancelled: false,
+    transcodeReason: null,
+    globalLoadingState: null,
+    globalLoadingProgress: null,
+  });
+}

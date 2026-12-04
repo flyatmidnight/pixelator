@@ -39,7 +39,8 @@ export default function Timeline({
     setCuts,
     setCutsEnabled,
     setMarkers,
-    isProcessing,
+    isProcessing: rawIsProcessing,
+    transcodeError,
   } = useEditorStore(
     "masks",
     "cuts",
@@ -53,7 +54,9 @@ export default function Timeline({
     "setCutsEnabled",
     "setMarkers",
     "isProcessing",
+    "transcodeError",
   );
+  const isProcessing = Boolean(rawIsProcessing || transcodeError);
 
   const timelineRootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);

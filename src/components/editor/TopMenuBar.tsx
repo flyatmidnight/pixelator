@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { ArrowLeft, Film } from "lucide-react";
-import { useEditorStore } from "@/store/editorStore";
+import { returnToHome, useEditorStore } from "@/store/editorStore";
 import { CropLockButton } from "@/components/crop/CropLockButton";
 import { AspectRatioSelect } from "@/components/crop/AspectRatioSelect";
 import { SettingsOverlay } from "@/components/mask/SettingsOverlay";
@@ -24,6 +24,7 @@ export const TopMenuBar = memo(function TopMenuBar({
     cropBox,
     masks,
     isProcessing,
+    transcodeError,
   } = useEditorStore(
     "isCropLocked",
     "setIsCropLocked",
@@ -32,8 +33,9 @@ export const TopMenuBar = memo(function TopMenuBar({
     "cropBox",
     "masks",
     "isProcessing",
+    "transcodeError",
   );
-  const isBlocked = Boolean(isProcessing || hardwareError);
+  const isBlocked = Boolean(isProcessing || hardwareError || transcodeError);
 
   return (
     <div
@@ -61,21 +63,7 @@ export const TopMenuBar = memo(function TopMenuBar({
             type="button"
             onClick={() => {
               if (!window.confirm("Return to home screen?")) return;
-              if (window.location.pathname.startsWith("/editor")) {
-                window.location.replace("/");
-                return;
-              }
-              const store = useEditorStore.getState();
-              if (store.mediaUrl?.startsWith("blob:")) {
-                URL.revokeObjectURL(store.mediaUrl);
-              }
-              store.set({
-                mediaFile: null,
-                mediaUrl: null,
-                transcodedUrl: null,
-                isTranscodeCancelled: false,
-                transcodeReason: null,
-              });
+              returnToHome();
             }}
             title="Return to home screen"
             aria-label="Return to home screen"

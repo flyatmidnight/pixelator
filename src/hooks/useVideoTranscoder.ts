@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { FFmpeg } from "@ffmpeg/ffmpeg";
-import { fetchFile } from "@ffmpeg/util";
+import type { FFFSType } from "@ffmpeg/ffmpeg";
 import { useEditorStore } from "@/store/editorStore";
 import { evaluateTranscodeTier } from "@/utils/transcodeStrategy";
 import {
@@ -24,20 +24,12 @@ import {
   probeMediaStream,
 } from "@/utils/chunkAssembler";
 import { ensureFFmpegWasmBlob, loadFFmpegCore } from "@/utils/ffmpegWasmLoader";
-import {
-  TranscoderStatus,
-  UseVideoTranscoderResult,
-  VideoTranscoderProps,
-} from "@/utils/types";
+import { VideoTranscoderProps } from "@/utils/types";
 
 export function useVideoTranscoder({
   file,
   onReady,
-}: VideoTranscoderProps): UseVideoTranscoderResult {
-  const [status, setStatus] = useState<TranscoderStatus>("checking");
-  const [errorMsg, setErrorMsg] = useState("");
-  const [progress, setProgress] = useState(0);
-
+}: VideoTranscoderProps): void {
   const { needsTranscode, isTranscodeCancelled } = useEditorStore(
     "needsTranscode",
     "isTranscodeCancelled",
@@ -72,7 +64,6 @@ export function useVideoTranscoder({
     let isCancelled = false;
 
     if (!file?.type?.startsWith("video/")) {
-      setStatus("done");
       return;
     }
 
@@ -81,14 +72,10 @@ export function useVideoTranscoder({
     }
 
     if (isTranscodeCancelled && !needsTranscode) {
-      setStatus("done");
       return;
     }
 
     (async () => {
-      setStatus("checking");
-      setErrorMsg("");
-
       const fileKey = await computeFileHash(file);
       if (isCancelled) return;
 
@@ -98,7 +85,6 @@ export function useVideoTranscoder({
         const url = URL.createObjectURL(cachedProxy);
         hasTranscodedProxyRef.current = true;
         proxyUrlRef.current = url;
-        setStatus("done");
 
         // Measure proxy duration to accurately compute proxyBitrateMbps
         let proxyDur = 0;
@@ -184,7 +170,6 @@ export function useVideoTranscoder({
 
       // Direct native playback if no transcode is needed or previously cancelled
       if (!strategy.needsTranscode && !currentNeedsTranscode) {
-        setStatus("done");
         useEditorStore
           .getState()
           .set({ selfHealingState: null, selfHealingProgress: null });
@@ -194,7 +179,6 @@ export function useVideoTranscoder({
         useEditorStore.getState().isTranscodeCancelled &&
         !currentNeedsTranscode
       ) {
-        setStatus("done");
         return;
       }
 
@@ -210,9 +194,7 @@ export function useVideoTranscoder({
         Math.round((completedSet.size / totalChunks) * 100),
       );
 
-      setStatus("transcoding");
       highestPctRef.current = initialPct;
-      setProgress(initialPct);
       useEditorStore.getState().set({
         selfHealingState: "Self-Healing Stream",
         selfHealingProgress: initialPct,
@@ -254,16 +236,21 @@ export function useVideoTranscoder({
           return;
         }
 
+        const mountDir = "/input";
         try {
-          await ffmpeg.deleteFile("input_raw");
+          await ffmpeg.unmount(mountDir);
         } catch {}
-        await ffmpeg.writeFile("input_raw", await fetchFile(file), { signal });
+        try {
+          await ffmpeg.createDir(mountDir);
+        } catch {}
+        await ffmpeg.mount("WORKERFS" as FFFSType, { files: [file] }, mountDir);
+        const inputPath = `${mountDir}/${file.name}`;
         if (isCancelled || signal.aborted) {
           return;
         }
 
         const { detectedFps, hasAudio, audioBitrateKbps, audioSampleRate } =
-          await probeMediaStream(ffmpeg, "input_raw", signal);
+          await probeMediaStream(ffmpeg, inputPath, signal);
         if (detectedFps > 0 && detectedFps <= 120) {
           useEditorStore.getState().set({ originalFps: detectedFps });
         }
@@ -292,6 +279,7 @@ export function useVideoTranscoder({
             targetFps,
             audioBitrateKbps,
             audioSampleRate,
+            inputPath,
           });
 
           const t0 = performance.now();
@@ -313,7 +301,6 @@ export function useVideoTranscoder({
             );
             if (rawPct > highestPctRef.current) {
               highestPctRef.current = rawPct;
-              setProgress(rawPct);
               useEditorStore.getState().set({ selfHealingProgress: rawPct });
             }
           };
@@ -344,7 +331,16 @@ export function useVideoTranscoder({
             time?: number;
           }) => onProgressFrac(time && time > 0 ? time / 1_000_000 : 0, p);
 
+          let lastErrorLine = "";
           const onChunkLog = ({ message }: { message: string }) => {
+            if (
+              !/^Conversion failed!/i.test(message.trim()) &&
+              /\b(error|invalid|unsupported|unknown decoder|corrupt|unable|failed)\b/i.test(
+                message,
+              )
+            ) {
+              lastErrorLine = message.trim();
+            }
             const m = message.match(/\btime=(\d+):(\d+):(\d+(?:\.\d+)?)/);
             if (m) onProgressFrac(+m[1] * 3600 + +m[2] * 60 + +m[3], 0);
           };
@@ -352,12 +348,28 @@ export function useVideoTranscoder({
           ffmpeg.on("progress", onChunkProgress);
           ffmpeg.on("log", onChunkLog);
 
+          let exitCode = 0;
           try {
-            await ffmpeg.exec(chunkArgs, undefined, { signal });
+            exitCode = await ffmpeg.exec(chunkArgs, undefined, { signal });
           } finally {
             ffmpeg.off("progress", onChunkProgress);
             ffmpeg.off("log", onChunkLog);
             await new Promise((r) => setTimeout(r, 60));
+          }
+          if (exitCode !== 0) {
+            if (/memory|out of bounds/i.test(lastErrorLine)) {
+              throw new Error(
+                "File exceeds browser memory limits.\nPlease try a smaller video.",
+              );
+            }
+            if (/decoder|codec|unsupported/i.test(lastErrorLine)) {
+              throw new Error(
+                "Unsupported video codec or format.\nPlease convert to H.264 MP4.",
+              );
+            }
+            throw new Error(
+              "Corrupted or unreadable video stream.\nPlease select another file.",
+            );
           }
 
           if (
@@ -391,7 +403,6 @@ export function useVideoTranscoder({
             highestPctRef.current,
             chunkFinishedPct,
           );
-          setProgress(highestPctRef.current);
           useEditorStore
             .getState()
             .set({ selfHealingProgress: highestPctRef.current });
@@ -454,7 +465,6 @@ export function useVideoTranscoder({
 
         hasTranscodedProxyRef.current = true;
         proxyUrlRef.current = url;
-        setStatus("done");
         useEditorStore.getState().set({
           needsTranscode: false,
           isHardwareConstrained: false,
@@ -473,12 +483,14 @@ export function useVideoTranscoder({
         ) {
           return;
         }
-        setErrorMsg(err instanceof Error ? err.message : "Unknown error");
-        setStatus("done");
+        const rawMessage = err instanceof Error ? err.message : "Unknown error";
+        const message = /memory access out of bounds/i.test(rawMessage)
+          ? "File exceeds browser memory limits.\nPlease try a smaller video."
+          : rawMessage;
         useEditorStore.getState().set({
           selfHealingState: null,
           selfHealingProgress: null,
-          needsTranscode: false,
+          transcodeError: message,
         });
       }
     })();
@@ -496,6 +508,4 @@ export function useVideoTranscoder({
       }
     };
   }, [file, needsTranscode, isTranscodeCancelled]);
-
-  return { status, errorMsg, progress };
 }

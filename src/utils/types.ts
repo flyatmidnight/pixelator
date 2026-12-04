@@ -156,6 +156,7 @@ export interface EditorStoreState {
   proxyFps: number | null;
   isTranscodeCancelled?: boolean;
   transcodeReason?: string | null;
+  transcodeError?: string | null;
   isProcessing?: boolean;
   set: (partial: Partial<EditorStoreState>) => void;
   setMasks: (arg: SetStateAction<Mask[]>) => void;
@@ -189,20 +190,12 @@ export interface LoadingOverlayProps {
 }
 
 export interface MediaPickerProps {
-  onSelect: (file: File) => void;
+  onSelect: (file: File) => Promise<void> | void;
 }
-
-export type TranscoderStatus = "checking" | "transcoding" | "done" | "error";
 
 export interface VideoTranscoderProps {
   file: File;
   onReady: (url: string) => void;
-}
-
-export interface UseVideoTranscoderResult {
-  status: TranscoderStatus;
-  errorMsg: string;
-  progress: number;
 }
 
 export interface VideoEditorProps {

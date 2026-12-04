@@ -887,11 +887,14 @@ export function useDualPlayerPlayback({
     }
 
     if (
-      (err?.code === 3 || err?.code === 4) &&
+      (err?.code === 2 || err?.code === 3 || err?.code === 4) &&
       !useEditorStore.getState().transcodedUrl
     ) {
       let reason: string;
-      if (err.code === 4) {
+      if (err.code === 2) {
+        reason =
+          "Corrupted or unreadable video stream.\nOptimize the video stream for browser playback.";
+      } else if (err.code === 4) {
         reason =
           "Unsupported video codec or stream format.\nOptimize the video stream for browser playback.";
       } else {

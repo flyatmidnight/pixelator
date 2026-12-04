@@ -144,8 +144,9 @@ export default function Home() {
       try {
         await sendVideoToEditor(file);
         window.location.assign("/editor");
-      } catch {
+      } catch (err) {
         alert("Please enable browser storage to edit videos.");
+        throw err;
       }
       return;
     }

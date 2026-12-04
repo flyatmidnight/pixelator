@@ -61,6 +61,7 @@ export default function VideoEditor({
     ffmpegSlow,
     ffmpegProgress,
     ffmpegError,
+    transcodeError,
   } = useEditorStore(
     "masks",
     "cuts",
@@ -78,6 +79,7 @@ export default function VideoEditor({
     "ffmpegSlow",
     "ffmpegProgress",
     "ffmpegError",
+    "transcodeError",
   );
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -286,13 +288,12 @@ export default function VideoEditor({
     },
     [isCropLocked, setIsCropLocked, masks, lastScrubTimeRef],
   );
-  const isFatalHardwareError = Boolean(hardwareError && duration <= 0);
   const isGettingReady = Boolean(
     isVideo &&
     !ffmpegLoaded &&
     ((ffmpegSlow && ffmpegProgress < 100) || ffmpegError),
   );
-  const isControlsBlocked = isFatalHardwareError || isGettingReady;
+  const isControlsBlocked = Boolean(hardwareError || isGettingReady);
 
   return (
     <div
@@ -391,11 +392,7 @@ export default function VideoEditor({
         {isVideo && (
           <div
             className={`relative shrink-0 overflow-hidden ${
-              isFatalHardwareError
-                ? "hidden"
-                : duration <= 0
-                  ? "pointer-events-none min-h-[160px] opacity-0"
-                  : ""
+              duration <= 0 ? "min-h-[160px]" : ""
             }`}
           >
             <Timeline
@@ -406,7 +403,7 @@ export default function VideoEditor({
               selectedMaskId={selectedMaskId}
               onSelectMask={handleSelectMask}
             />
-            {(processing || isControlsBlocked) && (
+            {(processing || isControlsBlocked || Boolean(transcodeError)) && (
               <ProcessingBlocker preventWheel />
             )}
           </div>

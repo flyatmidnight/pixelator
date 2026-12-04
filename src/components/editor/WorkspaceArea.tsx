@@ -1,5 +1,5 @@
-import { RefObject, useMemo } from "react";
-import { useEditorStore } from "@/store/editorStore";
+import { RefObject, useEffect, useMemo, useState } from "react";
+import { returnToHome, useEditorStore } from "@/store/editorStore";
 import { CropOverlay } from "@/components/crop/CropOverlay";
 import { MasksOverlay } from "@/components/mask/MasksOverlay";
 import { StreamHealingOverlay } from "@/components/editor/StreamHealingOverlay";
@@ -44,6 +44,7 @@ export function WorkspaceArea({
 }: WorkspaceAreaProps) {
   const {
     selfHealingState,
+    transcodeError,
     selfHealingProgress,
     transcodeReason,
     isProcessing,
@@ -51,6 +52,7 @@ export function WorkspaceArea({
     needsTranscode,
   } = useEditorStore(
     "selfHealingState",
+    "transcodeError",
     "selfHealingProgress",
     "transcodeReason",
     "isProcessing",
@@ -88,6 +90,34 @@ export function WorkspaceArea({
     setHardwareError,
   });
 
+  const [hasPaintedFrame, setHasPaintedFrame] = useState(false);
+
+  useEffect(() => {
+    setHasPaintedFrame(false);
+    if (!isVideo) return;
+
+    const cleanups: Array<() => void> = [];
+    for (const ref of [videoRefA, videoRefB]) {
+      const video = ref.current;
+      if (!video) continue;
+      if (typeof video.requestVideoFrameCallback === "function") {
+        const handle = video.requestVideoFrameCallback(() => {
+          setHasPaintedFrame(true);
+        });
+        cleanups.push(() => video.cancelVideoFrameCallback(handle));
+      } else {
+        const onLoadedData = () => setHasPaintedFrame(true);
+        video.addEventListener("loadeddata", onLoadedData, { once: true });
+        cleanups.push(() =>
+          video.removeEventListener("loadeddata", onLoadedData),
+        );
+      }
+    }
+    return () => {
+      for (const cleanup of cleanups) cleanup();
+    };
+  }, [mediaUrl, isVideo, videoRefA, videoRefB]);
+
   const fullscreenCropStyle = useMemo(
     () =>
       isFullscreen
@@ -116,31 +146,16 @@ export function WorkspaceArea({
           });
         }}
         onCancel={() => {
-          setHardwareError(false);
           const store = useEditorStore.getState();
           if (
             hardwareError &&
-            store.transcodeReason?.startsWith("Unsupported")
+            (store.transcodeReason?.startsWith("Unsupported") ||
+              store.transcodeReason?.startsWith("Corrupted"))
           ) {
-            if (window.location.pathname.startsWith("/editor")) {
-              window.location.replace("/");
-              return;
-            }
-            if (store.mediaUrl?.startsWith("blob:")) {
-              URL.revokeObjectURL(store.mediaUrl);
-            }
-            store.set({
-              mediaFile: null,
-              mediaUrl: null,
-              transcodedUrl: null,
-              needsTranscode: false,
-              selfHealingState: null,
-              selfHealingProgress: null,
-              transcodeReason: null,
-              isTranscodeCancelled: false,
-            });
+            returnToHome();
             return;
           }
+          setHardwareError(false);
           resetToStart();
           store.set({
             isTranscodeCancelled: true,
@@ -152,7 +167,14 @@ export function WorkspaceArea({
       />
 
       <div
-        className={`absolute inset-0 ${hardwareError || selfHealingState ? "invisible" : ""}`}
+        className={`absolute inset-0 ${
+          hardwareError ||
+          selfHealingState ||
+          transcodeError ||
+          (isVideo && duration <= 0)
+            ? "invisible"
+            : ""
+        }`}
         style={fullscreenCropStyle}
       >
         {isVideo ? (
@@ -215,15 +237,17 @@ export function WorkspaceArea({
             onPointerDown={handleMouseDown}
           >
             {/* Crop Box Overlay */}
-            <CropOverlay
-              cropBox={cropBox}
-              playerRef={playerRef}
-              isCropLocked={isCropLocked}
-              isPaused={isPaused}
-              isFullscreen={isFullscreen}
-              handleCropMouseDown={handleCropMouseDown}
-              handleCropResizeStart={handleCropResizeStart}
-            />
+            {(!isVideo || hasPaintedFrame) && (
+              <CropOverlay
+                cropBox={cropBox}
+                playerRef={playerRef}
+                isCropLocked={isCropLocked}
+                isPaused={isPaused}
+                isFullscreen={isFullscreen}
+                handleCropMouseDown={handleCropMouseDown}
+                handleCropResizeStart={handleCropResizeStart}
+              />
+            )}
             {/* Pixelation canvas */}
             <canvas
               ref={canvasRef}

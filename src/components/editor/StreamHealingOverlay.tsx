@@ -2,7 +2,7 @@ import { memo } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/common/Button";
 import { TransformLoader } from "@/components/common/TransformLoader";
-import { useEditorStore } from "@/store/editorStore";
+import { returnToHome, useEditorStore } from "@/store/editorStore";
 
 interface StreamHealingOverlayProps {
   selfHealingState: string | null;
@@ -28,6 +28,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
     ffmpegSpeedKbps,
     ffmpegSlow,
     ffmpegError,
+    transcodeError,
   } = useEditorStore(
     "mediaFile",
     "ffmpegLoaded",
@@ -35,6 +36,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
     "ffmpegSpeedKbps",
     "ffmpegSlow",
     "ffmpegError",
+    "transcodeError",
   );
 
   const isVideo = !mediaFile || Boolean(mediaFile.type?.startsWith("video/"));
@@ -46,7 +48,13 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
     !ffmpegLoaded &&
     ((ffmpegSlow && ffmpegProgress < 100) || ffmpegError);
 
-  if (!selfHealingState && !hardwareError && !showFFmpegOverlay) return null;
+  if (
+    !selfHealingState &&
+    !hardwareError &&
+    !showFFmpegOverlay &&
+    !transcodeError
+  )
+    return null;
 
   const isFFmpegFailed =
     isVideo && !hardwareError && !ffmpegLoaded && ffmpegError;
@@ -55,8 +63,14 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
     hardwareError &&
     transcodeReason?.startsWith("Unsupported"),
   );
+  const isUnplayableError = Boolean(
+    isUnsupportedCodec ||
+    (!isOptimizing &&
+      hardwareError &&
+      transcodeReason?.startsWith("Corrupted")),
+  );
   const isWaitingForFFmpeg =
-    (isOptimizing || showFFmpegOverlay) &&
+    (ffmpegSlow || showFFmpegOverlay) &&
     !ffmpegLoaded &&
     !isFFmpegFailed &&
     ffmpegProgress < 100;
@@ -79,7 +93,11 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
           <div className="-my-4 flex items-center justify-center sm:-my-6">
             <TransformLoader
               progress={
-                isWaitingForFFmpeg ? ffmpegProgress : selfHealingProgress
+                isWaitingForFFmpeg
+                  ? selfHealingProgress && selfHealingProgress > 0
+                    ? selfHealingProgress
+                    : ffmpegProgress
+                  : selfHealingProgress
               }
               className="size-24 select-none sm:size-32"
             />
@@ -99,22 +117,26 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
             : "text-rose-400"
         }`}
       >
-        {isFFmpegFailed
-          ? "Connection Interrupted"
-          : isWaitingForFFmpeg
-            ? "Getting Things Ready"
-            : isOptimizing
-              ? "Optimizing Stream for Smooth Editing"
-              : isUnsupportedCodec
-                ? isVideo
-                  ? "Unsupported Video Format"
-                  : "Unsupported Image Format"
-                : "Playback Error Detected"}
+        {transcodeError
+          ? "Optimization Failed"
+          : isFFmpegFailed
+            ? "Connection Interrupted"
+            : isWaitingForFFmpeg
+              ? "Getting Things Ready"
+              : isOptimizing
+                ? "Optimizing Stream for Smooth Editing"
+                : isUnsupportedCodec
+                  ? isVideo
+                    ? "Unsupported Video Format"
+                    : "Unsupported Image Format"
+                  : "Playback Error Detected"}
       </h3>
 
       {/* Description with synchronized spacing and dimensions */}
       <p className="mt-0.5 max-w-[280px] whitespace-pre-line text-[10px] leading-relaxed text-gray-300 sm:max-w-sm sm:text-xs">
-        {isFFmpegFailed ? (
+        {transcodeError ? (
+          transcodeError
+        ) : isFFmpegFailed ? (
           "Failed to download FFmpeg components.\nCheck your connection and try again."
         ) : isWaitingForFFmpeg ? (
           <>
@@ -152,7 +174,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
             </Button>
           ) : (
             <>
-              {!isOptimizing && isVideo && (
+              {!isOptimizing && !transcodeError && isVideo && (
                 <Button
                   size="sm"
                   type="button"
@@ -171,10 +193,20 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
                 onKeyDown={(e: React.KeyboardEvent<HTMLButtonElement>) => {
                   if (e.code === "Space" || e.key === " ") e.preventDefault();
                 }}
-                onClick={onCancel}
+                onClick={() => {
+                  if (transcodeError) {
+                    returnToHome();
+                    return;
+                  }
+                  onCancel();
+                }}
                 className="h-6 border border-white/20 bg-white/10 px-3 text-[10px] text-white hover:bg-white/20 sm:text-xs"
               >
-                {isUnsupportedCodec ? "Select Another" : "Cancel"}
+                {transcodeError
+                  ? "Select Another"
+                  : isUnplayableError
+                    ? "Select Another"
+                    : "Cancel"}
               </Button>
             </>
           )}

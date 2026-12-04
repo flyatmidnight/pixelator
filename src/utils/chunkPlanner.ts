@@ -48,12 +48,14 @@ export function buildChunkFFmpegArgs({
   targetFps = 30,
   audioBitrateKbps,
   audioSampleRate,
+  inputPath = "input_raw",
 }: {
   chunk: VideoChunkPlan;
   hasAudio: boolean;
   targetFps?: number;
   audioBitrateKbps?: number;
   audioSampleRate?: number;
+  inputPath?: string;
 }): string[] {
   const fps = normalizeFps(targetFps);
   const threads = getOptimalThreads();
@@ -64,7 +66,7 @@ export function buildChunkFFmpegArgs({
     "-t",
     `${chunk.duration}`,
     "-i",
-    "input_raw",
+    inputPath,
     "-threads",
     `${threads}`,
     "-r",

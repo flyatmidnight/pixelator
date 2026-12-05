@@ -15,7 +15,7 @@ export default function AboutPage() {
     <div className="flex h-[100dvh] flex-col overflow-y-auto bg-[#0a0a0a] text-gray-100 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <SiteHeader />
 
-      <main className="mx-auto w-full max-w-3xl flex-1 space-y-8 px-5 pb-12 pt-8 sm:px-8">
+      <main className="mx-auto w-full max-w-3xl flex-1 space-y-8 px-5 py-8 sm:px-8">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
             About {SITE_NAME}

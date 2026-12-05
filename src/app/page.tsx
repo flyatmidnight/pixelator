@@ -162,7 +162,7 @@ export default function Home() {
 
           <main className="flex flex-col">
             {/* Hero */}
-            <section className="flex flex-col items-center px-4 pb-12 pt-8 text-center sm:px-8 sm:pb-16">
+            <section className="flex h-[70dvh] flex-col items-center px-5 pt-8 text-center sm:h-[105dvh] sm:px-8">
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-3.5 py-1 text-xs font-medium text-sky-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
                 100% client-side · no uploads · no accounts
@@ -210,7 +210,7 @@ export default function Home() {
                     {["JPEG", "PNG", "WebP", "MP4", "WebM"].map((fmt) => (
                       <span
                         key={fmt}
-                        className="rounded border border-white/10 bg-[#14161b] px-2.5 py-1 font-mono text-[11px] text-gray-400"
+                        className="rounded border border-white/10 bg-[#14161b] px-2.5 pt-1 font-mono text-[11px] text-gray-400"
                       >
                         {fmt}
                       </span>
@@ -238,7 +238,7 @@ export default function Home() {
             {/* How it works */}
             <section
               id="how-it-works"
-              className="border-y border-white/10 bg-[#0f1116] px-5 py-16 sm:px-10"
+              className="border-y border-white/10 bg-[#0f1116] px-5 py-14 sm:px-8"
             >
               <div className="mx-auto max-w-5xl">
                 <p className="text-xs font-medium uppercase tracking-wider text-sky-400">
@@ -288,13 +288,13 @@ export default function Home() {
             </section>
 
             {/* Features */}
-            <section id="features" className="px-5 py-16 sm:px-10">
+            <section id="features" className="px-5 py-14 sm:px-8">
               <div className="mx-auto max-w-5xl">
                 <p className="text-xs font-medium uppercase tracking-wider text-sky-400">
                   Editor capabilities
                 </p>
                 <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                  Everything you need to pixelate and frame.
+                  Everything you need to pixelate and capture frame.
                 </h2>
 
                 <div className="mt-8 grid gap-px overflow-hidden rounded-xl border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-3">
@@ -340,7 +340,7 @@ export default function Home() {
             {/* Privacy */}
             <section
               id="privacy"
-              className="border-y border-sky-500/20 bg-sky-500/[0.04] px-5 py-16 sm:px-10"
+              className="border-y border-sky-500/20 bg-sky-500/[0.04] px-5 py-14 sm:px-8"
             >
               <div className="mx-auto grid max-w-5xl gap-10 md:grid-cols-2 md:items-center">
                 <div>
@@ -406,7 +406,7 @@ export default function Home() {
             </section>
 
             {/* FAQ */}
-            <section id="faq" className="px-5 py-16 sm:px-10">
+            <section id="faq" className="px-5 py-14 sm:px-8">
               <div className="mx-auto max-w-3xl">
                 <p className="text-xs font-medium uppercase tracking-wider text-sky-400">
                   Common questions

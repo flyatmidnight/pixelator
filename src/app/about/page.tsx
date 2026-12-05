@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { SiteHeader } from "@/components/common/SiteHeader";
 import { SiteFooter } from "@/components/common/SiteFooter";
 
@@ -26,6 +27,22 @@ export default function AboutPage() {
             locally on your device using WebAssembly (FFmpeg.wasm) and HTML5
             Canvas.
           </p>
+        </div>
+
+        <div className="flex items-start gap-1 rounded-xl border border-white/10 bg-[#14161b] p-4 text-sm text-gray-300">
+          <Image
+            src="https://www.google.com/chrome/static/images/chrome-logo-m100.svg"
+            alt="Google Chrome"
+            width={4}
+            height={4}
+            unoptimized
+            className="mt-1 h-3 w-3 shrink-0"
+          />
+          <span className="leading-relaxed">
+            <p className="font-semibold text-white">Recommended:</p> {SITE_NAME}{" "}
+            is built and tested with the latest Google Chrome Browser for
+            desktop and mobile for the best editing and export experience.
+          </span>
         </div>
 
         <section className="space-y-3 rounded-xl border border-white/10 bg-[#14161b] p-6">

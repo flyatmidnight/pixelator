@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { ArrowUp } from "lucide-react";
 import { SiteHeader } from "@/components/common/SiteHeader";
 import { SiteFooter } from "@/components/common/SiteFooter";
@@ -176,7 +177,7 @@ export default function Home() {
                   "What happens in browser, stays in browser."}
               </p>
 
-              <div className="mt-8 flex w-full max-w-7xl items-start justify-center gap-8">
+              <div className="mt-4 flex w-full max-w-7xl items-start justify-center gap-8">
                 {isWideDesktop === true && (
                   <aside
                     aria-label="Advertisement"
@@ -191,6 +192,18 @@ export default function Home() {
 
                   <p className="mt-4 text-xs text-gray-500">
                     Files never leave your device — processing is entirely local
+                  </p>
+                  <p className="max-w-md text-center text-xs text-gray-500">
+                    For the best Browser experience, use the latest version of{" "}
+                    <Image
+                      src="https://www.google.com/chrome/static/images/chrome-logo-m100.svg"
+                      alt="Google Chrome"
+                      width={4}
+                      height={4}
+                      unoptimized
+                      className="mx-0.5 mb-0.5 inline-block h-3 w-3 align-text-bottom"
+                    />
+                    Google Chrome on desktop or mobile.
                   </p>
 
                   <div className="mt-5 flex flex-wrap justify-center gap-2">

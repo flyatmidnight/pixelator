@@ -4,7 +4,7 @@ const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
 
 export function SiteFooter() {
   return (
-    <footer className="sticky bottom-0 z-40 flex shrink-0 flex-wrap items-center justify-between gap-4 border-t border-white/10 bg-[#0a0a0a]/85 px-5 py-3 text-xs text-gray-500 backdrop-blur-md sm:px-10">
+    <footer className="sm:h-13 sticky bottom-0 z-40 flex h-11 shrink-0 flex-wrap items-center justify-between gap-4 border-t border-white/10 bg-[#0a0a0a]/85 px-5 text-xs text-gray-500 backdrop-blur-md sm:px-10">
       <span>
         © {new Date().getFullYear()} {SITE_NAME}
       </span>

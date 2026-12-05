@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { SiteHeader } from "@/components/common/SiteHeader";
+import { SiteFooter } from "@/components/common/SiteFooter";
 
 const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
 
@@ -10,17 +11,15 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <div className="h-[100dvh] overflow-y-auto bg-[#0a0a0a] p-4 text-gray-200">
-      <main className="mx-auto max-w-2xl space-y-6">
+    <div className="flex h-[100dvh] flex-col overflow-y-auto bg-[#0a0a0a] text-gray-100 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <SiteHeader />
+
+      <main className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-5 pb-12 pt-8 sm:px-8">
         <div>
-          <Link
-            href="/"
-            className="text-xs text-sky-400 transition-colors hover:text-sky-300"
-          >
-            ← Back to {SITE_NAME}
-          </Link>
-          <h1 className="mt-4 text-2xl font-bold text-white">Privacy Policy</h1>
-          <p className="mt-2 text-sm leading-relaxed text-gray-400">
+          <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            Privacy Policy
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-gray-400 sm:text-base">
             {SITE_NAME} is built around a strict privacy-first principle: your
             videos and images belong to you and never leave your device.
           </p>
@@ -65,6 +64,7 @@ export default function PrivacyPage() {
           </p>
         </section>
       </main>
+      <SiteFooter />
     </div>
   );
 }

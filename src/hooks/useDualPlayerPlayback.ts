@@ -1210,6 +1210,7 @@ export function useDualPlayerPlayback({
             });
           });
           const isRecentHandoff =
+            lastHandoffTimeRef.current > 0 &&
             performance.now() - lastHandoffTimeRef.current < 400;
           const shouldResume =
             !isUserDragging &&

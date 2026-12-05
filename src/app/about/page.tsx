@@ -1,28 +1,25 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { SiteHeader } from "@/components/common/SiteHeader";
+import { SiteFooter } from "@/components/common/SiteFooter";
 
 const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
 
 export const metadata: Metadata = {
-  title: "About & FAQ",
+  title: "About",
   description: `Learn how ${SITE_NAME} edits videos and images privately in your browser without uploading files to any server.`,
 };
 
 export default function AboutPage() {
   return (
-    <div className="h-[100dvh] overflow-y-auto bg-[#0a0a0a] p-4 text-gray-200">
-      <main className="mx-auto max-w-2xl space-y-8">
+    <div className="flex h-[100dvh] flex-col overflow-y-auto bg-[#0a0a0a] text-gray-100 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <SiteHeader />
+
+      <main className="mx-auto w-full max-w-3xl flex-1 space-y-8 px-5 pb-12 pt-8 sm:px-8">
         <div>
-          <Link
-            href="/"
-            className="text-xs text-sky-400 transition-colors hover:text-sky-300"
-          >
-            ← Back to {SITE_NAME}
-          </Link>
-          <h1 className="mt-4 text-2xl font-bold text-white">
+          <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
             About {SITE_NAME}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-gray-400">
+          <p className="mt-3 text-sm leading-relaxed text-gray-400 sm:text-base">
             {SITE_NAME} is a free, browser-based video and image editor built
             for speed and privacy. Unlike traditional online editors that upload
             your media to remote servers, {SITE_NAME} processes every frame
@@ -31,7 +28,7 @@ export default function AboutPage() {
           </p>
         </div>
 
-        <section className="space-y-3">
+        <section className="space-y-3 rounded-xl border border-white/10 bg-[#14161b] p-6">
           <h2 className="text-base font-semibold text-white">How It Works</h2>
           <ol className="list-inside list-decimal space-y-2 text-sm leading-relaxed text-gray-400">
             <li>
@@ -59,46 +56,8 @@ export default function AboutPage() {
             </li>
           </ol>
         </section>
-
-        <section className="space-y-4">
-          <h2 className="text-base font-semibold text-white">
-            Frequently Asked Questions
-          </h2>
-          <div className="space-y-4 text-sm leading-relaxed">
-            <div>
-              <h3 className="font-medium text-gray-200">
-                Are my videos or images uploaded anywhere?
-              </h3>
-              <p className="mt-1 text-gray-400">
-                No. All decoding, masking, cropping, cutting, and encoding run
-                100% locally inside your browser. Your files never leave your
-                device.
-              </p>
-            </div>
-            <div>
-              <h3 className="font-medium text-gray-200">
-                Does it work on mobile phones?
-              </h3>
-              <p className="mt-1 text-gray-400">
-                Yes. {SITE_NAME} is designed for both desktop and mobile
-                browsers, with touch-friendly timeline scrubbing, marker
-                gestures, and responsive controls.
-              </p>
-            </div>
-            <div>
-              <h3 className="font-medium text-gray-200">
-                Why does it sometimes optimize a video stream?
-              </h3>
-              <p className="mt-1 text-gray-400">
-                Some screen recordings or compressed videos have sparse
-                keyframes or unsupported codecs. {SITE_NAME} can automatically
-                re-index keyframes locally so scrubbing and cuts respond
-                instantly.
-              </p>
-            </div>
-          </div>
-        </section>
       </main>
+      <SiteFooter />
     </div>
   );
 }

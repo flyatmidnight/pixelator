@@ -1,0 +1,21 @@
+import Link from "next/link";
+
+const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
+
+export function SiteFooter() {
+  return (
+    <footer className="sticky bottom-0 z-40 flex shrink-0 flex-wrap items-center justify-between gap-4 border-t border-white/10 bg-[#0a0a0a]/85 px-5 py-4 text-xs text-gray-500 backdrop-blur-md sm:px-10">
+      <span>
+        © {new Date().getFullYear()} {SITE_NAME}
+      </span>
+      <div className="flex items-center gap-5">
+        <Link href="/about" className="transition-colors hover:text-white">
+          About
+        </Link>
+        <Link href="/privacy" className="transition-colors hover:text-white">
+          Privacy policy
+        </Link>
+      </div>
+    </footer>
+  );
+}

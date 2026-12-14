@@ -1,109 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import { ArrowUp } from "lucide-react";
 import { SiteHeader } from "@/components/common/SiteHeader";
 import { SiteFooter } from "@/components/common/SiteFooter";
+import { AdUnit } from "@/components/common/AdUnit";
 import MediaPicker from "@/components/MediaPicker";
 import VideoEditor from "@/components/editor/VideoEditor";
 import { LoadingOverlay } from "@/components/common/LoadingOverlay";
 import { useProjectStorage } from "@/hooks/useProjectStorage";
 import { useEditorStore } from "@/store/editorStore";
 import { sendVideoToEditor } from "@/utils/mediaTransfer";
-
-function AdUnit({
-  slot,
-  format = "auto",
-}: {
-  slot: string;
-  format?: "auto" | "horizontal" | "vertical";
-}) {
-  const insRef = useRef<HTMLModElement>(null);
-  const [isFilled, setIsFilled] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const isLocalhost =
-    typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1");
-
-  useEffect(() => {
-    if (isLocalhost) return;
-    const el = insRef.current;
-    if (!el) return;
-
-    const observer = new MutationObserver(() => {
-      const status = el.dataset.adStatus;
-      if (status === "filled") {
-        setIsFilled(true);
-      } else if (status === "unfilled") {
-        setIsCollapsed(true);
-      }
-    });
-    observer.observe(el, {
-      attributes: true,
-      attributeFilter: ["data-ad-status"],
-    });
-
-    const fallbackTimer = setTimeout(() => {
-      if (el.dataset.adStatus !== "filled") {
-        setIsCollapsed(true);
-      }
-    }, 3000);
-
-    const raf = requestAnimationFrame(() => {
-      if (el.offsetWidth === 0 || el.dataset.adStatus) return;
-      try {
-        const win = window as unknown as { adsbygoogle?: unknown[] };
-        (win.adsbygoogle = win.adsbygoogle || []).push({});
-      } catch {
-        setIsCollapsed(true);
-      }
-    });
-
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(fallbackTimer);
-      observer.disconnect();
-    };
-  }, [isLocalhost]);
-
-  if (isLocalhost) {
-    return (
-      <div
-        className="w-full bg-[#0a0a0a]"
-        style={{ height: format === "horizontal" ? "90px" : "300px" }}
-      />
-    );
-  }
-
-  if (isCollapsed) return null;
-
-  return (
-    <ins
-      ref={insRef}
-      className={`adsbygoogle transition-opacity duration-200 ${isFilled ? "opacity-100" : "opacity-0"}`}
-      style={
-        format === "horizontal"
-          ? {
-              display: "block",
-              width: "100%",
-              height: "90px",
-              background: "transparent",
-            }
-          : {
-              display: "block",
-              width: "100%",
-              height: "300px",
-              background: "transparent",
-            }
-      }
-      data-ad-format="autorelaxed"
-      data-ad-client="ca-pub-6854605448027178"
-      data-ad-slot={slot}
-    />
-  );
-}
 
 export default function Home() {
   const { mediaFile, mediaUrl, globalLoadingState, globalLoadingProgress } =
@@ -115,8 +23,9 @@ export default function Home() {
     );
 
   const { handleMediaSelect } = useProjectStorage();
-  const [isWideDesktop, setIsWideDesktop] = useState<boolean | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [ad1Filled, setAd1Filled] = useState(false);
+  const [ad2Filled, setAd2Filled] = useState(false);
 
   const onSelectMedia = async (file: File) => {
     if (file.type?.startsWith("video/")) {
@@ -132,21 +41,8 @@ export default function Home() {
     handleMediaSelect(file);
   };
 
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1280px)");
-    const update = () => setIsWideDesktop(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0a0a] font-sans text-white">
-      <script
-        async
-        src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6854605448027178"
-        crossOrigin="anonymous"
-      />
+    <div className="flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0a0a] font-sans text-white">
       <LoadingOverlay
         message={globalLoadingState}
         progress={globalLoadingProgress}
@@ -156,13 +52,18 @@ export default function Home() {
         <div
           id="home-scroll-container"
           onScroll={(e) => setShowScrollTop(e.currentTarget.scrollTop > 300)}
-          className="flex flex-1 flex-col overflow-y-auto bg-[#0a0a0a] text-gray-100 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex max-h-[100dvh] flex-1 flex-col overflow-y-auto bg-[#0a0a0a] text-gray-100 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
+          <script
+            async
+            src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6854605448027178"
+            crossOrigin="anonymous"
+          />
           <SiteHeader />
 
           <main className="flex flex-col">
             {/* Hero */}
-            <section className="flex h-[70dvh] flex-col items-center px-5 pt-8 text-center sm:h-[105dvh] sm:px-8">
+            <section className="flex flex-col items-center px-5 pb-14 pt-8 text-center sm:px-8">
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-sky-500/10 px-3.5 py-1 text-xs font-medium text-sky-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
                 100% client-side · no uploads · no accounts
@@ -177,61 +78,35 @@ export default function Home() {
                   "What happens in browser, stays in browser."}
               </p>
 
-              <div className="mt-4 flex w-full max-w-7xl items-start justify-center gap-8">
-                {isWideDesktop === true && (
-                  <aside
-                    aria-label="Advertisement"
-                    className="max-h-[380px] w-52 shrink-0 overflow-hidden xl:w-64"
-                  >
-                    <AdUnit slot="4723155005" format="vertical" />
-                  </aside>
-                )}
+              <div className="mt-4 flex w-full max-w-2xl flex-col items-center">
+                <MediaPicker onSelect={onSelectMedia} />
 
-                <div className="flex w-full max-w-2xl flex-col items-center">
-                  <MediaPicker onSelect={onSelectMedia} />
+                <p className="mt-4 text-xs text-gray-500">
+                  Files never leave your device — processing is entirely local
+                </p>
+                <p className="max-w-md text-center text-xs text-gray-500">
+                  For the best Browser experience, use the latest version of{" "}
+                  <Image
+                    src="https://www.google.com/chrome/static/images/chrome-logo-m100.svg"
+                    alt="Google Chrome"
+                    width={4}
+                    height={4}
+                    unoptimized
+                    className="mx-0.5 mb-0.5 inline-block h-3 w-3 align-text-bottom"
+                  />
+                  Google Chrome on desktop or mobile.
+                </p>
 
-                  <p className="mt-4 text-xs text-gray-500">
-                    Files never leave your device — processing is entirely local
-                  </p>
-                  <p className="max-w-md text-center text-xs text-gray-500">
-                    For the best Browser experience, use the latest version of{" "}
-                    <Image
-                      src="https://www.google.com/chrome/static/images/chrome-logo-m100.svg"
-                      alt="Google Chrome"
-                      width={4}
-                      height={4}
-                      unoptimized
-                      className="mx-0.5 mb-0.5 inline-block h-3 w-3 align-text-bottom"
-                    />
-                    Google Chrome on desktop or mobile.
-                  </p>
-
-                  <div className="mt-5 flex flex-wrap justify-center gap-2">
-                    {["JPEG", "PNG", "WebP", "MP4", "WebM"].map((fmt) => (
-                      <span
-                        key={fmt}
-                        className="rounded border border-white/10 bg-[#14161b] px-2.5 pt-1 font-mono text-[11px] text-gray-400"
-                      >
-                        {fmt}
-                      </span>
-                    ))}
-                  </div>
-
-                  {isWideDesktop === false && (
-                    <div className="mt-6 h-[90px] w-full shrink-0 overflow-hidden text-center">
-                      <AdUnit slot="4723155005" format="horizontal" />
-                    </div>
-                  )}
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  {["JPEG", "PNG", "WebP", "MP4", "WebM"].map((fmt) => (
+                    <span
+                      key={fmt}
+                      className="rounded border border-white/10 bg-[#14161b] px-2.5 pt-1 font-mono text-[11px] text-gray-400"
+                    >
+                      {fmt}
+                    </span>
+                  ))}
                 </div>
-
-                {isWideDesktop === true && (
-                  <aside
-                    aria-label="Advertisement"
-                    className="max-h-[380px] w-52 shrink-0 overflow-hidden xl:w-64"
-                  >
-                    <AdUnit slot="4986878886" format="vertical" />
-                  </aside>
-                )}
               </div>
             </section>
 
@@ -288,7 +163,10 @@ export default function Home() {
             </section>
 
             {/* Features */}
-            <section id="features" className="px-5 py-14 sm:px-8">
+            <section
+              id="features"
+              className={`px-5 sm:px-8 ${ad1Filled ? "pt-14" : "py-14"}`}
+            >
               <div className="mx-auto max-w-5xl">
                 <p className="text-xs font-medium uppercase tracking-wider text-sky-400">
                   Editor capabilities
@@ -337,10 +215,19 @@ export default function Home() {
               </div>
             </section>
 
+            <AdUnit
+              slot="1514312397"
+              format="auto"
+              wrapperClassName="mx-auto w-full max-w-5xl px-5 py-6 sm:px-1"
+              onFill={() => setAd1Filled(true)}
+            />
+
             {/* Privacy */}
             <section
               id="privacy"
-              className="border-y border-sky-500/20 bg-sky-500/[0.04] px-5 py-14 sm:px-8"
+              className={`border-y border-sky-500/20 bg-sky-500/[0.04] px-5 sm:px-8 ${
+                ad2Filled ? "pt-14" : "py-14"
+              }`}
             >
               <div className="mx-auto grid max-w-5xl gap-10 md:grid-cols-2 md:items-center">
                 <div>
@@ -404,6 +291,13 @@ export default function Home() {
                 </div>
               </div>
             </section>
+
+            <AdUnit
+              slot="7265332526"
+              format="auto"
+              wrapperClassName="mx-auto w-full max-w-5xl px-5 py-6 sm:px-1"
+              onFill={() => setAd2Filled(true)}
+            />
 
             {/* FAQ */}
             <section id="faq" className="px-5 py-14 sm:px-8">

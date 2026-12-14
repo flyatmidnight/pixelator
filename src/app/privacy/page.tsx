@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/common/SiteHeader";
 import { SiteFooter } from "@/components/common/SiteFooter";
+import { AdUnit } from "@/components/common/AdUnit";
 
 const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
 
@@ -11,7 +12,12 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <div className="flex h-[100dvh] flex-col overflow-y-auto bg-[#0a0a0a] text-gray-100 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="flex h-[100dvh] max-h-[100dvh] flex-col overflow-y-auto bg-[#0a0a0a] text-gray-100 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <script
+        async
+        src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6854605448027178"
+        crossOrigin="anonymous"
+      />
       <SiteHeader />
 
       <main className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-5 py-8 sm:px-8">
@@ -63,6 +69,8 @@ export default function PrivacyPage() {
             advertising through your browser or Google&apos;s Ad Settings.
           </p>
         </section>
+
+        <AdUnit slot="4979060476" format="auto" />
       </main>
       <SiteFooter />
     </div>

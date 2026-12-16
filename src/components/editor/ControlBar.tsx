@@ -73,11 +73,19 @@ export const ControlBar = memo(function ControlBar({
 
   const [showQualityPopover, setShowQualityPopover] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isExported, setIsExported] = useState(false);
+  const exportedTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [selectedQuality, setSelectedQuality] = useState<
     "standard" | "original"
   >("original");
   const popoverRef = useRef<HTMLDivElement>(null);
   const saveBtnRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (exportedTimerRef.current) clearTimeout(exportedTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (isSaveDisabled) setShowQualityPopover(false);
@@ -118,6 +126,12 @@ export const ControlBar = memo(function ControlBar({
         });
         if (result.success) {
           setOutputUrl?.(null);
+          setIsExported(true);
+          if (exportedTimerRef.current) clearTimeout(exportedTimerRef.current);
+          exportedTimerRef.current = setTimeout(
+            () => setIsExported(false),
+            1800,
+          );
         }
       } catch {
       } finally {
@@ -296,12 +310,12 @@ export const ControlBar = memo(function ControlBar({
                 ) : (
                   <div
                     title={isSaveDisabled ? mainButtonTitle : undefined}
-                    className={`flex h-5 w-[60px] max-w-[60px] shrink-0 items-center overflow-hidden whitespace-nowrap rounded text-white shadow-md transition-colors duration-200 sm:h-6 sm:w-[70px] sm:max-w-[70px] ${
+                    className={`flex h-5 w-[60px] max-w-[60px] shrink-0 items-center overflow-hidden whitespace-nowrap rounded text-white shadow-md sm:h-6 sm:w-[70px] sm:max-w-[70px] ${
                       isSaveDisabled
                         ? "cursor-not-allowed border border-white/10 bg-white/5 text-gray-500 opacity-50"
                         : isSaving
                           ? "cursor-wait bg-emerald-700"
-                          : outputUrl
+                          : isExported || outputUrl
                             ? "bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800"
                             : "bg-blue-600 hover:bg-blue-500 active:bg-blue-700"
                     }`}
@@ -315,6 +329,7 @@ export const ControlBar = memo(function ControlBar({
                     >
                       <SaveButtonLabel
                         isSaving={isSaving}
+                        isExported={isExported}
                         isInitializing={isFFmpegLoading || isTranscoding}
                       />
                     </button>

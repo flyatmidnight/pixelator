@@ -484,9 +484,16 @@ export function useVideoTranscoder({
           return;
         }
         const rawMessage = err instanceof Error ? err.message : "Unknown error";
-        const message = /memory access out of bounds/i.test(rawMessage)
-          ? "File exceeds browser memory limits.\nPlease try a smaller video."
-          : rawMessage;
+        const errName =
+          err && typeof err === "object" && "name" in err
+            ? String((err as { name?: unknown }).name)
+            : "";
+        const message =
+          errName === "QuotaExceededError" || /quota/i.test(rawMessage)
+            ? "Not enough browser storage/memory.\nTry a smaller video or exit Incognito."
+            : /memory access out of bounds/i.test(rawMessage)
+              ? "File exceeds browser memory limits.\nPlease try a smaller video."
+              : rawMessage;
         useEditorStore.getState().set({
           selfHealingState: null,
           selfHealingProgress: null,

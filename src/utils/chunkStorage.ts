@@ -118,6 +118,16 @@ async function databaseExists(): Promise<boolean> {
 /**
  * Saves a completed transcode slice chunk with a 24-hour expiration timestamp.
  */
+function isQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { name?: string; code?: number; message?: string };
+  return (
+    e.name === "QuotaExceededError" ||
+    e.code === 22 ||
+    /quota/i.test(e.message ?? "")
+  );
+}
+
 export async function saveChunk(
   fileKey: string,
   chunkIndex: number,
@@ -135,8 +145,10 @@ export async function saveChunk(
         expiresAt: now + 24 * 60 * 60 * 1000,
       });
     });
-  } catch {
-    /* ignore */
+  } catch (err) {
+    if (isQuotaError(err)) {
+      throw err;
+    }
   }
 }
 

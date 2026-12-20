@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { ArrowUp } from "lucide-react";
 import { SiteHeader } from "@/components/common/SiteHeader";
@@ -11,7 +11,7 @@ import VideoEditor from "@/components/editor/VideoEditor";
 import { LoadingOverlay } from "@/components/common/LoadingOverlay";
 import { useProjectStorage } from "@/hooks/useProjectStorage";
 import { useEditorStore } from "@/store/editorStore";
-import { sendVideoToEditor } from "@/utils/mediaTransfer";
+import { registerFileRelay, sendVideoToRelay } from "@/utils/fileRelay";
 
 export default function Home() {
   const { mediaFile, mediaUrl, globalLoadingState, globalLoadingProgress } =
@@ -27,14 +27,17 @@ export default function Home() {
   const [ad1Filled, setAd1Filled] = useState(false);
   const [ad2Filled, setAd2Filled] = useState(false);
 
+  useEffect(() => {
+    registerFileRelay();
+  }, []);
+
   const onSelectMedia = async (file: File) => {
     if (file.type?.startsWith("video/")) {
-      try {
-        await sendVideoToEditor(file);
+      const sent = await sendVideoToRelay(file);
+      if (sent) {
         window.location.assign("/editor");
-      } catch (err) {
-        alert("Please enable browser storage to edit videos.");
-        throw err;
+      } else {
+        alert("Unable to open video editor in this browser.");
       }
       return;
     }

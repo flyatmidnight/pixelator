@@ -6,7 +6,7 @@ import VideoTranscoder from "@/components/VideoTranscoder";
 import { LoadingOverlay } from "@/components/common/LoadingOverlay";
 import { useProjectStorage } from "@/hooks/useProjectStorage";
 import { useEditorStore } from "@/store/editorStore";
-import { receiveVideoForEditor } from "@/utils/mediaTransfer";
+import { takeVideoFromRelay } from "@/utils/fileRelay";
 
 export default function EditorPage() {
   const {
@@ -30,22 +30,21 @@ export default function EditorPage() {
   handleSelectRef.current = handleMediaSelect;
   const [ready, setReady] = useState(false);
 
+  const hasTakenRef = useRef(false);
+
   useEffect(() => {
-    let active = true;
-    receiveVideoForEditor()
+    if (hasTakenRef.current) return;
+    hasTakenRef.current = true;
+    takeVideoFromRelay()
       .then((file) => {
-        if (!active) return;
         if (file) {
           handleSelectRef.current(file);
         }
         setReady(true);
       })
       .catch(() => {
-        if (active) setReady(true);
+        setReady(true);
       });
-    return () => {
-      active = false;
-    };
   }, []);
 
   useEffect(() => {
@@ -55,7 +54,7 @@ export default function EditorPage() {
   }, [ready, mediaUrl]);
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0a0a] font-sans text-white">
+    <div className="flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0a0a] font-sans text-white">
       <LoadingOverlay
         message={globalLoadingState}
         progress={globalLoadingProgress}

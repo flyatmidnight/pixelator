@@ -60,6 +60,26 @@ export function useFFmpegLoader({ onLog }: UseFFmpegLoaderOptions = {}) {
   }, [onLog]);
 
   const loadFFmpeg = useCallback(async () => {
+    if (
+      typeof SharedArrayBuffer === "undefined" ||
+      typeof WebAssembly === "undefined" ||
+      typeof Worker === "undefined"
+    ) {
+      const missing =
+        typeof SharedArrayBuffer === "undefined"
+          ? "SharedArrayBuffer"
+          : typeof WebAssembly === "undefined"
+            ? "WebAssembly"
+            : "Web Workers";
+      useEditorStore.getState().set({
+        ffmpegError: true,
+        ffmpegErrorMessage: `This browser or WebView does not support ${missing} required for video processing.`,
+        ffmpegSpeedKbps: null,
+        ffmpegSlow: false,
+      });
+      return;
+    }
+
     const ffmpeg = getFFmpeg();
     if (ffmpeg.loaded) {
       updateProgress(100);

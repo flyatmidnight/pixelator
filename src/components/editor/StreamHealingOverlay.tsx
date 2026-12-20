@@ -66,6 +66,11 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
       ffmpegErrorMessage ?? "",
     ),
   );
+  const isUnsupportedBrowserError = Boolean(
+    isFFmpegFailed &&
+    !isMemoryError &&
+    /does not support|SharedArrayBuffer/i.test(ffmpegErrorMessage ?? ""),
+  );
   const isNetworkError = Boolean(
     isFFmpegFailed &&
     /offline|failed to fetch|network/i.test(ffmpegErrorMessage ?? ""),
@@ -134,9 +139,11 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
           : isFFmpegFailed
             ? isMemoryError
               ? "Browser Memory Limit"
-              : isNetworkError
-                ? "Connection Interrupted"
-                : "FFmpeg Load Failed"
+              : isUnsupportedBrowserError
+                ? "Browser Not Supported"
+                : isNetworkError
+                  ? "Connection Interrupted"
+                  : "FFmpeg Load Failed"
             : isWaitingForFFmpeg
               ? "Getting Things Ready"
               : isOptimizing
@@ -180,7 +187,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
         <div className="mt-2.5 flex items-center justify-center gap-2 sm:mt-3">
           {isFFmpegFailed ? (
             <>
-              {!isMemoryError && (
+              {!isMemoryError && !isUnsupportedBrowserError && (
                 <Button
                   size="sm"
                   type="button"

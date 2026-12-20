@@ -36,6 +36,7 @@ export const ControlBar = memo(function ControlBar({
     needsTranscode,
     selfHealingState,
     transcodeError,
+    ffmpegError,
     globalLoadingState,
     originalBitrateMbps,
     originalFps,
@@ -48,6 +49,7 @@ export const ControlBar = memo(function ControlBar({
     "needsTranscode",
     "selfHealingState",
     "transcodeError",
+    "ffmpegError",
     "globalLoadingState",
     "originalBitrateMbps",
     "originalFps",
@@ -61,14 +63,17 @@ export const ControlBar = memo(function ControlBar({
     (needsTranscode || selfHealingState || globalLoadingState),
   );
 
-  const isFFmpegLoading = Boolean(isVideo && !loaded);
-  const isBarBlocked = Boolean(processing || hardwareError || transcodeError);
+  const isFFmpegLoading = Boolean(isVideo && !loaded && !ffmpegError);
+  const isBarBlocked = Boolean(
+    processing || hardwareError || transcodeError || (isVideo && ffmpegError),
+  );
   const isSaveDisabled = Boolean(
     processing ||
     isFFmpegLoading ||
     isTranscoding ||
     hardwareError ||
-    transcodeError,
+    transcodeError ||
+    (isVideo && ffmpegError),
   );
 
   const [showQualityPopover, setShowQualityPopover] = useState(false);

@@ -60,6 +60,16 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
 
   const isFFmpegFailed =
     isVideo && !hardwareError && !ffmpegLoaded && ffmpegError;
+  const isMemoryError = Boolean(
+    isFFmpegFailed &&
+    /WebAssembly\.memory|could not allocate memory/i.test(
+      ffmpegErrorMessage ?? "",
+    ),
+  );
+  const isNetworkError = Boolean(
+    isFFmpegFailed &&
+    /offline|failed to fetch|network/i.test(ffmpegErrorMessage ?? ""),
+  );
   const isUnsupportedCodec = Boolean(
     !isOptimizing &&
     hardwareError &&
@@ -122,7 +132,11 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
         {transcodeError
           ? "Optimization Failed"
           : isFFmpegFailed
-            ? "Connection Interrupted"
+            ? isMemoryError
+              ? "Browser Memory Limit"
+              : isNetworkError
+                ? "Connection Interrupted"
+                : "FFmpeg Load Failed"
             : isWaitingForFFmpeg
               ? "Getting Things Ready"
               : isOptimizing
@@ -139,8 +153,12 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
         {transcodeError ? (
           transcodeError
         ) : isFFmpegFailed ? (
-          ffmpegErrorMessage ||
-          "Failed to download FFmpeg components.\nCheck your connection and try again."
+          isMemoryError ? (
+            "Your browser couldn't allocate memory for video processing.\nThis often happens on older or 32-bit browsers."
+          ) : (
+            ffmpegErrorMessage ||
+            "Failed to download FFmpeg components.\nCheck your connection and try again."
+          )
         ) : isWaitingForFFmpeg ? (
           <>
             {"Integrating FFmpeg.wasm for smooth editing & processing."}
@@ -161,20 +179,36 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
       {!isWaitingForFFmpeg && (
         <div className="mt-2.5 flex items-center justify-center gap-2 sm:mt-3">
           {isFFmpegFailed ? (
-            <Button
-              size="sm"
-              type="button"
-              tabIndex={-1}
-              onClick={() => {
-                useEditorStore
-                  .getState()
-                  .set({ ffmpegError: false, ffmpegSlow: true });
-                window.dispatchEvent(new Event("ffmpeg-retry"));
-              }}
-              className="h-6 bg-blue-600 px-3 text-[10px] text-white hover:bg-blue-500 sm:text-xs"
-            >
-              Retry
-            </Button>
+            <>
+              {!isMemoryError && (
+                <Button
+                  size="sm"
+                  type="button"
+                  tabIndex={-1}
+                  onClick={() => {
+                    useEditorStore.getState().set({
+                      ffmpegError: false,
+                      ffmpegErrorMessage: null,
+                      ffmpegSlow: true,
+                    });
+                    window.dispatchEvent(new Event("ffmpeg-retry"));
+                  }}
+                  className="h-6 bg-blue-600 px-3 text-[10px] text-white hover:bg-blue-500 sm:text-xs"
+                >
+                  Retry
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                tabIndex={-1}
+                onClick={returnToHome}
+                className="h-6 border border-white/20 bg-white/10 px-3 text-[10px] text-white hover:bg-white/20 sm:text-xs"
+              >
+                Go Home
+              </Button>
+            </>
           ) : (
             <>
               {!isOptimizing && !transcodeError && isVideo && (

@@ -28,6 +28,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
     ffmpegSpeedKbps,
     ffmpegSlow,
     ffmpegError,
+    ffmpegErrorMessage,
     transcodeError,
   } = useEditorStore(
     "mediaFile",
@@ -36,6 +37,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
     "ffmpegSpeedKbps",
     "ffmpegSlow",
     "ffmpegError",
+    "ffmpegErrorMessage",
     "transcodeError",
   );
 
@@ -137,6 +139,7 @@ export const StreamHealingOverlay = memo(function StreamHealingOverlay({
         {transcodeError ? (
           transcodeError
         ) : isFFmpegFailed ? (
+          ffmpegErrorMessage ||
           "Failed to download FFmpeg components.\nCheck your connection and try again."
         ) : isWaitingForFFmpeg ? (
           <>

@@ -28,6 +28,7 @@ const useBaseEditorStore = create<EditorStoreState>()(
       ffmpegSpeedKbps: null,
       ffmpegSlow: false,
       ffmpegError: false,
+      ffmpegErrorMessage: null,
       zoom: 1,
       isHardwareConstrained: false,
       videoKeyframes: null,

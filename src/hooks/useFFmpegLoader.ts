@@ -108,12 +108,16 @@ export function useFFmpegLoader({ onLog }: UseFFmpegLoaderOptions = {}) {
       };
 
       try {
-        useEditorStore.getState().set({ ffmpegError: false });
+        useEditorStore
+          .getState()
+          .set({ ffmpegError: false, ffmpegErrorMessage: null });
         await loadWithSelfHeal(true);
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
+          const errorMessage = err instanceof Error ? err.message : String(err);
           useEditorStore.getState().set({
             ffmpegError: true,
+            ffmpegErrorMessage: errorMessage,
             ffmpegSpeedKbps: null,
           });
         }

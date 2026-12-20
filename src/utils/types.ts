@@ -146,6 +146,7 @@ export interface EditorStoreState {
   ffmpegSpeedKbps: number | null;
   ffmpegSlow: boolean;
   ffmpegError: boolean;
+  ffmpegErrorMessage?: string | null;
   zoom: number;
   isHardwareConstrained: boolean;
   videoKeyframes: number[] | null;

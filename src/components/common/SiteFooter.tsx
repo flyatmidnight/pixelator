@@ -1,6 +1,5 @@
 import Link from "next/link";
-
-const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
+import { SITE_NAME } from "@/config/constants";
 
 export function SiteFooter() {
   return (

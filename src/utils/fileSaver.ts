@@ -2,6 +2,8 @@
  * Utility for saving media files to local disk via browser download.
  */
 
+import { SITE_NAME } from "@/config/constants";
+
 interface SaveMediaFileOptions {
   url: string;
   fileName: string;
@@ -25,9 +27,7 @@ export function buildExportFileName({
   const ext = isVideo ? ".mp4" : ".jpg";
   const qualitySuffix = isVideo && quality === "standard" ? "_standard" : "";
 
-  const appSlug = (process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator")
-    .toLowerCase()
-    .replace(/\s+/g, "-");
+  const appSlug = SITE_NAME.toLowerCase().replace(/\s+/g, "-");
 
   if (originalName) {
     const lastDot = originalName.lastIndexOf(".");

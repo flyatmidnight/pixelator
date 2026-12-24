@@ -5,8 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
-
-const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
+import { SITE_NAME } from "@/config/constants";
 
 const NAV_LINKS = [
   { href: "/#how-it-works", label: "How it works" },

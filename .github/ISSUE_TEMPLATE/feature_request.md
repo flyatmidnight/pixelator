@@ -1,7 +1,7 @@
 ---
 name: "🚀 Feature Request"
 about: "I have a suggestion or idea for Pixelator."
-title: "[Feature]: "
+title: "Feature: "
 labels: enhancement
 ---
 

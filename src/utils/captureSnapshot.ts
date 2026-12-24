@@ -1,6 +1,7 @@
 import { Mask, CropBox } from "@/utils/types";
 import { calculateMaskRadius, calculatePixelateScale } from "@/utils/processor";
 import { isFullFrameCrop } from "@/utils/geometry";
+import { SITE_NAME } from "@/config/constants";
 
 interface CaptureSnapshotOptions {
   player: HTMLVideoElement | HTMLImageElement;
@@ -181,9 +182,7 @@ export async function captureAndDownloadSnapshot({
     const ms = Math.floor((currentTime % 1) * 100);
     timeStamp = `_${String(mins).padStart(2, "0")}-${String(secs).padStart(2, "0")}.${String(ms).padStart(2, "0")}`;
   }
-  const appSlug = (process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator")
-    .toLowerCase()
-    .replace(/\s+/g, "-");
+  const appSlug = SITE_NAME.toLowerCase().replace(/\s+/g, "-");
   const fileName = `${baseName}_${appSlug}_snapshot${timeStamp}.png`;
 
   return new Promise<boolean>((resolve) => {

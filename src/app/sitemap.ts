@@ -1,10 +1,7 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/config/constants";
 
 export const dynamic = "force-static";
-
-const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://pixelator.stream"
-).replace(/\/$/, "");
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();

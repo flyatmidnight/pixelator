@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { SiteHeader } from "@/components/common/SiteHeader";
 import { SiteFooter } from "@/components/common/SiteFooter";
-
-const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
+import { SITE_NAME } from "@/config/constants";
 
 export const metadata: Metadata = {
   title: "About",
@@ -17,7 +16,7 @@ export default function AboutPage() {
 
       <main className="mx-auto w-full max-w-3xl flex-1 space-y-8 px-5 py-8 sm:px-8">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <h1 className="text-3xl font-bold tracking-tight text-white">
             About {SITE_NAME}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-gray-400 sm:text-base">

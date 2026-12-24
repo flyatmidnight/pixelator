@@ -1,20 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
-
-const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? "Pixelator";
-const SITE_SUBTITLE =
-  process.env.NEXT_PUBLIC_SITE_SUBTITLE ??
-  "Edit Videos & Images Without Uploading";
+import { SITE_NAME, SITE_SUBTITLE, SITE_URL } from "@/config/constants";
 const SITE_TITLE = `${SITE_NAME} — ${SITE_SUBTITLE}`;
 const SITE_DESCRIPTION =
   process.env.NEXT_PUBLIC_SITE_DESCRIPTION ??
   "Edit videos or images in complete privacy. Pixelate or blur faces, add color masks, crop to any aspect ratio, and cut videos right in your browser on Mac, Windows, Android, and iPhone with zero uploads.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://pixelator.stream",
-  ),
+  metadataBase: new URL(SITE_URL),
   title: {
     default: SITE_TITLE,
     template: `%s | ${SITE_NAME}`,
@@ -72,10 +66,6 @@ export const viewport: Viewport = {
   themeColor: "#0a0a0a",
   colorScheme: "dark",
 };
-
-const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://pixelator.stream"
-).replace(/\/$/, "");
 
 const jsonLd = [
   {

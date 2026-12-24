@@ -52,3 +52,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 - `rm -rf .next out .wrangler && yarn build && npx wrangler pages dev out` - Clean static build and local Cloudflare Pages preview (with COOP/COEP headers).
 - `yarn lint` - Runs ESLint.
 - `yarn format` - Formats the codebase using Prettier.
+
+## License
+
+Copyright © 2026 flyatmidnight. All rights reserved. See [LICENSE](./LICENSE) for details.

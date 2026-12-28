@@ -11,8 +11,8 @@ export function SiteFooter() {
         <Link href="/about" className="transition-colors hover:text-white">
           About
         </Link>
-        <Link href="/support" className="transition-colors hover:text-white">
-          Support
+        <Link href="/contact" className="transition-colors hover:text-white">
+          Contact
         </Link>
         <Link href="/privacy" className="transition-colors hover:text-white">
           Privacy policy

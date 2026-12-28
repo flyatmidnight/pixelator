@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { ArrowUp } from "lucide-react";
 import { SiteHeader } from "@/components/common/SiteHeader";
 import { SiteFooter } from "@/components/common/SiteFooter";
+import { KofiWidget } from "@/components/common/KofiWidget";
 import { AdUnit } from "@/components/common/AdUnit";
 import MediaPicker from "@/components/MediaPicker";
 import VideoEditor from "@/components/editor/VideoEditor";
@@ -23,7 +23,6 @@ export default function Home() {
     );
 
   const { handleMediaSelect } = useProjectStorage();
-  const [showScrollTop, setShowScrollTop] = useState(false);
   const [ad1Filled, setAd1Filled] = useState(false);
   const [ad2Filled, setAd2Filled] = useState(false);
 
@@ -55,7 +54,6 @@ export default function Home() {
         <div className="flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0a0a] font-sans text-white">
           <div
             id="home-scroll-container"
-            onScroll={(e) => setShowScrollTop(e.currentTarget.scrollTop > 300)}
             className="flex max-h-[100dvh] flex-1 flex-col overflow-y-auto bg-[#0a0a0a] text-gray-100 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             <script
@@ -358,20 +356,7 @@ export default function Home() {
             </main>
 
             <SiteFooter />
-            {showScrollTop && (
-              <button
-                type="button"
-                onClick={() =>
-                  document
-                    .getElementById("home-scroll-container")
-                    ?.scrollTo({ top: 0, behavior: "smooth" })
-                }
-                aria-label="Scroll to top"
-                className="fixed bottom-14 right-2 z-40 flex size-8 items-center justify-center rounded-full border border-white/15 bg-[#14161b]/90 text-gray-300 shadow-lg backdrop-blur-md transition-colors hover:text-white sm:right-8 sm:size-10"
-              >
-                <ArrowUp className="size-3 sm:size-4" />
-              </button>
-            )}
+            <KofiWidget />
           </div>
         </div>
       ) : (

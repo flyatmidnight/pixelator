@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 const KOFI_IFRAME_URL =
-  "https://ko-fi.com/flyatmidnight/?hidefeed=true&widget=true&embed=true";
+  "https://ko-fi.com/flyatmidnight/?hidefeed=true&widget=true&embed=true&preview=true";
 
 function KofiCupIcon({ className }: { className?: string }) {
   return (
@@ -50,6 +50,7 @@ function KofiCupIcon({ className }: { className?: string }) {
 
 export function KofiWidget() {
   const [open, setOpen] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -80,12 +81,14 @@ export function KofiWidget() {
 
   return (
     <div className="fixed bottom-14 right-3 z-50 flex flex-col items-end sm:right-8">
-      {open && (
+      {hasOpened && (
         <div
           ref={dialogRef}
           role="dialog"
           aria-label="Support on Ko-fi"
-          className="mb-3 flex h-[min(560px,calc(100dvh-9rem))] w-[min(360px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#f9f9f9] shadow-2xl"
+          className={`mb-3 h-[min(560px,calc(100dvh-9rem))] w-[min(360px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#f9f9f9] shadow-2xl ${
+            open ? "flex" : "hidden"
+          }`}
         >
           <div className="flex items-center justify-between border-b border-black/10 bg-white px-4 py-2.5 text-sm font-medium text-gray-800">
             <span className="flex items-center gap-2">
@@ -132,7 +135,10 @@ export function KofiWidget() {
         <button
           ref={buttonRef}
           type="button"
-          onClick={() => setOpen((prev) => !prev)}
+          onClick={() => {
+            setHasOpened(true);
+            setOpen((prev) => !prev);
+          }}
           aria-expanded={open}
           aria-label={
             open ? "Close Buy me a coffee widget" : "Buy me a coffee on Ko-fi"

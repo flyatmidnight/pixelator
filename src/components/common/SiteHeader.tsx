@@ -39,7 +39,7 @@ export function SiteHeader() {
         onClick={(e) => {
           if (e.target === e.currentTarget) setOpen(false);
         }}
-        className="sm:h-13 flex h-11 items-center justify-between px-4 sm:px-10"
+        className="sm:h-13 flex h-11 items-center justify-between px-4 sm:px-8"
       >
         <Link
           href="/"

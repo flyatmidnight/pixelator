@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { SiteHeader } from "@/components/common/SiteHeader";
 import { SiteFooter } from "@/components/common/SiteFooter";
-import { KofiWidget } from "@/components/common/KofiWidget";
 import { AdUnit } from "@/components/common/AdUnit";
 import MediaPicker from "@/components/MediaPicker";
 import VideoEditor from "@/components/editor/VideoEditor";
@@ -356,7 +355,23 @@ export default function Home() {
             </main>
 
             <SiteFooter />
-            <KofiWidget />
+            <a
+              href="https://ko-fi.com/V6L02DABS5"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Support me on Ko-fi"
+              className="fixed bottom-12 right-3 z-50 inline-block rounded-xl drop-shadow-lg transition hover:brightness-105 sm:right-8"
+            >
+              <Image
+                src="/kofi-support.png"
+                alt="Support me on Ko-fi"
+                width={672}
+                height={356}
+                unoptimized
+                priority
+                className="block h-10 w-auto sm:h-12"
+              />
+            </a>
           </div>
         </div>
       ) : (

@@ -3,7 +3,7 @@ import { SITE_NAME } from "@/config/constants";
 
 export function SiteFooter() {
   return (
-    <footer className="sm:h-13 sticky bottom-0 z-40 flex h-11 shrink-0 flex-wrap items-center justify-between gap-4 border-t border-white/10 bg-[#0a0a0a]/85 px-5 text-xs text-gray-500 backdrop-blur-md sm:px-10">
+    <footer className="sm:h-13 sticky bottom-0 z-40 flex h-11 shrink-0 flex-wrap items-center justify-between gap-4 border-t border-white/10 bg-[#0a0a0a]/85 px-5 text-xs text-gray-500 backdrop-blur-md sm:px-8">
       <span>
         {SITE_NAME} © {new Date().getFullYear()}
       </span>

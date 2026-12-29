@@ -6,7 +6,7 @@ import VideoTranscoder from "@/components/VideoTranscoder";
 import { LoadingOverlay } from "@/components/common/LoadingOverlay";
 import { useProjectStorage } from "@/hooks/useProjectStorage";
 import { useEditorStore } from "@/store/editorStore";
-import { takeVideoFromRelay } from "@/utils/fileRelay";
+import { takeMediaFromRelay } from "@/utils/fileRelay";
 
 export default function EditorPage() {
   const {
@@ -35,7 +35,7 @@ export default function EditorPage() {
   useEffect(() => {
     if (hasTakenRef.current) return;
     hasTakenRef.current = true;
-    takeVideoFromRelay()
+    takeMediaFromRelay()
       .then((file) => {
         if (file) {
           handleSelectRef.current(file);

@@ -71,23 +71,34 @@ export function KofiWidget() {
       if (e.key === "Escape") setOpen(false);
     };
 
+    const scrollEl = document.getElementById("home-scroll-container");
+    if (scrollEl) {
+      scrollEl.style.overflowY = "hidden";
+    }
+
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
+      if (scrollEl) {
+        scrollEl.style.removeProperty("overflow-y");
+      }
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [open]);
 
   return (
-    <div className="fixed bottom-14 right-3 z-50 flex flex-col items-end sm:right-8">
+    <div className="pointer-events-none fixed bottom-14 right-3 z-50 flex flex-col items-end sm:right-8">
       {hasOpened && (
         <div
           ref={dialogRef}
           role="dialog"
           aria-label="Support on Ko-fi"
-          className={`mb-3 h-[min(560px,calc(100dvh-9rem))] w-[min(360px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#f9f9f9] shadow-2xl ${
-            open ? "flex" : "hidden"
+          aria-hidden={!open}
+          className={`mb-3 flex h-[min(640px,calc(100dvh-8.5rem))] w-[min(360px,calc(100vw-1.5rem))] origin-bottom-right flex-col overflow-hidden overscroll-contain rounded-2xl border border-white/15 bg-[#f9f9f9] shadow-2xl transition-all duration-200 ease-out ${
+            open
+              ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
+              : "pointer-events-none invisible translate-y-2 scale-95 opacity-0"
           }`}
         >
           <div className="flex items-center justify-between border-b border-black/10 bg-white px-4 py-2.5 text-sm font-medium text-gray-800">
@@ -108,7 +119,7 @@ export function KofiWidget() {
             id="kofiframe"
             src={KOFI_IFRAME_URL}
             title="Support flyatmidnight on Ko-fi"
-            className="w-full flex-1 border-0 bg-[#f9f9f9]"
+            className="w-full flex-1 overscroll-contain border-0 bg-[#f9f9f9]"
           />
           <div className="border-t border-black/10 bg-white px-4 py-2 text-center text-xs text-gray-500">
             Trouble viewing?{" "}
@@ -124,7 +135,7 @@ export function KofiWidget() {
         </div>
       )}
 
-      <div className="relative flex h-9 w-9 items-center justify-center sm:h-10 sm:w-10">
+      <div className="pointer-events-auto relative flex h-9 w-9 items-center justify-center sm:h-10 sm:w-10">
         {!open && (
           <span
             aria-hidden="true"

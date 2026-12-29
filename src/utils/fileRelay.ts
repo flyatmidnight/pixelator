@@ -16,7 +16,7 @@ async function getActiveRelayWorker(): Promise<ServiceWorker | null> {
   return registration.active ?? navigator.serviceWorker.controller ?? null;
 }
 
-export async function sendVideoToRelay(file: File): Promise<boolean> {
+export async function sendMediaToRelay(file: File): Promise<boolean> {
   const worker = await getActiveRelayWorker();
   if (!worker) return false;
 
@@ -27,7 +27,7 @@ export async function sendVideoToRelay(file: File): Promise<boolean> {
   });
 }
 
-export async function takeVideoFromRelay(): Promise<File | null> {
+export async function takeMediaFromRelay(): Promise<File | null> {
   const worker = await getActiveRelayWorker();
   if (!worker) return null;
 

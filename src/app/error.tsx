@@ -46,7 +46,7 @@ export default function ErrorPage({
     <div className="flex h-[100dvh] flex-col bg-[#0a0a0a] text-gray-100">
       <SiteHeader />
 
-      <main className="flex flex-1 flex-col items-center overflow-y-auto px-5 py-6 sm:px-8 sm:py-6">
+      <main className="flex flex-1 flex-col items-center overflow-y-auto px-5 py-6 [scrollbar-width:none] sm:px-8 sm:py-6 [&::-webkit-scrollbar]:hidden">
         <div className="my-auto w-full max-w-4xl">
           <div className="mb-5 flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:gap-6 sm:text-left">
             {/* Dark-theme illustration: artist inspecting an easel with a question mark */}

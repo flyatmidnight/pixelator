@@ -2,9 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-
-const KOFI_IFRAME_URL =
-  "https://ko-fi.com/flyatmidnight/?hidefeed=true&widget=true&embed=true&preview=true";
+import { KOFI_FALLBACK_URL, KOFI_IFRAME_URL } from "@/config/constants";
 
 function KofiCupIcon({ className }: { className?: string }) {
   return (
@@ -124,7 +122,7 @@ export function KofiWidget() {
           <div className="border-t border-black/10 bg-white px-4 py-2 text-center text-xs text-gray-500">
             Trouble viewing?{" "}
             <a
-              href="https://ko-fi.com/V6L02DABS5"
+              href={KOFI_FALLBACK_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="font-medium text-[#4a7ce0] underline underline-offset-2 hover:text-[#3c6ed4]"

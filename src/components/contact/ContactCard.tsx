@@ -11,10 +11,11 @@ import {
   SlidersHorizontal,
   Target,
 } from "lucide-react";
-
-const GITHUB_ISSUES_URL = "https://github.com/flyatmidnight/pixelator/issues";
-const GITHUB_FEATURE_URL = `${GITHUB_ISSUES_URL}/new?template=feature_request.md`;
-const GITHUB_BUG_URL = `${GITHUB_ISSUES_URL}/new?template=bug_report.md`;
+import {
+  GITHUB_BUG_URL,
+  GITHUB_FEATURE_URL,
+  GITHUB_ISSUES_URL,
+} from "@/config/constants";
 
 type ContactTab = "feature" | "bug";
 
@@ -146,7 +147,7 @@ export function ContactCard({ siteName }: { siteName?: string }) {
           href={isFeature ? GITHUB_FEATURE_URL : GITHUB_BUG_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#3a3b43] bg-[#2b2c33] px-5 text-sm font-medium text-white transition-colors hover:bg-[#34353d]"
+          className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-sky-400/70 bg-transparent px-5 text-sm font-semibold text-sky-400 transition-colors hover:bg-sky-400/10 hover:text-sky-300"
         >
           Continue
           <ExternalLink className="h-3.5 w-3.5" />

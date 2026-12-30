@@ -1,14 +1,56 @@
 # Pixelator
 
-> Edit videos and images in complete privacy directly in your browser with zero server uploads.
+> Free, privacy-first browser app for pixelating, blurring, masking, cropping, cutting, and exporting videos and images with zero server uploads.
 
-## Overview
-Pixelator is a free, privacy-first, client-side web application for redacting and editing videos and images. All processing runs locally in the user's browser using WebAssembly (FFmpeg.wasm) and HTML5 Canvas, so files never leave the device.
+Pixelator runs all media processing locally on the user's device using FFmpeg.wasm (in a WebAssembly Worker) and HTML5 Canvas. No account is required, no watermarks are added, and files never leave the browser.
 
-## Key Features
-- **Pixelation, Blur & Color Masks**: Draw timed or static pixelation, Gaussian blur, or solid color masks with adjustable intensity, blur radius, and corner roundness to hide faces, license plates, or sensitive text.
-- **Aspect Ratio Cropping**: Crop videos and images to common aspect ratios (16:9, 9:16, 1:1, 4:3, etc.) or custom framing.
-- **Video Cutting & Trimming**: Mark and cut unwanted segments from videos on a visual timeline.
-- **Save Snapshot**: Capture and save individual video frames as images with active masks and cropping applied.
-- **Zero-Upload Privacy**: 100% client-side processing with no account required and no server-side file storage.
+## Site Pages
 
+- [Home](https://pixelator.stream/): Media picker, workflow overview, feature summary, privacy architecture, and FAQ.
+- [About](https://pixelator.stream/about): Overview of how Pixelator works and browser recommendations.
+- [Contact](https://pixelator.stream/contact): Links to report bugs or request features on GitHub.
+- [Privacy Policy](https://pixelator.stream/privacy): Details on zero-upload processing, local storage/IndexedDB caching.
+
+Note: The interactive editor (`/editor`) is disallowed in `robots.txt` and opens automatically after selecting a local file on the home page.
+
+## Key Capabilities
+
+- **Masks**: Draw rectangular masks over faces, text, or license plates using **pixelation** (adjustable block size), **blur** (adjustable radius), or **solid color** fill with adjustable corner roundness.
+- **Timed Masks (Video)**: Adjust when each mask appears and disappears on the timeline's Mask Track.
+- **Cropping & Aspect Ratios**: Resize and lock the crop region. Supported presets:
+  - **Video**: `Original`, `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `Custom`
+  - **Image**: `Original`, `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `7:9`, `A4`, `Letter`, `Custom`
+- **Cutting & Trimming**: Enable Cuts mode on the timeline to mark and remove unwanted video segments. Double-click a cut or collapse its edges together to delete it.
+- **Frame Snapshot & Clipboard**: Download the current video frame as a PNG or copy it directly to the clipboard with active crop and masks applied.
+- **Undo / Redo**: Up to 50 steps of history covering masks, cuts, markers, crop adjustments, aspect ratio changes, and crop lock state.
+- **Supported Formats**: `JPEG`, `PNG`, `WebP`, `MP4`, and `WebM`. (MOV is also referenced on the About page for file selection.)
+
+## Keyboard Shortcuts (Editor)
+
+- `Space`: Play / Pause
+- `M`: Add a timeline marker at the current time (double-tap the time scale on mobile)
+- `Shift+M`: Clear all markers (long-press the time scale on mobile)
+- `ArrowLeft` / `ArrowRight`: Seek backward / forward dynamically based on video duration
+- `Ctrl+Z` / `Cmd+Z`: Undo
+- `Ctrl+Y` / `Cmd+Shift+Z`: Redo
+
+## Technical & Privacy Architecture
+
+- **100% Client-Side Processing**: Video rendering and re-encoding run locally via `@ffmpeg/ffmpeg` (FFmpeg.wasm) inside a dedicated Web Worker.
+- **Zero-Copy File Handling**: Large files are mounted via `WORKERFS` without copying the entire file into RAM.
+- **Local Caching**: FFmpeg binaries and intermediate chunks are cached in browser storage / IndexedDB (24-hour TTL for intermediate chunks) to speed up repeat sessions.
+- **Service Worker Relay**: Files chosen on `/` are handed off locally to `/editor` via `public/file-relay-sw.js` with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` headers on `/editor` for WebAssembly threading.
+- **Browser Support**: Works on desktop and mobile browsers that support JavaScript and WebAssembly; the latest Google Chrome is recommended for the best editing and export experience.
+
+## Common Questions
+
+- **Are files uploaded to a server?** No. All loading, editing, and exporting happen strictly on the user's device.
+- **Is Pixelator free? Are there watermarks?** Yes, it is free to use and exports clean files with no watermarks.
+- **Why does Pixelator offer to "Optimize" a video?** Videos with sparse keyframes (such as screen recordings) can stall browser seeking. Optimizing re-encodes a browser-friendly local proxy via FFmpeg.wasm.
+- **Why can an exported video be larger than the original?** Rebuilding heavily compressed or variable/skipped-frame videos fills in missing frames to ensure smooth playback everywhere, which can increase output size.
+
+## Support & Links
+
+- [GitHub Issues](https://github.com/flyatmidnight/pixelator/issues): Browse existing issues, [report a bug](https://github.com/flyatmidnight/pixelator/issues/new?template=bug_report.md), or [request a feature](https://github.com/flyatmidnight/pixelator/issues/new?template=feature_request.md).
+- [Ko-fi](https://ko-fi.com/flyatmidnight): Optional creator support link.
+- [Sitemap](https://pixelator.stream/sitemap.xml)
